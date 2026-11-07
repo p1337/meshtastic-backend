@@ -125,6 +125,11 @@ Native iPhone- und später Apple-TV-App für Fahrradaufzeichnung und Indoor-Trai
   Berechtigung, bestätigten Einzelbefehlen, Wertebereichsprüfung, fünf Sekunden
   Timeout, ERG, Widerstand, Steigung/Simulation, Pause und sichtbarem Not-Stopp;
   die reale Abnahme mit dem Van Rysel D100 steht noch aus
+- Wiederverwendeter, von BLE und FTMS getrennter Click-V2-Kern mit strengem
+  Wire-Decoder, Batterie, zwei festen Controller-Zuordnungen, Entprellung,
+  Langdruck, begrenztem Reconnect und bestätigungspflichtigen virtuellen
+  2–64-Gangwünschen; Lizenztexte liegen in
+  [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), BLE-/UI-/Hardwareabnahme fehlt
 - Dunkles Design mit orangefarbenem Akzent
 
 ## Noch nicht implementiert
@@ -140,7 +145,9 @@ Native iPhone- und später Apple-TV-App für Fahrradaufzeichnung und Indoor-Trai
   für standardisierte BLE-Sensoren
 - Reale D100-Abnahme, Neutralstellung nach Fehlerfällen und Langzeittest der
   FTMS-Steuerung; der standardkonforme erste Steuerpfad ist vorhanden
-- Zwift Click V2 Tastenprotokoll und virtuelle Schaltung
+- Zwift Click V2 BLE-Transport, SensorHub-/UI-Anbindung, FTMS-Übersetzung und
+  reale Hardwareabnahme; der wiederverwendete reine Protokoll-/Gangwunsch-Kern
+  ist vorhanden
 - DJI Osmo Action 5 Pro Videoimport, QR-/Timecode-/FIT-Synchronisierung und
   optionale Kamerasteuerung; das QR-Nutzdatenformat ist getestet, Videoimport,
   Vision-Erkennung, Driftkorrektur und FIT fehlen noch
@@ -168,13 +175,13 @@ Screenshot ausschließlich beim Upload ausfiel. Die lokale Screenshot-Datei
 wird weiterhin in das abschließende Pages-Paket aufgenommen; dessen Upload und
 die Signatur-/OTA-Prüfung bleiben releasekritisch.
 
-Version 2.13.2, Build 113 ist der aktuelle signierte Referenzstand. Der
-[Workflow](https://github.com/p1337/meshtastic-backend/actions/runs/42415527230)
+Version 2.13.2, Build 115 ist der aktuelle signierte Referenzstand. Der
+[Workflow](https://github.com/p1337/meshtastic-backend/actions/runs/42420659942)
 bestand einschließlich Simulator, Geräte-Compile, Archiv, Apple-Signatur,
 Export und Pages-Deployment. Der öffentliche Wiederabruf bestätigte Bundle
 `de.p1337.LoRaLab`, Version/Build, eingebettetes Profil, ausführbare App, die
-Größe 4.376.638 Byte und SHA-256
-`a7273597b6c17d3377736253fbb401ffbcd0786bb1c0010092e0f8d325b7451e`.
+Größe 4.376.642 Byte und SHA-256
+`29fb4d42a39c60873ae1c5b4ae18b1f0b5209b39da8c32c4a4d0b0030b433f88`.
 Der veröffentlichte Outdoor-Screenshot wurde zusätzlich visuell geprüft:
 Kompass und Moduswahl stehen getrennt oben, das Quellen-Cockpit liegt frei,
 der Positionspfeil bleibt oberhalb der unteren Kartenknöpfe. Echte Fahrt- und
