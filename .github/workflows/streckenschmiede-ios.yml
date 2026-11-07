@@ -128,6 +128,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/ui"
           xcrun simctl io "$DEVICE_ID" screenshot "$RUNNER_TEMP/ui/outdoor.png"
       - name: Upload iPhone UI screenshot
+        continue-on-error: true
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: Streckenschmiede-iPhone-UI
@@ -140,6 +141,7 @@ jobs:
           set -o pipefail
           xcodebuild -project Streckenschmiede.xcodeproj -scheme Streckenschmiede -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/unsigned" CODE_SIGNING_ALLOWED=NO build
       - name: Upload compiled app for diagnostics
+        continue-on-error: true
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: Streckenschmiede-unsigned-diagnostic

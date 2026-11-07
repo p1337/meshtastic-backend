@@ -162,6 +162,11 @@ Geräte-Compile und signiertes Archiv teilen denselben temporären Derived-Data-
 Pfad. Zusammen mit dem 60-Minuten-Limit verhindert dies, dass die langsamen
 Intel-Runner einen bereits erfolgreich kompilierten Stand nur wegen einer
 doppelten Release-Kompilierung kurz vor der Signatur abbrechen.
+Der zusätzliche Screenshot- und unsigned Diagnose-Upload ist fehlertolerant,
+weil GitHubs separater Artefaktdienst in Build 112 nach erfolgreich erzeugtem
+Screenshot ausschließlich beim Upload ausfiel. Die lokale Screenshot-Datei
+wird weiterhin in das abschließende Pages-Paket aufgenommen; dessen Upload und
+die Signatur-/OTA-Prüfung bleiben releasekritisch.
 
 Vor dem Gerätebuild startet die Pipeline zusätzlich die App auf einem iPhone-
 Simulator mit synthetischer Testposition und erzeugt `ui-outdoor.png`. Dadurch

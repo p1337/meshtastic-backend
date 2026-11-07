@@ -454,6 +454,12 @@ Position, startet den Outdoor-Hauptreiter und erzeugt einen echten iPhone-
 Screenshot. Der Screenshot wird als Artefakt und neben dem OTA-Paket als
 `ui-outdoor.png` bereitgestellt, damit visuelle Regressionen nicht erst durch
 Nutzerfotos sichtbar werden. Das ersetzt keine echte Geräte- oder Fahrtprüfung.
+Der eigenständige Screenshot-Artefaktupload und das unsigned Diagnosepaket
+sind Best-Effort-Ausgaben: Ein vorübergehender Ausfall dieses separaten GitHub-
+Artefaktdienstes darf nach erfolgreichem Build den Signaturpfad nicht sperren.
+Die lokal erzeugte Aufnahme bleibt Bestandteil des späteren Pages-Pakets.
+Signiertes OTA-Paket und Pages-Artefakt sind dagegen zwingend und stoppen den
+Release bei jedem Uploadfehler.
 Der unsigned Geräte-Compile und das anschließende manuell signierte Archiv
 verwenden denselben temporären Derived-Data-Pfad. Dadurch bleibt der getrennte
 Compile-Nachweis erhalten, ohne auf dem langsamen Intel-Runner alle Release-
