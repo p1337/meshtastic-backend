@@ -57,6 +57,37 @@ enum CockpitConfigurationSelfTest {
             CockpitConfiguration.textSize(rawValue: "large", fieldCount: 8) == .large,
             "a user's explicit text-size choice must be preserved"
         )
+        cockpitExpect(
+            RideDataField.speed.sourceKind == .gps
+                && RideDataField.elevation.sourceKind == .gps,
+            "GPS-derived values must identify their actual source category"
+        )
+        cockpitExpect(
+            RideDataField.ridingTime.sourceKind == .rideSession,
+            "session timers must not be mislabeled as GPS measurements"
+        )
+        cockpitExpect(
+            RideDataField.heartRate.sourceKind == .bluetooth
+                && RideDataField.power.sourceKind == .bluetooth,
+            "current external sensor fields must request live sensor attribution"
+        )
+        let bluetooth = RideMetricSource.connectedSensor(name: "  Polar H10  ", isFTMS: false)
+        cockpitExpect(
+            bluetooth.compactLabel == "BLE"
+                && bluetooth.accessibilityLabel == "Bluetooth-Sensor, Polar H10",
+            "Bluetooth attribution must expose a compact badge and a normalized device name"
+        )
+        let trainer = RideMetricSource.connectedSensor(name: "D100", isFTMS: true)
+        cockpitExpect(
+            trainer.compactLabel == "FTMS"
+                && trainer.accessibilityLabel == "FTMS-Trainer, D100",
+            "trainer measurements must remain distinguishable from generic BLE sensors"
+        )
+        cockpitExpect(
+            RideMetricSource.unavailable.compactLabel == "–"
+                && RideMetricSource.unavailable.accessibilityLabel == "Keine Quelle",
+            "missing sensor values must not claim a source"
+        )
         print("Cockpit configuration self-test passed")
     }
 }

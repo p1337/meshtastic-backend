@@ -1102,6 +1102,7 @@ private struct RideDashboard: View {
         let binding = fieldBinding(for: slot)
         let field = CockpitConfiguration.field(rawValue: binding.wrappedValue, slot: slot)
         let display = fieldDisplay(field)
+        let source = fieldSource(field)
         return Menu {
             ForEach(RideDataField.allCases) { candidate in
                 Button {
@@ -1115,11 +1116,14 @@ private struct RideDashboard: View {
                 title: field.title,
                 value: display.value,
                 unit: display.unit,
+                source: source.compactLabel,
                 textSize: cockpitTextSize
             )
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Datenfeld \(slot + 1): \(field.title), \(display.value) \(display.unit)")
+        .accessibilityLabel(
+            "Datenfeld \(slot + 1): \(field.title), \(display.value) \(display.unit), Quelle \(source.accessibilityLabel)"
+        )
         .accessibilityHint("Antippen, um den angezeigten Wert zu ändern")
     }
 
@@ -1161,6 +1165,15 @@ private struct RideDashboard: View {
         case .powerBalance: (sensors.pedalBalancePercent.map { String(format: "%.1f", $0) } ?? "–", "%")
         case .temperature: (sensors.temperatureCelsius.map { String(format: "%.1f", $0) } ?? "–", "°C")
         case .sensorBattery: (sensors.batteryPercent.map { String($0) } ?? "–", "%")
+        }
+    }
+
+    private func fieldSource(_ field: RideDataField) -> RideMetricSource {
+        switch field.sourceKind {
+        case .bluetooth, .ftms:
+            sensors.source(for: field)
+        default:
+            .builtIn(field.sourceKind)
         }
     }
 
@@ -1273,6 +1286,7 @@ private struct CockpitFieldCell: View {
     let title: String
     let value: String
     let unit: String
+    let source: String
     let textSize: CockpitTextSize
 
     private var titleSize: CGFloat {
@@ -1309,10 +1323,17 @@ private struct CockpitFieldCell: View {
 
     var body: some View {
         VStack(spacing: textSize == .compact ? 1 : 2) {
-            Text(title)
-                .font(.system(size: titleSize, weight: .bold))
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
+            HStack(spacing: 3) {
+                Text(title)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                Spacer(minLength: 1)
+                Text(source)
+                    .foregroundStyle(source == "–" ? Color.secondary : Color.orange)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
+            .font(.system(size: titleSize, weight: .bold))
             HStack(alignment: .firstTextBaseline, spacing: 3) {
                 Text(value)
                     .font(.system(

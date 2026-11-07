@@ -85,6 +85,28 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
         )
     }
 
+    func source(for field: RideDataField) -> RideMetricSource {
+        let sourceID: UUID?
+        switch field {
+        case .heartRate: sourceID = heartRateSource
+        case .cadence: sourceID = cadenceSource
+        case .power: sourceID = powerSource
+        case .powerBalance: sourceID = balanceSource
+        case .temperature: sourceID = temperatureSource
+        case .sensorBattery: sourceID = batterySource
+        default:
+            return RideMetricSource.builtIn(field.sourceKind)
+        }
+
+        guard let sourceID, let record = records[sourceID] else {
+            return .unavailable
+        }
+        return .connectedSensor(
+            name: record.name,
+            isFTMS: record.services.contains("FTMS")
+        )
+    }
+
     func useWheelCircumference(meters: Double) {
         guard meters.isFinite, (0.5...4).contains(meters) else { return }
         wheelCircumferenceMeters = meters

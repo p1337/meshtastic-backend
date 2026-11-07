@@ -15,6 +15,8 @@ Verbindlicher Gesamtumfang und Abnahmestatus: [TODO.md](TODO.md) · Technische Z
   jedes Feld kann im Hauptbild per Antippen auf einen Fahrt- oder Sensorwert
   gelegt werden; die Beschriftung ist zusätzlich in Klein, Mittel oder Groß
   wählbar und erhält abhängig von der Feldanzahl einen sinnvollen Vorschlag;
+  ein kompaktes Quellenkennzeichen unterscheidet GPS, Fahrtsitzung, BLE-Sensor
+  und FTMS-Trainer, ohne eine weitere Datenzeile zu belegen;
   handschuhtaugliche 84-Punkte-Trefferflächen mit visuell kompaktem Minus
   links, Zentrieren mittig und Plus rechts; der Pfeil bleibt im Follow-Modus
   mit reserviertem Abstand oberhalb dieser Bedienzone;

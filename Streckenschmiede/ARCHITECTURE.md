@@ -106,6 +106,17 @@ Jede Messgröße besitzt eine eigene Priorität, keine pauschale „bestes Gerä
 
 Ein Wechsel erfolgt nur bei veralteter oder ungültiger Quelle und wird im Fahrtprotokoll markiert. Maximalwerte und Distanzen werden nicht aus zwei Quellen addiert. Berechnungen benutzen monotone Zeit, während Exporte die originale UTC-Zeit behalten.
 
+Die erste sichtbare Quellenstufe verwendet `RideMetricSource`: Jedes Cockpit-
+Feld besitzt eine semantische Quellenklasse. GPS-abgeleitete Werte, reine
+Fahrtsitzungszeiten, generische BLE-Sensoren und FTMS-Trainer werden mit einem
+kurzen Kennzeichen im vorhandenen Feldkopf unterschieden; es entsteht keine
+zusätzliche Cockpit-Zeile. Bei externen Messungen bleibt die Geräte-ID intern
+erhalten und VoiceOver nennt den normalisierten Gerätenamen. Eine fehlende
+Messung behauptet keine Quelle. Apple Watch und Schätzungen sind bereits als
+getrennte Klassen modelliert, werden aber erst nach dem jeweiligen echten
+Messpfad angezeigt. Die spätere Prioritätswahl ersetzt dieses Modell nicht,
+sondern entscheidet, welcher `RideMetricSource` je Messgröße aktiv ist.
+
 ## SensorHub und unterstützte Protokollklassen
 
 `SensorHub` nutzt einen CoreBluetooth-Central mit State Preservation/Restoration. Ein Adapter wird erst nach Service-/Characteristic-Erkennung aktiviert. Geräte werden nicht nur anhand ihres Namens erraten.
