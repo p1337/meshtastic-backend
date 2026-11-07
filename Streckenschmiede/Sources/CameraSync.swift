@@ -135,17 +135,17 @@ struct CameraSyncView: View {
             }
             .onChange(of: event) { _, _ in refreshCode() }
             .onChange(of: includeGPS) { _, _ in refreshCode() }
-            .fullScreenCover(isPresented: $showingFullscreenCode) {
-                if let payload, let qrImage {
-                    CameraSyncFullscreenView(
-                        payload: payload,
-                        qrImage: qrImage,
-                        boostBrightness: boostBrightness
-                    )
-                } else {
-                    ContentUnavailableView("QR-Code nicht verfügbar", systemImage: "qrcode")
-                        .preferredColorScheme(.dark)
-                }
+            .fullScreenCover(
+                isPresented: $showingFullscreenCode,
+                onDismiss: refreshCode
+            ) {
+                CameraSyncFullscreenView(
+                    ride: ride,
+                    event: event,
+                    sequence: $sequence,
+                    includeGPS: includeGPS,
+                    boostBrightness: boostBrightness
+                )
             }
         }
     }
@@ -172,14 +172,18 @@ struct CameraSyncView: View {
 }
 
 private struct CameraSyncFullscreenView: View {
-    let payload: CameraSyncPayload
-    let qrImage: UIImage
+    @ObservedObject var ride: RideTracker
+    let event: CameraSyncEvent
+    @Binding var sequence: Int
+    let includeGPS: Bool
     let boostBrightness: Bool
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @State private var elapsedSeconds = 0
     @State private var runID = UUID()
+    @State private var payload: CameraSyncPayload?
+    @State private var qrImage: UIImage?
     @State private var originalBrightness: CGFloat?
     @State private var originalIdleTimerDisabled: Bool?
 
@@ -227,6 +231,9 @@ private struct CameraSyncFullscreenView: View {
                             .font(.headline.weight(.bold))
                             .foregroundStyle(.green)
                         Button {
+                            sequence += 1
+                            payload = nil
+                            qrImage = nil
                             runID = UUID()
                         } label: {
                             Label("Noch einmal filmen", systemImage: "arrow.clockwise")
@@ -235,15 +242,17 @@ private struct CameraSyncFullscreenView: View {
                         .tint(.orange)
                     }
 
-                    VStack(spacing: 4) {
-                        Text(payload.event.title.uppercased())
-                            .font(.headline.weight(.black))
-                            .foregroundStyle(.orange)
-                        Text("Fahrt \(payload.rideID.prefix(8)) · Code \(payload.sequence)")
-                            .font(.caption.monospaced())
-                        Text("\(payload.utc) · \(formatCameraDuration(payload.rideElapsedMilliseconds))")
-                            .font(.caption2.monospacedDigit())
-                            .foregroundStyle(.secondary)
+                    if let payload {
+                        VStack(spacing: 4) {
+                            Text(payload.event.title.uppercased())
+                                .font(.headline.weight(.black))
+                                .foregroundStyle(.orange)
+                            Text("Fahrt \(payload.rideID.prefix(8)) · Code \(payload.sequence)")
+                                .font(.caption.monospaced())
+                            Text("\(payload.utc) · \(formatCameraDuration(payload.rideElapsedMilliseconds))")
+                                .font(.caption2.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                        }
                     }
 
                     Spacer(minLength: 16)
@@ -271,13 +280,16 @@ private struct CameraSyncFullscreenView: View {
         .persistentSystemOverlays(.hidden)
         .task(id: runID) {
             elapsedSeconds = 0
-            for _ in 0..<CameraSyncCaptureTimeline.totalSeconds {
+            for nextSecond in 1...CameraSyncCaptureTimeline.totalSeconds {
                 do {
                     try await Task.sleep(nanoseconds: 1_000_000_000)
                 } catch {
                     return
                 }
-                elapsedSeconds += 1
+                if CameraSyncCaptureTimeline.beginsExposure(at: nextSecond) {
+                    refreshExposureCode()
+                }
+                elapsedSeconds = nextSecond
             }
         }
         .onAppear(perform: applyDisplayOverrides)
@@ -286,6 +298,11 @@ private struct CameraSyncFullscreenView: View {
             if phase == .active {
                 applyDisplayOverrides()
                 if elapsedSeconds > 0 {
+                    if payload != nil {
+                        sequence += 1
+                    }
+                    payload = nil
+                    qrImage = nil
                     runID = UUID()
                 }
             } else {
@@ -295,14 +312,42 @@ private struct CameraSyncFullscreenView: View {
     }
 
     private func qrPanel(maximumSize: CGFloat) -> some View {
-        Image(uiImage: qrImage)
-            .resizable()
-            .interpolation(.none)
-            .scaledToFit()
-            .frame(width: maximumSize, height: maximumSize)
-            .padding(12)
-            .background(.white)
-            .accessibilityLabel("QR-Code \(payload.event.title) für die Kamera")
+        Group {
+            if let qrImage, let payload {
+                Image(uiImage: qrImage)
+                    .resizable()
+                    .interpolation(.none)
+                    .scaledToFit()
+                    .accessibilityLabel("QR-Code \(payload.event.title) für die Kamera")
+            } else {
+                ProgressView()
+                    .tint(.orange)
+                    .accessibilityLabel("QR-Code wird erzeugt")
+            }
+        }
+        .frame(width: maximumSize, height: maximumSize)
+        .padding(12)
+        .background(.white)
+    }
+
+    private func refreshExposureCode() {
+        let newPayload = CameraSyncPayload.make(
+            rideID: ride.rideID,
+            event: event,
+            sequence: sequence,
+            date: Date(),
+            rideElapsedMilliseconds: ride.elapsedMilliseconds,
+            latitude: ride.currentCoordinate?.latitude,
+            longitude: ride.currentCoordinate?.longitude,
+            horizontalAccuracy: ride.currentHorizontalAccuracy,
+            includeGPS: includeGPS
+        )
+        payload = newPayload
+        if let data = try? newPayload.encodedData() {
+            qrImage = CameraQRCodeGenerator.image(for: data)
+        } else {
+            qrImage = nil
+        }
     }
 
     private func applyDisplayOverrides() {

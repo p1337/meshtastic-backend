@@ -19,4 +19,8 @@ struct CameraSyncCaptureTimeline {
         }
         return .complete
     }
+
+    static func beginsExposure(at elapsedSeconds: Int) -> Bool {
+        elapsedSeconds == preparationSeconds
+    }
 }

@@ -45,7 +45,9 @@ Verbindlicher Gesamtumfang und Abnahmestatus: [TODO.md](TODO.md) · Technische Z
   optionale GPS-Koordinaten und die gekürzte SHA-256-Prüfsumme vor einer
   späteren Videozuordnung; ein bildschirmfüllender Kameramodus zählt drei
   Sekunden vor und hält den QR-Code danach nachweislich mindestens fünf
-  Sekunden mit optionaler Maximalhelligkeit sichtbar;
+  Sekunden mit optionaler Maximalhelligkeit sichtbar. UTC und monotone
+  Fahrtzeit werden erst beim tatsächlichen Beginn der QR-Belichtung erzeugt,
+  damit der Countdown keinen festen Synchronisierungsfehler verursacht;
   atomare Notfall-Wiederherstellung, Distanz und Tages-GPX-Export; Planung,
   Import, Teilen und Kamera-Sync liegen außerhalb der störungsfreien Fahrkarte
 - **Indoor:** gleichzeitige BLE-Sensorverbindungen mit Puls, Tempo,
