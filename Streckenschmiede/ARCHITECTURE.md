@@ -460,6 +460,13 @@ Artefaktdienstes darf nach erfolgreichem Build den Signaturpfad nicht sperren.
 Die lokal erzeugte Aufnahme bleibt Bestandteil des späteren Pages-Pakets.
 Signiertes OTA-Paket und Pages-Artefakt sind dagegen zwingend und stoppen den
 Release bei jedem Uploadfehler.
+Der erste vollständige Nachweis dieser Trennung ist CI-Lauf 113: Version
+2.13.2 wurde nach erfolgreichem Simulator-, Geräte-, Archiv-, Signatur- und
+Pages-Pfad öffentlich erneut abgerufen. Paket-Info und `release.json` meldeten
+Build 113 und Bundle `de.p1337.LoRaLab`; der erneut berechnete SHA-256
+`a7273597b6c17d3377736253fbb401ffbcd0786bb1c0010092e0f8d325b7451e`
+stimmte exakt überein. Neue Funktionsstände benötigen denselben Nachweis und
+heben reale Geräte-/Hardwareabnahmen nicht auf.
 Der unsigned Geräte-Compile und das anschließende manuell signierte Archiv
 verwenden denselben temporären Derived-Data-Pfad. Dadurch bleibt der getrennte
 Compile-Nachweis erhalten, ohne auf dem langsamen Intel-Runner alle Release-

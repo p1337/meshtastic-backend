@@ -71,7 +71,8 @@ Einstellungen sind über das Zahnradsymbol erreichbar. Design: dunkel, orangefar
 
 Quellcode: [Streckenschmiede/](Streckenschmiede/) · CI: [.github/workflows/streckenschmiede-ios.yml](.github/workflows/streckenschmiede-ios.yml)
 
-Jeder Push auf `streckenschmiede-ios` mit App-/Workflow-Änderungen startet den macOS-Build. Der Workflow:
+Jeder Push auf `streckenschmiede-ios` oder `master` mit App-/Workflow-
+Änderungen startet den macOS-Build. Der Workflow:
 
 1. Prüft Swift-Syntax, generiert das Xcode-Projekt und kompiliert die unsignierte iPhone-App.
 2. Verwendet die bereits bewährte Signierumgebung `apple-signing` und deren drei bestehenden Environment-Secrets. Team-ID und Bundle-ID werden aus dem vorhandenen Profil gelesen; Streckenschmiede ersetzt dadurch die frühere Test-App auf den registrierten Geräten.
@@ -91,6 +92,17 @@ erfolgreich erzeugt, wurde aber allein durch einen vorübergehenden Timeout des
 GitHub-Artefaktdienstes beim zusätzlichen Screenshot-Upload abgebrochen. Diese
 beiden Diagnose-Uploads dürfen den signierten Pfad deshalb nicht mehr stoppen.
 Das abschließende signierte OTA-/Pages-Paket bleibt weiterhin zwingend.
+
+Der aktuelle verifizierte Stand ist **Version 2.13.2, Build 113** aus
+[CI-Lauf 113](https://github.com/p1337/meshtastic-backend/actions/runs/42415527230).
+Alle Syntax-, Unit-, Simulator-, unsigned Geräte-, Signatur-, Export-, OTA- und
+Pages-Schritte waren erfolgreich. Die danach erneut über HTTPS abgerufene IPA
+ist 4.376.638 Byte groß, enthält Bundle `de.p1337.LoRaLab`, Version `2.13.2`,
+Build `113`, eingebettetes Profil und ausführbare App; ihr SHA-256
+`a7273597b6c17d3377736253fbb401ffbcd0786bb1c0010092e0f8d325b7451e`
+stimmt mit `release.json` überein. Manifest und dynamischer `itms-services`-
+Installationslink wurden ebenfalls erneut geprüft. Das ist ein Release- und
+Simulatornachweis, noch keine reale iPhone-/Sensorabnahme.
 
 Der Store soll unter [p1337.github.io/meshtastic-backend](https://p1337.github.io/meshtastic-backend/) erreichbar sein. Die Datei `index.html` im Branch allein veröffentlicht **keine** App.
 
