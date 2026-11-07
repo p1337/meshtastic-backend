@@ -418,7 +418,10 @@ merkt den vorherigen Wert und stellt ihn ebenso wie den vorherigen Idle-Timer-
 Zustand beim Schließen oder Verlassen der aktiven App wieder her. Nach fünf
 Sekunden bleibt der Code sichtbar, bis der Nutzer schließt oder denselben Code
 erneut mit Vorlauf zeigt; so vernichtet ein verspäteter Kamerastart keinen
-Anker.
+Anker. UTC und monotone Fahrtzeit werden erst an der Zustandsgrenze vom
+Countdown zur QR-Belichtung aufgenommen. Eine Wiederholung erhält eine neue
+Sequenz und einen neuen Zeitanker, sodass der sichtbare Code immer zu seinem
+tatsächlichen ersten Videoframe passt.
 
 Der optionale `CameraAdapter` darf weder Fahrt- noch Trainer-Session besitzen. Eine direkte Kamerasteuerung wird erst aktiviert, wenn eine offiziell dokumentierte oder anderweitig rechtlich nutzbare Schnittstelle und echte Hardwaretests vorliegen. Bis dahin ist der DJI GPS Bluetooth Remote Controller der offizielle Start-/Stop-/GNSS-Weg. Kameraereignisse verwenden immer monotone Fahrtzeit; Systemzeitänderungen dürfen die Zuordnung nicht zerstören.
 

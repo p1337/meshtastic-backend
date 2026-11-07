@@ -148,6 +148,18 @@ enum CameraSyncPayloadSelfTest {
             CameraSyncCaptureTimeline.stage(at: 8) == .complete,
             "timeline completes only after minimum exposure"
         )
+        cameraSyncExpect(
+            !CameraSyncCaptureTimeline.beginsExposure(at: 2),
+            "payload is not timestamped during countdown"
+        )
+        cameraSyncExpect(
+            CameraSyncCaptureTimeline.beginsExposure(at: 3),
+            "payload is timestamped exactly when QR exposure begins"
+        )
+        cameraSyncExpect(
+            !CameraSyncCaptureTimeline.beginsExposure(at: 4),
+            "payload timestamp is not regenerated during one exposure"
+        )
 
         print("Camera sync payload self-test passed")
     }

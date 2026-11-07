@@ -37,8 +37,11 @@ offen, damit ein verspäteter Kamerastart den Anker nicht verliert. Systemleiste
 werden ausgeblendet und das automatische Sperren wird nur für diese Ansicht
 verhindert. Die optionale Maximalhelligkeit speichert den vorherigen Wert;
 Helligkeit und Idle-Timer werden beim Schließen oder bei inaktiver App sofort
-wiederhergestellt. „Noch einmal filmen“ wiederholt Vorlauf und Belichtung mit
-demselben Nutzdatenanker.
+wiederhergestellt. UTC und monotone Fahrtzeit werden unmittelbar vor dem
+ersten sichtbaren QR-Frame erzeugt, nicht schon beim Öffnen des Countdowns.
+„Noch einmal filmen“ erzeugt nach erneutem Vorlauf eine neue Sequenz mit einem
+neuen Zeitanker, damit niemals ein alter Code zu einer späteren Videoposition
+zugeordnet wird.
 
 Logischer Inhalt:
 
