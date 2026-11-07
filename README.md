@@ -85,6 +85,12 @@ signiertes Archiv schwanken auf den bereitgestellten Intel-Runnern; das frühere
 und Geräteprüfung während des erneut kompilierten Archivs abgebrochen. Das
 Archiv verwendet deshalb jetzt denselben Derived-Data-Pfad wie der unmittelbar
 vorherige Geräte-Compile und erhält zusätzlich genügend Zeitreserve.
+Eigenständige Screenshot- und unsigned Diagnose-Artefakte sind dabei bewusst
+nicht releasekritisch: Build 112 hatte die Simulator-App und den Screenshot
+erfolgreich erzeugt, wurde aber allein durch einen vorübergehenden Timeout des
+GitHub-Artefaktdienstes beim zusätzlichen Screenshot-Upload abgebrochen. Diese
+beiden Diagnose-Uploads dürfen den signierten Pfad deshalb nicht mehr stoppen.
+Das abschließende signierte OTA-/Pages-Paket bleibt weiterhin zwingend.
 
 Der Store soll unter [p1337.github.io/meshtastic-backend](https://p1337.github.io/meshtastic-backend/) erreichbar sein. Die Datei `index.html` im Branch allein veröffentlicht **keine** App.
 
