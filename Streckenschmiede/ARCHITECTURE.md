@@ -169,9 +169,25 @@ automatische Neutralstellung und physische Fehlerfälle bleiben Teil der
 Geräteabnahme. Bei weiterem Ausbau wandert die Zustandsmaschine hinter die
 bereits definierte `TrainerCore`-Grenze; `SensorHub` bleibt BLE-Transport.
 
-Die vorhandene Arbeit aus `origin/codex/clickbridge-ios` ist die Ausgangsbasis für Click V2. Wiederzuverwenden sind insbesondere der strikte Wire-Decoder, zwei unabhängige Peripheral-Sitzungen, Zuordnung, Wiederherstellung, Diagnose und Tests. Fremdlizenzen und Quellenhinweise bleiben erhalten.
+Der erste Click-Schritt verwendet den MIT-lizenzierten reinen Kern aus
+`origin/codex/clickbridge-ios`, dokumentiert in `THIRD_PARTY_NOTICES.md`. Er
+enthält nur die belegten GATT-Kennungen, die Schreib-Whitelist `RideOn` und
+Device-Info, einen größenbegrenzten Protobuf-Wire-Decoder, Batterie/Identität,
+zwei getrennte Zuordnungen und Tastenzustände, begrenzten Reconnect sowie den
+Sitzungsautomaten. Malforme, gekürzte, doppelte oder fehlende Bitmaps schlagen
+geschlossen fehl und dürfen niemals einen Tastendruck erzeugen. Diese reine
+Stufe besitzt weder `CBCentralManager` noch einen FTMS-Control-Point. BLE-
+Transport, Persistenz im `SensorHub` und reale Click-Hardware sind noch offen.
 
-Click-Tasten erzeugen ausschließlich `GearIntent`-Ereignisse. Das virtuelle Gangmodell berechnet daraus ein Verhältnis; nur `TrainerCore` übersetzt dieses Verhältnis in ein erlaubtes FTMS-Ziel. Dadurch konkurrieren Click und Trainingsprogramm nicht um die Trainerverbindung.
+Click-Tasten erzeugen ausschließlich `ClickGearIntent`-Ereignisse. Das reine
+Gangmodell akzeptiert 2 bis 64 streng steigende Übersetzungen, begrenzt
+Schaltfrequenz und Wertebereich und ändert den gespeicherten Gang erst nach
+einer passenden `trainerCoreAccepted`-Bestätigung. Nur `TrainerCore` darf
+diesen Wunsch später in ein durch Fähigkeiten und Wertebereiche erlaubtes
+FTMS-Ziel übersetzen. Dadurch konkurrieren Click und Trainingsprogramm nicht
+um die Trainerverbindung. CI prüft Referenzvektoren, jede deklarierte Taste,
+Fehlpakete, Zuordnung, Entprellung/Langdruck, Reconnect, Sitzung und
+Ganggrenzen; das ist kein Hardwarebeweis.
 
 ## Apple Watch, HealthKit und Apple Fitness
 
@@ -467,6 +483,10 @@ Build 113 und Bundle `de.p1337.LoRaLab`; der erneut berechnete SHA-256
 `a7273597b6c17d3377736253fbb401ffbcd0786bb1c0010092e0f8d325b7451e`
 stimmte exakt überein. Neue Funktionsstände benötigen denselben Nachweis und
 heben reale Geräte-/Hardwareabnahmen nicht auf.
+Der unveränderte, auf `master` synchronisierte Stand wurde anschließend in
+CI-Lauf 115 erneut vollständig signiert und veröffentlicht. Der öffentliche
+Wiederabruf bestätigte Build 115, 4.376.642 Byte und SHA-256
+`29fb4d42a39c60873ae1c5b4ae18b1f0b5209b39da8c32c4a4d0b0030b433f88`.
 Der unsigned Geräte-Compile und das anschließende manuell signierte Archiv
 verwenden denselben temporären Derived-Data-Pfad. Dadurch bleibt der getrennte
 Compile-Nachweis erhalten, ohne auf dem langsamen Intel-Runner alle Release-

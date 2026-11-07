@@ -58,14 +58,17 @@ Verbindlicher Gesamtumfang und Abnahmestatus: [TODO.md](TODO.md) · Technische Z
   FTMS-Steuerung für D100-kompatible Trainer mit ERG, Widerstand, Steigung,
   Pause und Not-Stopp; eine Bibliothek zeigt jede gespeicherte Fahrt mit
   GPX-Kartenlinie und Fahrdaten und löscht ausgewählte abgeschlossene Fahrten
-  samt GPX erst nach Bestätigung
+  samt GPX erst nach Bestätigung; der aus der bestehenden ClickBridge-Arbeit
+  übernommene Click-V2-Kern dekodiert Tasten und Batterie defensiv, verwaltet
+  zwei getrennte Controller und erzeugt ausschließlich virtuelle
+  Gangwünsche für `TrainerCore` – BLE-Anbindung und Hardwareabnahme fehlen noch
 
 Die Profiltypen decken Rennrad, Gravel, Cyclocross, Triathlon, Bahn/Fixie,
 MTB-Varianten, Trekking, City, Reise, Hybrid, Lastenrad, Falt-/Kinder-/BMX-,
 Liege-, Tandem-, Hand-, Cruiser- und die entsprechenden E-Bike-Klassen ab;
 „Andere“ bleibt für Sonderräder verfügbar.
 
-Einstellungen sind über das Zahnradsymbol erreichbar. Design: dunkel, orangefarbene Akzente. Der derzeitige Build ist nur ein Grundprototyp. Das verbindliche Ziel umfasst ein modernes Fahrt-Cockpit, Live-Navigation mit Radweg-/Straßenprofilen und einstellbaren Zoomstufen, OSM-Option, Apple Watch/HealthKit/Apple Fitness, mehrere gleichzeitige Fahrradsensoren, D100/FTMS, Click V2 und die dokumentierten Historien-/Analysefunktionen. Diese Punkte sind in [TODO.md](TODO.md) einzeln aufgeführt und überwiegend **noch nicht implementiert**.
+Einstellungen sind über das Zahnradsymbol erreichbar. Design: dunkel, orangefarbene Akzente. Der derzeitige Build ist nur ein Grundprototyp. Das verbindliche Ziel umfasst ein modernes Fahrt-Cockpit, Live-Navigation mit Radweg-/Straßenprofilen und einstellbaren Zoomstufen, OSM-Option, Apple Watch/HealthKit/Apple Fitness, mehrere gleichzeitige Fahrradsensoren, D100/FTMS, Click V2 und die dokumentierten Historien-/Analysefunktionen. Diese Punkte sind in [TODO.md](TODO.md) einzeln aufgeführt und überwiegend **noch nicht implementiert**. Wiederverwendete ClickBridge-/TrainerHUD-Bestandteile sind in [Drittanbieterhinweisen](Streckenschmiede/THIRD_PARTY_NOTICES.md) ausgewiesen.
 
 ## Build und OTA-Installation
 
@@ -93,13 +96,13 @@ GitHub-Artefaktdienstes beim zusätzlichen Screenshot-Upload abgebrochen. Diese
 beiden Diagnose-Uploads dürfen den signierten Pfad deshalb nicht mehr stoppen.
 Das abschließende signierte OTA-/Pages-Paket bleibt weiterhin zwingend.
 
-Der aktuelle verifizierte Stand ist **Version 2.13.2, Build 113** aus
-[CI-Lauf 113](https://github.com/p1337/meshtastic-backend/actions/runs/42415527230).
+Der aktuelle verifizierte Stand ist **Version 2.13.2, Build 115** aus
+[CI-Lauf 115](https://github.com/p1337/meshtastic-backend/actions/runs/42420659942).
 Alle Syntax-, Unit-, Simulator-, unsigned Geräte-, Signatur-, Export-, OTA- und
 Pages-Schritte waren erfolgreich. Die danach erneut über HTTPS abgerufene IPA
-ist 4.376.638 Byte groß, enthält Bundle `de.p1337.LoRaLab`, Version `2.13.2`,
-Build `113`, eingebettetes Profil und ausführbare App; ihr SHA-256
-`a7273597b6c17d3377736253fbb401ffbcd0786bb1c0010092e0f8d325b7451e`
+ist 4.376.642 Byte groß, enthält Bundle `de.p1337.LoRaLab`, Version `2.13.2`,
+Build `115`, eingebettetes Profil und ausführbare App; ihr SHA-256
+`29fb4d42a39c60873ae1c5b4ae18b1f0b5209b39da8c32c4a4d0b0030b433f88`
 stimmt mit `release.json` überein. Manifest und dynamischer `itms-services`-
 Installationslink wurden ebenfalls erneut geprüft. Das ist ein Release- und
 Simulatornachweis, noch keine reale iPhone-/Sensorabnahme.
