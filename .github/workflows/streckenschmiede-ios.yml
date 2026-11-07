@@ -17,7 +17,7 @@ concurrency:
 jobs:
   build-signed-ipa:
     runs-on: macos-15-intel
-    timeout-minutes: 45
+    timeout-minutes: 60
     environment: apple-signing
     steps:
       - name: Require existing Apple signing credentials
@@ -264,7 +264,7 @@ jobs:
         working-directory: Streckenschmiede
         run: |
           set -euo pipefail
-          xcodebuild -project Streckenschmiede.xcodeproj -scheme Streckenschmiede -configuration Release -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Streckenschmiede.xcarchive" CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" DEVELOPMENT_TEAM="${{ steps.provision.outputs.team_id }}" PRODUCT_BUNDLE_IDENTIFIER="${{ steps.provision.outputs.bundle_id }}" CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="${{ steps.provision.outputs.identity }}" PROVISIONING_PROFILE_SPECIFIER="${{ steps.provision.outputs.profile_uuid }}" archive
+          xcodebuild -project Streckenschmiede.xcodeproj -scheme Streckenschmiede -configuration Release -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/unsigned" -archivePath "$RUNNER_TEMP/Streckenschmiede.xcarchive" CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" DEVELOPMENT_TEAM="${{ steps.provision.outputs.team_id }}" PRODUCT_BUNDLE_IDENTIFIER="${{ steps.provision.outputs.bundle_id }}" CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="${{ steps.provision.outputs.identity }}" PROVISIONING_PROFILE_SPECIFIER="${{ steps.provision.outputs.profile_uuid }}" archive
       - name: Export Apple-signed IPA
         env:
           TEAM_ID: ${{ steps.provision.outputs.team_id }}
