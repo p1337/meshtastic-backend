@@ -79,10 +79,12 @@ Jeder Push auf `streckenschmiede-ios` mit App-/Workflow-Änderungen startet den 
 4. Validiert Bundle-ID, Profil, Ablaufdatum und die tatsächliche Apple-Code-Signatur mit [package_release.py](Streckenschmiede/scripts/package_release.py).
 5. Generiert `index.html`, `Streckenschmiede.ipa`, `manifest.plist`, `release.json`; veröffentlicht das Paket mit GitHub Pages **nur nach erfolgreicher Signaturprüfung**.
 
-Der macOS-Build darf bis zu 45 Minuten laufen. Simulator, Geräte-Compile und
+Der macOS-Build darf bis zu 60 Minuten laufen. Simulator, Geräte-Compile und
 signiertes Archiv schwanken auf den bereitgestellten Intel-Runnern; das frühere
-30-Minuten-Limit konnte einen ansonsten fehlerfreien Build erst während des
-Archivs abbrechen.
+45-Minuten-Limit hat Build 111 trotz erfolgreicher Syntax-, Unit-, Simulator-
+und Geräteprüfung während des erneut kompilierten Archivs abgebrochen. Das
+Archiv verwendet deshalb jetzt denselben Derived-Data-Pfad wie der unmittelbar
+vorherige Geräte-Compile und erhält zusätzlich genügend Zeitreserve.
 
 Der Store soll unter [p1337.github.io/meshtastic-backend](https://p1337.github.io/meshtastic-backend/) erreichbar sein. Die Datei `index.html` im Branch allein veröffentlicht **keine** App.
 

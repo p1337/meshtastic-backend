@@ -454,6 +454,12 @@ Position, startet den Outdoor-Hauptreiter und erzeugt einen echten iPhone-
 Screenshot. Der Screenshot wird als Artefakt und neben dem OTA-Paket als
 `ui-outdoor.png` bereitgestellt, damit visuelle Regressionen nicht erst durch
 Nutzerfotos sichtbar werden. Das ersetzt keine echte Geräte- oder Fahrtprüfung.
+Der unsigned Geräte-Compile und das anschließende manuell signierte Archiv
+verwenden denselben temporären Derived-Data-Pfad. Dadurch bleibt der getrennte
+Compile-Nachweis erhalten, ohne auf dem langsamen Intel-Runner alle Release-
+Objekte ein zweites Mal neu zu erzeugen. Das Job-Limit von 60 Minuten ist eine
+harte Fehlergrenze; ein Timeout gilt weiterhin als fehlgeschlagener Release und
+darf die letzte verifizierte Pages-Version nicht überschreiben.
 
 1. reproduzierbarer Xcode-Projekt-/Paket-Build,
 2. Simulator-Smoke-Test ohne erfundene Hardwareergebnisse,
