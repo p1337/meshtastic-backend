@@ -40,6 +40,86 @@ enum RideDataField: String, CaseIterable, Identifiable {
         case .sensorBattery: "Sensorakku"
         }
     }
+
+    var sourceKind: RideMetricSourceKind {
+        switch self {
+        case .speed, .distance, .averageSpeed, .maximumSpeed,
+             .elevation, .ascent, .descent:
+            .gps
+        case .ridingTime, .totalTime, .pausedTime:
+            .rideSession
+        case .heartRate, .cadence, .power, .powerBalance,
+             .temperature, .sensorBattery:
+            .bluetooth
+        }
+    }
+}
+
+enum RideMetricSourceKind: String, Equatable {
+    case gps
+    case rideSession
+    case bluetooth
+    case ftms
+    case appleWatch
+    case estimate
+    case unavailable
+
+    var compactLabel: String {
+        switch self {
+        case .gps: "GPS"
+        case .rideSession: "FAHRT"
+        case .bluetooth: "BLE"
+        case .ftms: "FTMS"
+        case .appleWatch: "WATCH"
+        case .estimate: "SCHÄTZUNG"
+        case .unavailable: "–"
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .gps: "iPhone-GPS"
+        case .rideSession: "Fahrtsitzung"
+        case .bluetooth: "Bluetooth-Sensor"
+        case .ftms: "FTMS-Trainer"
+        case .appleWatch: "Apple Watch"
+        case .estimate: "Schätzung"
+        case .unavailable: "Keine Quelle"
+        }
+    }
+}
+
+struct RideMetricSource: Equatable {
+    let kind: RideMetricSourceKind
+    let deviceName: String?
+
+    static func builtIn(_ kind: RideMetricSourceKind) -> RideMetricSource {
+        RideMetricSource(kind: kind, deviceName: nil)
+    }
+
+    static func connectedSensor(name: String?, isFTMS: Bool) -> RideMetricSource {
+        RideMetricSource(
+            kind: isFTMS ? .ftms : .bluetooth,
+            deviceName: normalizedDeviceName(name)
+        )
+    }
+
+    static let unavailable = RideMetricSource(kind: .unavailable, deviceName: nil)
+
+    var compactLabel: String { kind.compactLabel }
+
+    var accessibilityLabel: String {
+        guard let deviceName else { return kind.title }
+        return "\(kind.title), \(deviceName)"
+    }
+
+    private static func normalizedDeviceName(_ name: String?) -> String? {
+        guard let trimmed = name?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !trimmed.isEmpty else {
+            return nil
+        }
+        return String(trimmed.prefix(80))
+    }
 }
 
 enum CockpitTextSize: String, CaseIterable, Identifiable {

@@ -71,7 +71,9 @@ Native iPhone- und später Apple-TV-App für Fahrradaufzeichnung und Indoor-Trai
   Felder sind in Einstellungen wählbar; jedes Feld lässt sich im Hauptbild per
   Antippen dauerhaft auf einen Fahrt-, Höhen-, Zeit- oder Sensorwert umstellen.
   Klein, Mittel und Groß sind frei wählbare Schriftstufen; 1 Feld schlägt Groß,
-  2/4 Felder Mittel und 6/8 Felder Klein vor
+  2/4 Felder Mittel und 6/8 Felder Klein vor. Jedes Feld trägt platzsparend
+  seine tatsächliche Quellenklasse: GPS, Fahrtsitzung, BLE oder FTMS; VoiceOver
+  nennt bei verbundenen Sensoren zusätzlich den Gerätenamen
 - Dauerhaft gespeicherte Kartenwahl ausschließlich unter Einstellungen:
   Apple Karte, Apple Satellit, Apple Hybrid, interaktives OpenStreetMap und
   CyclOSM sind aktiv. OpenCycleMap erscheint nur mit gültigem
