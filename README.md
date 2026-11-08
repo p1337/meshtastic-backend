@@ -107,18 +107,18 @@ GitHub-Artefaktdienstes beim zusätzlichen Screenshot-Upload abgebrochen. Diese
 beiden Diagnose-Uploads dürfen den signierten Pfad deshalb nicht mehr stoppen.
 Das abschließende signierte OTA-/Pages-Paket bleibt weiterhin zwingend.
 
-Der aktuelle verifizierte Stand ist **Version 2.20.0, Build 129** aus
-[CI-Lauf 129](https://github.com/p1337/meshtastic-backend/actions/runs/42475284341).
+Der aktuelle verifizierte Stand ist **Version 2.21.0, Build 131** aus
+[CI-Lauf 131](https://github.com/p1337/meshtastic-backend/actions/runs/42479787841).
 Alle Syntax-, Unit-, Simulator-, unsigned Geräte-, Signatur-, Export-, OTA- und
 Pages-Schritte waren erfolgreich. Die danach erneut über HTTPS abgerufene IPA
-ist 4.525.693 Byte groß, enthält Bundle `de.p1337.LoRaLab`, Version `2.20.0`,
-Build `129`, eingebettetes Profil, ausführbare App, das Changelog und die
+ist 4.536.521 Byte groß, enthält Bundle `de.p1337.LoRaLab`, Version `2.21.0`,
+Build `131`, eingebettetes Profil, ausführbare App, das Changelog und die
 mitgelieferten Drittanbieterhinweise; ihr SHA-256
-`78fedc59a4c8f94ff0ca421064819ec05a48af0b7b1357c54ba5a74b66929dd7`
+`65de8084214506e43dc25c5f734760fedacf109568a3b69d35cafec01cecbdab`
 stimmt mit `release.json` überein. Manifest und dynamischer `itms-services`-
 Installationslink wurden ebenfalls erneut geprüft. Das ist ein Release- und
-Simulatornachweis einschließlich geordneter, sortier- und einzeln entfernbarer
-Zwischenziele und des Click-BLE-Transports, noch keine reale
+Simulatornachweis einschließlich geordneter Zwischenziele, des Click-BLE-
+Transports und kreuzungsfestem zustandsbehaftetem Routenfortschritt, noch keine reale
 iPhone-/Click-/D100-Abnahme.
 
 Der Store soll unter [p1337.github.io/meshtastic-backend](https://p1337.github.io/meshtastic-backend/) erreichbar sein. Die Datei `index.html` im Branch allein veröffentlicht **keine** App.

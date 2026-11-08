@@ -16,6 +16,10 @@
   zurückkehrt, weist den falschen globalen Treffer nach und prüft anschließend
   die vollständige monotone Fahrt bis zum Ziel sowie Wiederaufnahme nach einer
   GPS-Lücke. Eine reale Kreuzungs-/Schleifenfahrt auf dem iPhone bleibt offen.
+- Öffentlicher signierter Referenzstand: Version 2.21.0, Build 131 aus
+  [CI-Lauf 131](https://github.com/p1337/meshtastic-backend/actions/runs/42479787841),
+  4.536.521 Byte, SHA-256
+  `65de8084214506e43dc25c5f734760fedacf109568a3b69d35cafec01cecbdab`.
 
 ## 2.20.0
 
