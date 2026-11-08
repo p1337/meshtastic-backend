@@ -96,13 +96,14 @@ GitHub-Artefaktdienstes beim zusätzlichen Screenshot-Upload abgebrochen. Diese
 beiden Diagnose-Uploads dürfen den signierten Pfad deshalb nicht mehr stoppen.
 Das abschließende signierte OTA-/Pages-Paket bleibt weiterhin zwingend.
 
-Der aktuelle verifizierte Stand ist **Version 2.13.2, Build 115** aus
-[CI-Lauf 115](https://github.com/p1337/meshtastic-backend/actions/runs/42420659942).
+Der aktuelle verifizierte Stand ist **Version 2.14.0, Build 117** aus
+[CI-Lauf 117](https://github.com/p1337/meshtastic-backend/actions/runs/42427923301).
 Alle Syntax-, Unit-, Simulator-, unsigned Geräte-, Signatur-, Export-, OTA- und
 Pages-Schritte waren erfolgreich. Die danach erneut über HTTPS abgerufene IPA
-ist 4.376.642 Byte groß, enthält Bundle `de.p1337.LoRaLab`, Version `2.13.2`,
-Build `115`, eingebettetes Profil und ausführbare App; ihr SHA-256
-`29fb4d42a39c60873ae1c5b4ae18b1f0b5209b39da8c32c4a4d0b0030b433f88`
+ist 4.377.927 Byte groß, enthält Bundle `de.p1337.LoRaLab`, Version `2.14.0`,
+Build `117`, eingebettetes Profil, ausführbare App und die mitgelieferten
+Drittanbieterhinweise; ihr SHA-256
+`e2b2bc5ca15586284efca99403fd1cf8600cb29176048edd3be9c23400582cff`
 stimmt mit `release.json` überein. Manifest und dynamischer `itms-services`-
 Installationslink wurden ebenfalls erneut geprüft. Das ist ein Release- und
 Simulatornachweis, noch keine reale iPhone-/Sensorabnahme.

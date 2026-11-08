@@ -483,10 +483,12 @@ Build 113 und Bundle `de.p1337.LoRaLab`; der erneut berechnete SHA-256
 `a7273597b6c17d3377736253fbb401ffbcd0786bb1c0010092e0f8d325b7451e`
 stimmte exakt überein. Neue Funktionsstände benötigen denselben Nachweis und
 heben reale Geräte-/Hardwareabnahmen nicht auf.
-Der unveränderte, auf `master` synchronisierte Stand wurde anschließend in
-CI-Lauf 115 erneut vollständig signiert und veröffentlicht. Der öffentliche
-Wiederabruf bestätigte Build 115, 4.376.642 Byte und SHA-256
-`29fb4d42a39c60873ae1c5b4ae18b1f0b5209b39da8c32c4a4d0b0030b433f88`.
+Der Click-Kern-Stand wurde nach erfolgreichem Selbsttest auf
+`streckenschmiede-ios` und anschließend auf `master` in CI-Lauf 117 vollständig
+signiert und veröffentlicht. Der öffentliche Wiederabruf bestätigte Version
+2.14.0, Build 117, Bundle `de.p1337.LoRaLab`, eingebettetes Profil,
+ausführbare App und Drittanbieterhinweise, 4.377.927 Byte sowie SHA-256
+`e2b2bc5ca15586284efca99403fd1cf8600cb29176048edd3be9c23400582cff`.
 Der unsigned Geräte-Compile und das anschließende manuell signierte Archiv
 verwenden denselben temporären Derived-Data-Pfad. Dadurch bleibt der getrennte
 Compile-Nachweis erhalten, ohne auf dem langsamen Intel-Runner alle Release-
