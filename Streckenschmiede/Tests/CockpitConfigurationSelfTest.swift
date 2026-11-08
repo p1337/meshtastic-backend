@@ -59,7 +59,8 @@ enum CockpitConfigurationSelfTest {
         )
         cockpitExpect(
             RideDataField.speed.sourceKind == .gps
-                && RideDataField.elevation.sourceKind == .gps,
+                && RideDataField.elevation.sourceKind == .gps
+                && RideDataField.grade.sourceKind == .gps,
             "GPS-derived values must identify their actual source category"
         )
         cockpitExpect(

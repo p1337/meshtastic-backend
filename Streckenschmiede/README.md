@@ -77,6 +77,9 @@ Native iPhone- und später Apple-TV-App für Fahrradaufzeichnung und Indoor-Trai
 - Garmin-artig konfigurierbares oberes Daten-Cockpit: 1, 2, 4, 6 oder 8
   Felder sind in Einstellungen wählbar; jedes Feld lässt sich im Hauptbild per
   Antippen dauerhaft auf einen Fahrt-, Höhen-, Zeit- oder Sensorwert umstellen.
+  **Steigung** ist ein eigenes GPS-Feld: Es verwendet mindestens 30 Meter
+  Fahrstrecke und ein geglättetes, genauigkeits- und plausibilitätsgeprüftes
+  Höhenfenster, statt einen einzelnen GPS-Höhensprung als Neigung auszugeben.
   Klein, Mittel und Groß sind frei wählbare Schriftstufen; 1 Feld schlägt Groß,
   2/4 Felder Mittel und 6/8 Felder Klein vor. Jedes Feld trägt platzsparend
   seine tatsächliche Quellenklasse: GPS, Fahrtsitzung, BLE oder FTMS; VoiceOver

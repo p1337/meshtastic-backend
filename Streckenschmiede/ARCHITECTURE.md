@@ -121,6 +121,17 @@ getrennte Klassen modelliert, werden aber erst nach dem jeweiligen echten
 Messpfad angezeigt. Die spätere Prioritätswahl ersetzt dieses Modell nicht,
 sondern entscheidet, welcher `RideMetricSource` je Messgröße aktiv ist.
 
+Die GPS-Steigung ist ein bewusst getrennter, zustandsbehafteter Ableitungsweg.
+`RideGradeEstimator` erhält nur bereits vom `RideSessionEngine` akzeptierte
+Punkte, verlangt dabei höchstens 30 Meter horizontale und 15 Meter vertikale
+Genauigkeit sowie mindestens 30 Meter Wegbasis und passt die Höhe linear über
+ein auf 45 Sekunden, 120 Meter und 32 Punkte begrenztes Fenster an. Ein Sprung
+über 20 Sekunden setzt den Zustand zurück; Beträge über 35 Prozent werden nicht
+angezeigt. Der letzte gültige Wert wird geglättet. Nach Pause, Relaunch, Stopp
+oder Reset wird bewusst erst über eine neue 30-Meter-Basis aufgebaut, damit
+kein alter Hangwert als aktuell behauptet wird. Die Roh-GPS-Punkte bleiben
+unverändert.
+
 ## SensorHub und unterstützte Protokollklassen
 
 `SensorHub` nutzt einen CoreBluetooth-Central mit State Preservation/Restoration. Ein Adapter wird erst nach Service-/Characteristic-Erkennung aktiviert. Geräte werden nicht nur anhand ihres Namens erraten.
@@ -272,9 +283,10 @@ bestätigte sichtbare Abweichungswarnung genau einen Cue und danach frühestens
 alle 30 Sekunden einen weiteren. Nicht monotone Messzeiten, deaktivierte
 Haptik und eine inaktive Warnung erzeugen nichts; Rückkehr zur Route setzt nur
 die Erinnerung zurück. SwiftUI übersetzt ausschließlich diese Cues in die
-iPhone-Warnhaptik. Sprache und Apple-Watch-Haptik bleiben getrennte spätere
-Stufen; Kreuzungs-, Abweichungs- und Mehrpunktfahrten sowie die physische
-Haptik müssen real abgenommen werden.
+iPhone-Warnhaptik. Die iPhone-Sprachführung besitzt einen getrennten begrenzten
+Pfad; Apple-Watch-Haptik bleibt eine spätere Stufe. Kreuzungs-, Abweichungs-
+und Mehrpunktfahrten sowie die physische Haptik und Audioausgabe müssen real
+abgenommen werden.
 
 Die Provider-URL ist konfigurierbar und nicht fest an einen öffentlichen Demo-Dienst gekoppelt. Produktionsbetrieb benötigt einen verlässlich betriebenen oder beauftragten Valhalla-Dienst.
 
@@ -312,7 +324,7 @@ Zoom wird als sichtbare Breite/Höhe in Metern statt als anbieterspezifische Kac
 - „An geplante Straße kleben“ ist eine reine Darstellungshilfe und standardmäßig aus. In der ersten Stufe darf sie nur den sichtbaren Positionspfeil innerhalb einer engen Schwelle auf die aktive Routengeometrie projizieren. Roh-GPS, gespeicherte Spur und Abweichungslogik verwenden immer die unveränderte Messung. Allgemeines Street-Matching gehört in einen austauschbaren Provider und darf niemals still aktiviert werden.
 - Das obere Outdoor-Cockpit besitzt genau 1, 2, 4, 6 oder 8 sichtbare Felder. Die Anzahl wird in Einstellungen gewählt; jedes Feld besitzt eine stabile Slot-ID und kann im Hauptbild per Menü unabhängig auf einen verfügbaren Fahrt-/Sensorwert gelegt werden. Klein, Mittel und Groß sind persistente, ausdrücklich wählbare Typografiestufen. Beim Wechsel der Feldanzahl wird 1→Groß, 2/4→Mittel und 6/8→Klein vorgeschlagen; anschließend hat die Nutzerwahl Vorrang. Der erste persistente Stand nutzt acht versionierbare UserDefaults-Slots und stabile `RideDataField`-Kennungen; unbekannte Kennungen fallen auf sichere Slot-Standardwerte zurück. Mehrere benannte Layoutprofile folgen später.
 - `MKMapView.showsTraffic` ist eine optionale Apple-Kartenfähigkeit. Sie wird nur für Apple Standard, Satellit und Hybrid zugesagt; externe OSM-Rasterebenen besitzen keine behauptete Apple-Verkehrsabdeckung.
-- Puls, Kadenz, Leistung, Pedalbalance, BLE-Umgebungstemperatur und Sensorakku sind reguläre wählbare Datenfelder. Eine zusätzliche untere Sensorleiste darf die freie Kartenfläche und die Fahrtaktionen nicht verkleinern.
+- GPS-Steigung, Puls, Kadenz, Leistung, Pedalbalance, BLE-Umgebungstemperatur und Sensorakku sind reguläre wählbare Datenfelder. Die Steigung zeigt erst nach einer belastbaren mindestens 30 Meter langen Höhenbasis einen geglätteten Prozentwert und bleibt bei ungenauer, veralteter oder unplausibler Messung ohne behauptete Quelle. Eine zusätzliche untere Sensorleiste darf die freie Kartenfläche und die Fahrtaktionen nicht verkleinern.
 - Die GPS-Position besitzt im Follow-Modus eine exklusive Schutzzone. Untere Overlays melden ihre reservierte Höhe an `MapCameraPolicy`; der native Kartenpfad verschiebt den unveränderten Positionspunkt bei Bedarf weiter nach oben. Cockpit, Manöverbanner, Kamera, Musik und Bedienelemente dürfen nicht über diese Zone gelegt werden.
 
 Offline- und Integrationsentscheidungen stehen ausführlich in [ROUTES_MAPS_INTEGRATIONS.md](ROUTES_MAPS_INTEGRATIONS.md). MapLibre/PMTiles ist die Zielrichtung für lokale Vektorkarten; öffentliche OSM-Standardkacheln werden nicht vorgeladen.
