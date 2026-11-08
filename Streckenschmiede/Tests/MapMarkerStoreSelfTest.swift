@@ -40,6 +40,29 @@ enum MapMarkerStoreSelfTest {
         let restored = try MapMarkerStore.load(from: url)
         markerStoreExpect(restored == [first, second], "atomic roundtrip is chronologically sorted")
 
+        let intermediate = SavedMapMarker(
+            id: UUID(),
+            title: "Zwischenziel 1",
+            latitude: 48.8350,
+            longitude: 9.3250,
+            kind: .intermediate,
+            createdAt: Date(timeIntervalSince1970: 2_000_000_050)
+        )
+        let afterRouteEnd = MapMarkerStore.preservingOnlyWaypoints(
+            from: [second, first, intermediate]
+        )
+        markerStoreExpect(
+            afterRouteEnd == [first],
+            "ending navigation removes destination and intermediate markers only"
+        )
+        try MapMarkerStore.save(afterRouteEnd, to: url)
+        let persistedAfterRouteEnd = try MapMarkerStore.load(from: url)
+        markerStoreExpect(
+            persistedAfterRouteEnd == [first],
+            "waypoints remain persisted after navigation ends"
+        )
+        try MapMarkerStore.save([second, first], to: url)
+
         let invalid = SavedMapMarker(
             id: UUID(),
             title: "Ungültig",

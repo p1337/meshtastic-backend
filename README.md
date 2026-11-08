@@ -27,7 +27,9 @@ Verbindlicher Gesamtumfang und Abnahmestatus: [TODO.md](TODO.md) · Technische Z
   erster Zielplaner mit Adress-/POI-Suche, Apple-Fahrradrouten und Alternativen;
   kompakte Live-Führung mit nächstem Apple-Manöver, Entfernung, Reststrecke,
   Restzeit und sichtbarer Routenabweichung; die aktive Apple- oder GPX-Route
-  bleibt über einen App-Neustart erhalten und kann ausdrücklich beendet werden;
+  bleibt über einen App-Neustart erhalten und kann nach ausdrücklicher
+  Bestätigung beendet werden. Ziel- und Zwischenzielmarker verschwinden
+  dabei, unabhängige Wegpunkte bleiben gespeichert;
   einstellbare GPS-Auto-Pause mit Verzögerung, Hysterese und sicherem Vorrang
   der manuellen Pause;
   optional ausschließlich in den Einstellungen aktivierbare Apple-Music-
@@ -51,7 +53,9 @@ Verbindlicher Gesamtumfang und Abnahmestatus: [TODO.md](TODO.md) · Technische Z
   Fahrtzeit werden erst beim tatsächlichen Beginn der QR-Belichtung erzeugt,
   damit der Countdown keinen festen Synchronisierungsfehler verursacht;
   atomare Notfall-Wiederherstellung, Distanz und Tages-GPX-Export; Planung,
-  Import, Teilen und Kamera-Sync liegen außerhalb der störungsfreien Fahrkarte
+  Import, Teilen und Kamera-Sync liegen außerhalb der störungsfreien Fahrkarte;
+  ein ausführliches, versionsbezogenes Changelog ist direkt in den
+  Einstellungen lesbar
 - **Indoor:** gleichzeitige BLE-Sensorverbindungen mit Puls, Tempo,
   Kadenz, Leistung, Pedalbalance, Umgebungstemperatur, FTMS-Livewerten und Akku
   sowie erste begrenzte

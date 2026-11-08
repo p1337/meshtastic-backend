@@ -107,7 +107,11 @@ Qualitätsstufen:
 3. FIT-Export mit Fahrtzeit, Position, Höhe, Geschwindigkeit, Puls, Kadenz und Leistung, soweit vorhanden.
 4. Videoimport und AVFoundation-Metadaten-/Timecode-Inspektion.
 5. Vision-QR-Erkennung auf zeitlich begrenzten Videoframes.
-6. Anker-Fit, Driftkorrektur, Qualitätsbewertung und manuelle Feinjustierung.
+6. 🟡 `CameraSyncAlignment` passt mindestens zwei monotone Anker robust auf
+   `rideTime = a × videoPTS + b`, meldet Offset, Drift in ppm, RMS und
+   Ausreißer, lehnt gemischte/fehlgeordnete Anker geschlossen ab und markiert
+   unplausible Drift oder Restfehler für manuelle Prüfung. Die manuelle
+   Feinjustierung sowie die Anbindung an AVFoundation/Vision fehlen noch.
 7. Verknüpfte Wiedergabe: Kartenposition und Fahrwerte folgen dem Video.
 8. Optionaler gerenderter Daten-Overlay-Export; Originalvideo bleibt unverändert.
 9. Direkte Kamerasteuerung nur nach dokumentierter, rechtlich nutzbarer Schnittstelle und Hardwareabnahme.

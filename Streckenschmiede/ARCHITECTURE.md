@@ -271,7 +271,7 @@ Zoom wird als sichtbare Breite/Höhe in Metern statt als anbieterspezifische Kac
 - Auto-Zoom darf Geschwindigkeit, Distanz zum nächsten Manöver und Routenkrümmung verwenden, bleibt abschaltbar.
 - Fahrtrichtung oben nutzt geglätteten Kurs; bei Stillstand wird nicht unruhig gedreht.
 - Die Fahrtkarte füllt die verfügbare Aufzeichnungsfläche bis an den oberen Bildschirmrand. Messwerte und Fahrtaktionen liegen als kompakte kontrastreiche Overlays darauf; es gibt keine separate dauerhaft sichtbare „Bereit“- oder GPS-Punkt-Zeile.
-- Die Karte behält ihre bildschirmfüllende Geometrie und wird für die Statusleiste niemals nach unten verschoben. Ein ohne eigene Layoutfläche darübergelegter, durchscheinender Material-Blur hält Uhr, Funk und Akku unabhängig vom Karteninhalt lesbar, lässt die Karte aber sichtbar weiterlaufen. Der native MapKit-Kompass wird als eigener `MKCompassButton` links verankert; Outdoor, Indoor und Einstellungen liegen rechts in derselben Zeile. Diese Zeile wird höher und vertikal zwischen Dynamic Island/Statusbereich und dem direkt anschließenden Cockpit ausgemittelt. Die textliche Meldung „Karte verschoben“ entfällt, der orange/weiße Zustand des Zentrieren-Knopfs genügt.
+- Die Karte behält ihre bildschirmfüllende Geometrie und wird für die Statusleiste niemals nach unten verschoben. Es gibt keinen vollbreiten Statusleistenbalken; ein kleiner, ohne eigene Layoutfläche unter der Uhr liegender Material-Schleier lässt die Karte sichtbar weiterlaufen. Der native MapKit-Kompass wird als eigener `MKCompassButton` links verankert; Outdoor, Indoor und Einstellungen liegen rechts in derselben Zeile. Diese Zeile wird höher und vertikal zwischen Dynamic Island/Statusbereich und dem direkt anschließenden Cockpit ausgemittelt. Die textliche Meldung „Karte verschoben“ entfällt, der orange/weiße Zustand des Zentrieren-Knopfs genügt.
 - Die Aufzeichnung startet zunächst als automatische lokale Tagesfahrt. Nach Standortfreigabe wird die atomar gesicherte Sitzung desselben Kalendertags fortgesetzt oder neu begonnen. Auto-Pause trennt Stillstand; ein Tageswechsel exportiert den alten Tag und eröffnet den neuen. Ein großer Startbalken oder eine dauerhafte Fahrt-Aktionsleiste existiert nicht. Ein einzelner kompakter Fahrtknopf sitzt am rechten Kartenrand unter der optionalen Musiksteuerung und öffnet Pause/Fortsetzen, Stoppen/Speichern sowie ein bestätigtes Zurücksetzen von Route, Zeiten und Messwerten. Manueller Stopp wird für den aktuellen Tag gespeichert und verhindert automatische Wiederaufnahme bis zum ausdrücklichen Neustart; Zurücksetzen löscht die aktuelle GPX/Metadaten sicher und beginnt eine leere neue Fahrt. Alle Aktionen nutzen denselben `RideSessionEngine`-Zustand. Planung, Import, Export/Teilen und Kamera-Sync liegen in Einstellungen.
 - Im Vorausblick wird die native MapKit-Kamera nach der 2D-/3D-Projektion so verschoben, dass die unveränderte GPS-Koordinate horizontal mittig gegenüber dem früheren unteren-Drittel-Anker um 15 Prozent der Kartenhöhe weiter unten liegt. `MapCameraPolicy` berechnet den Anker aus der tatsächlichen Kartenhöhe und begrenzt ihn knapp oberhalb der reservierten Bedienzone: Marker-Radius plus mindestens 15 Punkte Abstand vor den 84-Punkte-Trefferflächen. Apple- und regelkonforme OSM-Rasterebenen verwenden denselben `MKMapView`-Kamerapfad, damit Zoom, Neigung und Providerwechsel die Position nicht unter die Knöpfe schieben. Fehlt ein Fahrkurs, wird die Bildschirmoberkante als stabile Bezugsrichtung verwendet. Die Nutzerstufe 0–30 Grad wird auf 0–60 Grad MapKit-Pitch abgebildet, sodass 30 Grad eine deutlich geneigte, aber noch fahrbare Perspektive ergibt.
 - Die untere Kartensteuerung ist symmetrisch und handschuhtauglich: Minus direkt unten links, Fadenkreuz-Zentrieren unten mittig und Plus direkt unten rechts. Alle drei Knöpfe besitzen eine unsichtbare 84 × 84 Punkte große Trefferfläche bei einem ruhigen 58-Punkte-Kreis. Nur ein aktives Manöverbanner liegt mit eigenem Abstand darüber.
@@ -431,9 +431,13 @@ berechnet von der aktuellen GPS-Position zwei Apple-Fahrradabschnitte: zum
 Zwischenziel und von dort zum bisherigen Endziel. Geometrie, Entfernung, Zeit
 und Manöver werden zu einer neuen aktiven Route verbunden und über den
 vorhandenen `RoutePlanStore` gesichert. **Als Wegpunkt** verändert die Route
-nicht. Mehrere geordnete Zwischenziele, Umbenennen, Löschen, Sortieren und
-Backup bleiben getrennte Folgeschritte; der erste Schritt behauptet diese
-Funktionen nicht.
+nicht. Das Beenden einer Navigation verlangt eine ausdrückliche Bestätigung;
+anschließend werden alle routengebundenen Ziel-/Zwischenzielmarker atomar aus
+`MapMarkerStore` entfernt, während unabhängige Wegpunkte erhalten bleiben. Ein
+Fehler lässt die aktive Route bestehen und versucht den vorherigen Markerstand
+wiederherzustellen. Mehrere geordnete Zwischenziele, Umbenennen, einzelnes
+Löschen, Sortieren und Backup bleiben getrennte Folgeschritte; der erste
+Schritt behauptet diese Funktionen nicht.
 
 Primärquellen:
 
@@ -474,6 +478,19 @@ Anker. UTC und monotone Fahrtzeit werden erst an der Zustandsgrenze vom
 Countdown zur QR-Belichtung aufgenommen. Eine Wiederholung erhält eine neue
 Sequenz und einen neuen Zeitanker, sodass der sichtbare Code immer zu seinem
 tatsächlichen ersten Videoframe passt.
+
+`CameraSyncAlignment` ist der reine Kern für die spätere Videoanalyse. Er
+ordnet jedem validierten QR-/Timecode-Anker dessen `videoPTS` und monotone
+Fahrtzeit zu und passt `rideTime = a × videoPTS + b`. Zwei Anker liefern den
+exakten Offset-/Drift-Fit; bei mehreren Ankern sucht ein auf 128 Werte
+begrenzter deterministischer Konsens-Fit zunächst eine mehrheitlich passende
+Teilmenge und verfeinert sie per kleinster Quadrate. Fahrt-IDs dürfen nicht
+gemischt werden, beide Zeitreihen müssen streng monoton sein und mindestens
+eine Sekunde überspannen. Restfehler oberhalb 250 ms werden nicht still
+eingerechnet. Eine Drift über 5.000 ppm oder ein RMS-Restfehler über 125 ms
+kennzeichnet das Ergebnis als manuell zu prüfen, anstatt falsche Genauigkeit
+zu behaupten. Diese reine Rechenstufe verarbeitet noch keine Videodatei und
+ersetzt weder Vision-Erkennung noch reale Action-5-Pro-Abnahme.
 
 Der optionale `CameraAdapter` darf weder Fahrt- noch Trainer-Session besitzen. Eine direkte Kamerasteuerung wird erst aktiviert, wenn eine offiziell dokumentierte oder anderweitig rechtlich nutzbare Schnittstelle und echte Hardwaretests vorliegen. Bis dahin ist der DJI GPS Bluetooth Remote Controller der offizielle Start-/Stop-/GNSS-Weg. Kameraereignisse verwenden immer monotone Fahrtzeit; Systemzeitänderungen dürfen die Zuordnung nicht zerstören.
 
