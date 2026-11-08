@@ -22,6 +22,10 @@
   XML-Escaping, geschlossene Fehlerfälle und Export/Import-Roundtrip. Echter
   WhatsApp-/Komoot-/Dateien-Austausch sowie unabhängige Werkzeugprüfung bleiben
   offen.
+- Öffentlicher signierter Referenzstand: Version 2.27.0, Build 138 aus
+  [CI-Lauf 138](https://github.com/p1337/meshtastic-backend/actions/runs/42510274721),
+  4.589.909 Byte, SHA-256
+  `79859afce44a5bc7fc389e1d6b18a59701d9e35d785bb69aed031310317e4f62`.
 
 ## 2.26.0
 
