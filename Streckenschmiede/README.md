@@ -217,26 +217,27 @@ Screenshot ausschließlich beim Upload ausfiel. Die lokale Screenshot-Datei
 wird weiterhin in das abschließende Pages-Paket aufgenommen; dessen Upload und
 die Signatur-/OTA-Prüfung bleiben releasekritisch.
 
-Version 2.24.0, Build 134 ist der aktuelle signierte Referenzstand. Der
-[Workflow](https://github.com/p1337/meshtastic-backend/actions/runs/42494171973)
+Version 2.25.0, Build 135 ist der aktuelle signierte Referenzstand. Der
+[Workflow](https://github.com/p1337/meshtastic-backend/actions/runs/42499394685)
 bestand einschließlich Simulator, Geräte-Compile, Archiv, Apple-Signatur,
 Export und Pages-Deployment. Der öffentliche Wiederabruf bestätigte Bundle
 `de.p1337.LoRaLab`, Version/Build, eingebettetes Profil, ausführbare App, die
-Größe 4.552.024 Byte und SHA-256
-`f772ef7f50441628b503999b9fa95fd4813238a46d5bda0f7be98bdd0372b048`.
+Größe 4.561.440 Byte und SHA-256
+`defeec961168dafafebcd9a385b5cf76537c962d8ce6212456539d6a97ac4054`.
 Die IPA enthält außerdem Changelog und Drittanbieterhinweise des
 wiederverwendeten Click-Kerns.
 Der veröffentlichte Outdoor-Screenshot wurde zusätzlich visuell geprüft:
 Kompass und Moduswahl stehen getrennt oben, das Quellen-Cockpit liegt frei,
-der Positionspfeil bleibt oberhalb der unteren Kartenknöpfe. Build 134 enthält
+der Positionspfeil bleibt oberhalb der unteren Kartenknöpfe. Build 135 enthält
 zusätzlich bis zu zwölf geordnete, einzeln sortier- und entfernbaren
 Zwischenziele, die Wegpunktverwaltung, den begrenzten Click-BLE-Transport und
 seine Diagnose-UI sowie den zustandsbehafteten Vorwärtsfortschritt an
 Kreuzungen und Schleifen und klassifizierte deutsche/englische
-Manöversymbole, die kontrollierte automatische Apple-Neuberechnung und die
-entprellte, auf höchstens 30 Sekunden begrenzte Abweichungshaptik; echte
-Abweichungsfahrt-, Haptik-, Mehrpunktnavigation-, Click-, D100- und
-Kamera-Hardwaretests bleiben offen.
+Manöversymbole, die kontrollierte automatische Apple-Neuberechnung, die
+entprellte, auf höchstens 30 Sekunden begrenzte Abweichungshaptik und die
+abschaltbare, nicht wiederholende iPhone-Sprachführung; echte Abweichungsfahrt-,
+Haptik-/Audio-, Mehrpunktnavigation-, Click-, D100- und Kamera-Hardwaretests
+bleiben offen.
 
 Vor dem Gerätebuild startet die Pipeline zusätzlich die App auf einem iPhone-
 Simulator mit synthetischer Testposition und erzeugt `ui-outdoor.png`. Dadurch

@@ -19,6 +19,10 @@
   Manöverwechsel, Abweichung, nicht monotone Zeitstempel und Deaktivierung.
   Aussprache, Bluetooth-Audio, Musikabsenkung und Fahrbetrieb müssen auf dem
   echten iPhone geprüft werden; Apple-Watch-Haptik bleibt offen.
+- Öffentlicher signierter Referenzstand: Version 2.25.0, Build 135 aus
+  [CI-Lauf 135](https://github.com/p1337/meshtastic-backend/actions/runs/42499394685),
+  4.561.440 Byte, SHA-256
+  `defeec961168dafafebcd9a385b5cf76537c962d8ce6212456539d6a97ac4054`.
 
 ## 2.24.0
 
