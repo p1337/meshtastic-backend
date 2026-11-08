@@ -387,11 +387,21 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
         }
         let services = peripheral.services ?? []
         addServiceNames(services.map(\.uuid), to: peripheral.identifier)
-        if services.contains(where: { Self.clickServices.contains($0.uuid) }) {
+        let discoveredClickService = services.contains { Self.clickServices.contains($0.uuid) }
+        let wasKnownClick = records[peripheral.identifier]?.isClick == true
+        if discoveredClickService {
             markClick(peripheral.identifier, suggestedSide: clickSuggestedSides[peripheral.identifier])
+            if !wasKnownClick {
+                var session = clickSessions[peripheral.identifier] ?? ClickSessionMachine()
+                _ = session.advance(to: .connecting)
+                _ = session.advance(to: .discovering)
+                clickSessions[peripheral.identifier] = session
+                updateClickSnapshot(peripheral.identifier)
+                scheduleClickDeadline(peripheral, seconds: 20, message: "Click-GATT nicht vollständig gefunden")
+            }
         }
         if records[peripheral.identifier]?.isClick == true,
-           !services.contains(where: { Self.clickServices.contains($0.uuid) }) {
+           !discoveredClickService {
             failClick(peripheral.identifier, "Click-Dienst wurde nicht angeboten")
             manager.cancelPeripheralConnection(peripheral)
             return
