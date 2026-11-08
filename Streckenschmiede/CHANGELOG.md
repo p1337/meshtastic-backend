@@ -21,6 +21,10 @@
   Deduplizierung, natürliche Sortierung und Größenbegrenzung. Echte Tests mit
   iCloud-On-Demand-Dateien, Bluetooth/Headset, Sperrbildschirm,
   Hintergrundlauf und Navigationsansagen stehen noch aus.
+- Öffentlicher signierter Referenzstand: Version 2.28.0, Build 140 aus
+  [CI-Lauf 140](https://github.com/p1337/meshtastic-backend/actions/runs/42518718018),
+  4.641.737 Byte, SHA-256
+  `9fc51c43b30cb4789bc57425fbb886c25d3e15fef904eb9e49ed6895639514b2`.
 
 ## 2.27.0
 
