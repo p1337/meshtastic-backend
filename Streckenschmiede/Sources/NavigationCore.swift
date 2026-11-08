@@ -352,8 +352,9 @@ enum NavigationProgressEngine {
               forwardSearchMeters > 0 else {
             return nil
         }
-        let range = max(0, previousDistance - backwardSearchMeters)
-            ...max(0, previousDistance + forwardSearchMeters)
+        let lowerBound = max(0, previousDistance - backwardSearchMeters)
+        let upperBound = max(0, previousDistance + forwardSearchMeters)
+        let range = lowerBound...upperBound
         guard let match = closestMatch(
             to: position,
             route: plan.points,
