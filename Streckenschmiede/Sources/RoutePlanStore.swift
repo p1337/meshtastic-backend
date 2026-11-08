@@ -81,6 +81,9 @@ enum RoutePlanStore {
         guard plan.maneuvers.count <= maximumManeuvers else {
             throw storeError("Route enthält zu viele Manöver")
         }
+        guard plan.intermediatePoints.count <= RideRoutePlan.maximumIntermediatePoints else {
+            throw storeError("Route enthält zu viele Zwischenziele")
+        }
         guard plan.distanceMeters.isFinite, plan.distanceMeters >= 0,
               plan.expectedTravelTime.isFinite, plan.expectedTravelTime >= 0 else {
             throw storeError("Route enthält ungültige Summen")
@@ -95,6 +98,13 @@ enum RoutePlanStore {
                   (-90...90).contains(point.latitude),
                   (-180...180).contains(point.longitude) else {
                 throw storeError("Route enthält ungültige Koordinaten")
+            }
+        }
+        for point in plan.intermediatePoints {
+            guard point.latitude.isFinite, point.longitude.isFinite,
+                  (-90...90).contains(point.latitude),
+                  (-180...180).contains(point.longitude) else {
+                throw storeError("Route enthält ungültige Zwischenziele")
             }
         }
         for maneuver in plan.maneuvers {

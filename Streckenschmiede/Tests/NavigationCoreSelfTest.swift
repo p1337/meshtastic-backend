@@ -58,6 +58,109 @@ enum NavigationCoreSelfTest {
         )
         navigationExpect(afterTurn?.nextManeuver == nil, "passed maneuver is removed")
         navigationExpect((afterTurn?.remainingDistanceMeters ?? .infinity) < length / 2, "remaining route shrinks")
+
+        let start = Date(timeIntervalSince1970: 1_000)
+        var deviation = RouteDeviationMonitor()
+        navigationExpect(
+            !deviation.observe(distanceFromRouteMeters: 75, at: start),
+            "single off-route position does not warn"
+        )
+        navigationExpect(
+            !deviation.observe(
+                distanceFromRouteMeters: 72,
+                at: start.addingTimeInterval(9)
+            ),
+            "warning waits for the full debounce interval"
+        )
+        navigationExpect(
+            deviation.observe(
+                distanceFromRouteMeters: 74,
+                at: start.addingTimeInterval(10)
+            ),
+            "sustained deviation warns"
+        )
+        navigationExpect(
+            deviation.observe(
+                distanceFromRouteMeters: 50,
+                at: start.addingTimeInterval(11)
+            ),
+            "warning remains active inside the hysteresis band"
+        )
+        navigationExpect(
+            !deviation.observe(
+                distanceFromRouteMeters: 39,
+                at: start.addingTimeInterval(12)
+            ),
+            "warning clears only below the clear threshold"
+        )
+
+        deviation.reset()
+        navigationExpect(
+            !deviation.observe(distanceFromRouteMeters: 80, at: start),
+            "reset starts a new observation window"
+        )
+        navigationExpect(
+            !deviation.observe(
+                distanceFromRouteMeters: 45,
+                at: start.addingTimeInterval(5)
+            ),
+            "falling below the warning threshold cancels a pending warning"
+        )
+        navigationExpect(
+            !deviation.observe(
+                distanceFromRouteMeters: 80,
+                at: start.addingTimeInterval(6)
+            ),
+            "a later deviation begins a fresh window"
+        )
+        navigationExpect(
+            !deviation.observe(
+                distanceFromRouteMeters: 80,
+                at: start.addingTimeInterval(40)
+            ),
+            "a long GPS gap cannot complete the debounce interval"
+        )
+        navigationExpect(
+            !deviation.observe(
+                distanceFromRouteMeters: 80,
+                at: start.addingTimeInterval(39)
+            ),
+            "non-monotone samples are ignored"
+        )
+        navigationExpect(
+            deviation.observe(
+                distanceFromRouteMeters: 80,
+                at: start.addingTimeInterval(50)
+            ),
+            "fresh consecutive samples can warn after a long gap"
+        )
+
+        let firstIntermediate = RoutePoint(latitude: 48.001, longitude: 9.001)
+        let secondIntermediate = RoutePoint(latitude: 48.002, longitude: 9.002)
+        let destination = RoutePoint(latitude: 48.003, longitude: 9.003)
+        let orderedStops = RouteIntermediatePlanner.orderedStops(
+            origin: route[0],
+            existingIntermediates: [firstIntermediate],
+            appending: secondIntermediate,
+            destination: destination
+        )
+        navigationExpect(
+            orderedStops == [route[0], firstIntermediate, secondIntermediate, destination],
+            "appending a waypoint preserves every earlier waypoint in order"
+        )
+        let maximumIntermediates = Array(
+            repeating: firstIntermediate,
+            count: RideRoutePlan.maximumIntermediatePoints
+        )
+        navigationExpect(
+            RouteIntermediatePlanner.orderedStops(
+                origin: route[0],
+                existingIntermediates: maximumIntermediates,
+                appending: secondIntermediate,
+                destination: destination
+            ) == nil,
+            "intermediate waypoint count is bounded"
+        )
         print("NavigationCore self-test passed")
     }
 }

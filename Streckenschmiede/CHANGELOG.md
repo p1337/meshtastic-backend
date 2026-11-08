@@ -1,6 +1,33 @@
 # Streckenschmiede – Changelog
 
-## 2.18.0 – aktueller Entwicklungsstand
+## 2.19.0 – aktueller Entwicklungsstand
+
+### Mehrere Zwischenziele ohne Verlust
+
+- Ein zweites oder weiteres Zwischenziel ersetzt den ersten Punkt nicht mehr.
+  Die App berechnet die Route ab der aktuellen Position über alle bisherigen
+  Zwischenziele in Einfügereihenfolge, anschließend über den neuen Punkt und
+  schließlich zum bisherigen Ziel.
+- Bis zu zwölf Zwischenziele werden zusammen mit der aktiven Route atomar
+  gespeichert und nach einem Neustart wiederhergestellt. Alte aktive Routen
+  ohne das neue Feld übernehmen beim ersten Ergänzen ihre vorhandenen Marker.
+- Referenztests prüfen Reihenfolge, Obergrenze, Persistenz und das Lesen des
+  bisherigen Routenformats. Sortieren und einzelnes Entfernen folgen später.
+
+## 2.18.1
+
+### Ruhige Routenabweichungswarnung
+
+- Ein einzelner ungenauer GPS-Punkt löst keine rote Warnung mehr aus. Die
+  Position muss mindestens zehn Sekunden und über mehrere monotone Messungen
+  hinweg mindestens 60 Meter von der aktiven Route entfernt bleiben.
+- Eine aktive Warnung verschwindet erst wieder innerhalb von 40 Metern. Diese
+  Hysterese verhindert Flackern am Grenzwert; GPS-Lücken über 30 Sekunden und
+  zeitlich rückwärts eintreffende Messungen können die Warnung nicht auslösen.
+- Das Übernehmen oder Beenden einer Route setzt den Warnzustand sofort zurück.
+  Haptik, Sprache und automatische Neuberechnung bleiben bewusst noch offen.
+
+## 2.18.0
 
 ### Gespeicherte Wegpunkte
 

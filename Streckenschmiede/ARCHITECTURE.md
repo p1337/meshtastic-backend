@@ -93,6 +93,10 @@ werden als versionierter, größen- und punktbegrenzter JSON-Umschlag atomar in
 App-Start wird ausschließlich ein validierter Plan wiederhergestellt. Das
 sichtbare X beendet die Navigation und entfernt diese Sicherung; sie ist noch
 keine benannte Routenbibliothek und ersetzt nicht die spätere SwiftData-Struktur.
+`RideRoutePlan.intermediatePoints` hält bis zu zwölf Zwischenziele geordnet.
+Das optionale Feld bleibt innerhalb des V1-Umschlags abwärtskompatibel: Fehlt
+es in einem alten Plan, wird eine leere Liste geladen und beim ersten Ergänzen
+aus den vorhandenen geordneten Zwischenzielmarkern migriert.
 
 ## Metrik- und Quellenpriorität
 
@@ -237,11 +241,15 @@ Die ausgewählte Route wird als providerneutrales `RideRoutePlan` aus Punkten,
 Distanz, Zeit und geordneten `RouteManeuver`-Anweisungen gehalten. Der reine,
 getestete `NavigationProgressEngine` projiziert die Live-Position auf das
 nächste Routensegment und liefert Fortschritt, Restdistanz, anteilige Restzeit,
-nächstes Manöver und Querabstand. Die erste Oberfläche warnt ab 60 Metern
-sichtbar. Dieser Einzelpositions-MVP ersetzt noch keine zeitlich entprellte
-Abweichungslogik: Haptik, Sprache und Neuberechnung dürfen erst auf einem
-zustandsbehafteten Fortschrittszeiger aufbauen, der Kreuzungen und Rücksprünge
-bei GPS-Rauschen sicher behandelt.
+nächstes Manöver und Querabstand. Der davon getrennte reine
+`RouteDeviationMonitor` verlangt mehrere monotone Positionsmessungen und zehn
+anhaltende Sekunden außerhalb 60 Metern. Die Warnung bleibt zwischen 40 und
+60 Metern stabil und endet erst innerhalb 40 Metern; eine Messlücke über 30
+Sekunden beginnt die Eintrittsprüfung neu, rückwärts eintreffende Zeitstempel
+werden ignoriert. Wechsel oder Ende des Plans setzen den Zustand zurück. Diese
+Entprellung ist noch kein vollständiger zustandsbehafteter Fortschrittszeiger:
+Haptik, Sprache und Neuberechnung dürfen erst auf einer Stufe aufbauen, die
+auch Kreuzungen und geometrische Rücksprünge bei GPS-Rauschen sicher behandelt.
 
 Die Provider-URL ist konfigurierbar und nicht fest an einen öffentlichen Demo-Dienst gekoppelt. Produktionsbetrieb benötigt einen verlässlich betriebenen oder beauftragten Valhalla-Dienst.
 
@@ -427,11 +435,13 @@ Wegpunkt-Marker einen Relaunch, ohne eine zweite Kartenimplementierung.
 
 **Als Ziel** öffnet den vorhandenen Apple-Routenvergleich direkt am gewählten
 Kartenpunkt. **Als Zwischenziel** ist nur mit aktiver Route verfügbar und
-berechnet von der aktuellen GPS-Position zwei Apple-Fahrradabschnitte: zum
-Zwischenziel und von dort zum bisherigen Endziel. Geometrie, Entfernung, Zeit
-und Manöver werden zu einer neuen aktiven Route verbunden und über den
-vorhandenen `RoutePlanStore` gesichert. **Als Wegpunkt** verändert die Route
-nicht. Das Beenden einer Navigation verlangt eine ausdrückliche Bestätigung;
+ergänzt den Punkt am Ende der bestehenden Zwischenzielreihenfolge. Bis zu zwölf
+Punkte werden im `RideRoutePlan` selbst gesichert. MapKit berechnet von der
+aktuellen GPS-Position für jedes aufeinanderfolgende Punktepaar einen
+Fahrradabschnitt bis zum bisherigen Endziel; Geometrie, Entfernung, Zeit und
+Manöver aller Abschnitte werden in Reihenfolge zu einer neuen aktiven Route
+verbunden. Ein neuer Punkt ersetzt deshalb keinen früheren. **Als Wegpunkt**
+verändert die Route nicht. Das Beenden einer Navigation verlangt eine ausdrückliche Bestätigung;
 anschließend werden alle routengebundenen Ziel-/Zwischenzielmarker atomar aus
 `MapMarkerStore` entfernt, während unabhängige Wegpunkte erhalten bleiben. Ein
 Fehler lässt die aktive Route bestehen und versucht den vorherigen Markerstand
@@ -439,9 +449,8 @@ wiederherzustellen. Unabhängige Wegpunkte werden in einer eigenen
 Einstellungsansicht aus demselben `MapMarkerStore` gelesen. Umbenennen
 normalisiert Namen auf 1 bis 80 Zeichen; Umbenennen und bestätigtes Löschen
 akzeptieren ausschließlich Marker vom Typ `waypoint`, speichern atomar und
-lassen Ziel, Zwischenziele sowie `RoutePlanStore` unangetastet. Mehrere
-geordnete Zwischenziele, deren Sortieren/Einzellöschen und Backup bleiben
-getrennte Folgeschritte.
+lassen Ziel, Zwischenziele sowie `RoutePlanStore` unangetastet. Sortieren und
+Einzellöschen der Zwischenziele sowie Backup bleiben getrennte Folgeschritte.
 
 Primärquellen:
 
@@ -536,13 +545,14 @@ signiert und veröffentlicht. Der öffentliche Wiederabruf bestätigte Version
 ausführbare App und Drittanbieterhinweise, 4.377.927 Byte sowie SHA-256
 `e2b2bc5ca15586284efca99403fd1cf8600cb29176048edd3be9c23400582cff`.
 Der darauf aufbauende Stand einschließlich Marker-Lebenszyklus,
-Wegpunktverwaltung, bestätigtem Routenabbruch, Kamera-Uhr-Alignment und
-eingebettetem Changelog wurde in CI-Lauf 126 erneut vollständig gebaut,
+Wegpunktverwaltung, geordneten Mehrfach-Zwischenzielen, bestätigtem
+Routenabbruch, entprellter Abweichungswarnung, Kamera-Uhr-Alignment und
+eingebettetem Changelog wurde in CI-Lauf 128 erneut vollständig gebaut,
 signiert und über Pages veröffentlicht. Der unabhängige HTTPS-Wiederabruf
-bestätigte Version 2.18.0, Build 126, Bundle `de.p1337.LoRaLab`, Manifest-Installationslink,
-eingebettetes Profil, ausführbare App, Changelog und Drittanbieterhinweise,
-4.497.378 Byte sowie SHA-256
-`f9f358f7e75ad9d2a1a24c56cfdcdf2184aeca5d80d22c55fc2238dd670838bd`.
+bestätigte Version 2.19.0, Build 128, Bundle `de.p1337.LoRaLab`,
+Manifest-Installationslink, eingebettetes Profil, ausführbare App, Changelog
+und Drittanbieterhinweise, 4.509.632 Byte sowie SHA-256
+`a4ee28e41e90064a90ba2e06458b19b3305af80bfa3c1154d319e7a65571a1c5`.
 Dieser Nachweis bestätigt Build, Signatur und Distribution, nicht die noch
 offene physische iPhone-/Click-/D100-/Kamera-Abnahme.
 Der unsigned Geräte-Compile und das anschließende manuell signierte Archiv

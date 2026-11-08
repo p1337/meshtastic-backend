@@ -11,6 +11,8 @@ struct RouteManeuver: Codable, Equatable, Sendable {
 }
 
 struct RideRoutePlan: Codable, Equatable, Sendable {
+    static let maximumIntermediatePoints = 12
+
     let destinationName: String
     let providerName: String
     let summary: String
@@ -18,6 +20,56 @@ struct RideRoutePlan: Codable, Equatable, Sendable {
     let expectedTravelTime: TimeInterval
     let points: [RoutePoint]
     let maneuvers: [RouteManeuver]
+    let intermediatePoints: [RoutePoint]
+
+    init(
+        destinationName: String,
+        providerName: String,
+        summary: String,
+        distanceMeters: Double,
+        expectedTravelTime: TimeInterval,
+        points: [RoutePoint],
+        maneuvers: [RouteManeuver],
+        intermediatePoints: [RoutePoint] = []
+    ) {
+        self.destinationName = destinationName
+        self.providerName = providerName
+        self.summary = summary
+        self.distanceMeters = distanceMeters
+        self.expectedTravelTime = expectedTravelTime
+        self.points = points
+        self.maneuvers = maneuvers
+        self.intermediatePoints = intermediatePoints
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case destinationName
+        case providerName
+        case summary
+        case distanceMeters
+        case expectedTravelTime
+        case points
+        case maneuvers
+        case intermediatePoints
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        destinationName = try container.decode(String.self, forKey: .destinationName)
+        providerName = try container.decode(String.self, forKey: .providerName)
+        summary = try container.decode(String.self, forKey: .summary)
+        distanceMeters = try container.decode(Double.self, forKey: .distanceMeters)
+        expectedTravelTime = try container.decode(
+            TimeInterval.self,
+            forKey: .expectedTravelTime
+        )
+        points = try container.decode([RoutePoint].self, forKey: .points)
+        maneuvers = try container.decode([RouteManeuver].self, forKey: .maneuvers)
+        intermediatePoints = try container.decodeIfPresent(
+            [RoutePoint].self,
+            forKey: .intermediatePoints
+        ) ?? []
+    }
 }
 
 struct NavigationProgress: Equatable, Sendable {
@@ -27,6 +79,94 @@ struct NavigationProgress: Equatable, Sendable {
     let distanceFromRouteMeters: Double
     let nextManeuver: RouteManeuver?
     let distanceToNextManeuverMeters: Double?
+}
+
+struct RouteDeviationConfiguration: Equatable, Sendable {
+    let warningDistanceMeters: Double
+    let clearDistanceMeters: Double
+    let warningDelaySeconds: TimeInterval
+    let maximumSampleGapSeconds: TimeInterval
+
+    static let rideDefault = RouteDeviationConfiguration(
+        warningDistanceMeters: 60,
+        clearDistanceMeters: 40,
+        warningDelaySeconds: 10,
+        maximumSampleGapSeconds: 30
+    )
+}
+
+struct RouteDeviationMonitor: Equatable, Sendable {
+    private let configuration: RouteDeviationConfiguration
+    private var pendingSince: Date?
+    private var lastSampleAt: Date?
+    private(set) var isWarningActive = false
+
+    init(configuration: RouteDeviationConfiguration = .rideDefault) {
+        precondition(configuration.warningDistanceMeters > 0)
+        precondition(configuration.clearDistanceMeters >= 0)
+        precondition(configuration.clearDistanceMeters < configuration.warningDistanceMeters)
+        precondition(configuration.warningDelaySeconds > 0)
+        precondition(configuration.maximumSampleGapSeconds >= configuration.warningDelaySeconds)
+        self.configuration = configuration
+    }
+
+    mutating func observe(distanceFromRouteMeters: Double, at timestamp: Date) -> Bool {
+        guard distanceFromRouteMeters.isFinite, distanceFromRouteMeters >= 0 else {
+            return isWarningActive
+        }
+        if let lastSampleAt, timestamp <= lastSampleAt {
+            return isWarningActive
+        }
+
+        let sampleGap = lastSampleAt.map { timestamp.timeIntervalSince($0) }
+        lastSampleAt = timestamp
+
+        if isWarningActive {
+            if distanceFromRouteMeters <= configuration.clearDistanceMeters {
+                isWarningActive = false
+                pendingSince = nil
+            }
+            return isWarningActive
+        }
+
+        guard distanceFromRouteMeters >= configuration.warningDistanceMeters else {
+            pendingSince = nil
+            return false
+        }
+
+        if sampleGap.map({ $0 > configuration.maximumSampleGapSeconds }) == true {
+            pendingSince = timestamp
+            return false
+        }
+        guard let pendingSince else {
+            self.pendingSince = timestamp
+            return false
+        }
+        if timestamp.timeIntervalSince(pendingSince) >= configuration.warningDelaySeconds {
+            isWarningActive = true
+        }
+        return isWarningActive
+    }
+
+    mutating func reset() {
+        pendingSince = nil
+        lastSampleAt = nil
+        isWarningActive = false
+    }
+}
+
+enum RouteIntermediatePlanner {
+    static func orderedStops(
+        origin: RoutePoint,
+        existingIntermediates: [RoutePoint],
+        appending newIntermediate: RoutePoint,
+        destination: RoutePoint
+    ) -> [RoutePoint]? {
+        guard existingIntermediates.count < RideRoutePlan.maximumIntermediatePoints else {
+            return nil
+        }
+        return [origin] + existingIntermediates + [newIntermediate, destination]
+    }
 }
 
 enum NavigationProgressEngine {

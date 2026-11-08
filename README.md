@@ -24,9 +24,13 @@ Verbindlicher Gesamtumfang und Abnahmestatus: [TODO.md](TODO.md) · Technische Z
   Online-OSM und die offene Fahrradkarte CyclOSM, ohne zusätzlichen
   Ebenenknopf über der Fahrkarte; Apple-Verkehr und eine 0–30-Grad-
   3D-Neigung sind separat einstellbar;
-  erster Zielplaner mit Adress-/POI-Suche, Apple-Fahrradrouten und Alternativen;
+  erster Zielplaner mit Adress-/POI-Suche, Apple-Fahrradrouten, Alternativen
+  und bis zu zwölf geordneten Zwischenzielen, die beim Ergänzen weiterer
+  Punkte vollständig erhalten und gemeinsam neu berechnet werden;
   kompakte Live-Führung mit nächstem Apple-Manöver, Entfernung, Reststrecke,
-  Restzeit und sichtbarer Routenabweichung; die aktive Apple- oder GPX-Route
+  Restzeit und zeitlich entprellter Routenabweichung: Erst zehn Sekunden
+  außerhalb 60 Metern warnen, innerhalb 40 Metern wird die Warnung wieder
+  gelöscht; die aktive Apple- oder GPX-Route
   bleibt über einen App-Neustart erhalten und kann nach ausdrücklicher
   Bestätigung beendet werden. Ziel- und Zwischenzielmarker verschwinden
   dabei, unabhängige Wegpunkte bleiben gespeichert;
@@ -102,18 +106,18 @@ GitHub-Artefaktdienstes beim zusätzlichen Screenshot-Upload abgebrochen. Diese
 beiden Diagnose-Uploads dürfen den signierten Pfad deshalb nicht mehr stoppen.
 Das abschließende signierte OTA-/Pages-Paket bleibt weiterhin zwingend.
 
-Der aktuelle verifizierte Stand ist **Version 2.18.0, Build 126** aus
-[CI-Lauf 126](https://github.com/p1337/meshtastic-backend/actions/runs/42465903181).
+Der aktuelle verifizierte Stand ist **Version 2.19.0, Build 128** aus
+[CI-Lauf 128](https://github.com/p1337/meshtastic-backend/actions/runs/42472202324).
 Alle Syntax-, Unit-, Simulator-, unsigned Geräte-, Signatur-, Export-, OTA- und
 Pages-Schritte waren erfolgreich. Die danach erneut über HTTPS abgerufene IPA
-ist 4.497.378 Byte groß, enthält Bundle `de.p1337.LoRaLab`, Version `2.18.0`,
-Build `126`, eingebettetes Profil, ausführbare App, das Changelog und die
+ist 4.509.632 Byte groß, enthält Bundle `de.p1337.LoRaLab`, Version `2.19.0`,
+Build `128`, eingebettetes Profil, ausführbare App, das Changelog und die
 mitgelieferten Drittanbieterhinweise; ihr SHA-256
-`f9f358f7e75ad9d2a1a24c56cfdcdf2184aeca5d80d22c55fc2238dd670838bd`
+`a4ee28e41e90064a90ba2e06458b19b3305af80bfa3c1154d319e7a65571a1c5`
 stimmt mit `release.json` überein. Manifest und dynamischer `itms-services`-
 Installationslink wurden ebenfalls erneut geprüft. Das ist ein Release- und
-Simulatornachweis einschließlich des Click-BLE-Transports, noch keine reale
-iPhone-/Click-/D100-Abnahme.
+Simulatornachweis einschließlich geordneter Mehrfach-Zwischenziele und des
+Click-BLE-Transports, noch keine reale iPhone-/Click-/D100-Abnahme.
 
 Der Store soll unter [p1337.github.io/meshtastic-backend](https://p1337.github.io/meshtastic-backend/) erreichbar sein. Die Datei `index.html` im Branch allein veröffentlicht **keine** App.
 
