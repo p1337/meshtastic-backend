@@ -61,6 +61,59 @@ enum MapMarkerStoreSelfTest {
             persistedAfterRouteEnd == [first],
             "waypoints remain persisted after navigation ends"
         )
+
+        let renamed = try MapMarkerStore.renamingWaypoint(
+            id: first.id,
+            to: "  Aussichtspunkt  ",
+            in: [first, second]
+        )
+        markerStoreExpect(
+            renamed[0].title == "Aussichtspunkt" && renamed[0].id == first.id,
+            "waypoint rename trims the title and preserves identity"
+        )
+        markerStoreExpect(
+            renamed[1] == second,
+            "waypoint rename does not alter route-bound markers"
+        )
+        try MapMarkerStore.save(renamed, to: url)
+        let persistedRename = try MapMarkerStore.load(from: url)
+        markerStoreExpect(
+            persistedRename == renamed,
+            "renamed waypoint persists atomically"
+        )
+        do {
+            _ = try MapMarkerStore.renamingWaypoint(
+                id: first.id,
+                to: "   ",
+                in: [first]
+            )
+            markerStoreExpect(false, "empty waypoint names must fail")
+        } catch {
+            markerStoreExpect(true, "empty waypoint names fail closed")
+        }
+        do {
+            _ = try MapMarkerStore.removingWaypoint(
+                id: second.id,
+                from: [first, second]
+            )
+            markerStoreExpect(false, "route-bound markers cannot be deleted as waypoints")
+        } catch {
+            markerStoreExpect(true, "route-bound marker deletion fails closed")
+        }
+        let afterWaypointDeletion = try MapMarkerStore.removingWaypoint(
+            id: first.id,
+            from: [first, second]
+        )
+        markerStoreExpect(
+            afterWaypointDeletion == [second],
+            "waypoint deletion preserves every unrelated marker"
+        )
+        try MapMarkerStore.save(afterWaypointDeletion, to: url)
+        let persistedDeletion = try MapMarkerStore.load(from: url)
+        markerStoreExpect(
+            persistedDeletion == [second],
+            "deleted waypoint stays absent after reload"
+        )
         try MapMarkerStore.save([second, first], to: url)
 
         let invalid = SavedMapMarker(
