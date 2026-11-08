@@ -1,6 +1,28 @@
 # Streckenschmiede – Changelog
 
-## 2.25.0 – aktueller Entwicklungsstand
+## 2.26.0 – aktueller Entwicklungsstand
+
+### Robuste Live-Steigung im Outdoor-Cockpit
+
+- Jedes der 1/2/4/6/8 Cockpit-Felder kann jetzt auf **Steigung** gestellt
+  werden. Der Wert zeigt Vorzeichen und Prozent; solange noch keine belastbare
+  Messung vorliegt, bleibt er mit `–` und ohne behauptete Quelle sichtbar.
+- Die App berechnet nicht aus zwei einzelnen Höhenpunkten. Ein getrennter Kern
+  wartet mindestens 30 Meter Fahrstrecke ab, passt die Höhe über das jüngste
+  Wegfenster an und glättet den Wert. Höhenmessungen mit schlechter Genauigkeit,
+  GPS-Lücken über 20 Sekunden und unplausible Werte über 35 Prozent werden
+  verworfen; Pause, Stopp und Zurücksetzen entfernen einen alten Livewert.
+- Nach einer Pause oder Sitzungswiederherstellung wird bewusst neu über 30
+  Meter kalibriert, damit kein alter Hangwert als live erscheint. Der
+  Referenztest prüft Mindeststrecke, positive und negative Steigung, schlechte
+  Höhenwerte, unrealistische Sprünge und GPS-Lücke. Eine echte Vergleichsfahrt
+  gegen ein kalibriertes Höhen-/Neigungsmessgerät bleibt offen.
+- Öffentlicher signierter Referenzstand: Version 2.26.0, Build 137 aus
+  [CI-Lauf 137](https://github.com/p1337/meshtastic-backend/actions/runs/42506014232),
+  4.566.233 Byte, SHA-256
+  `633ae3ada92e560a26b337bcb32af3a9f6ff8f72a0e42f04fcb984f433787a2b`.
+
+## 2.25.0
 
 ### Abschaltbare Sprachführung
 

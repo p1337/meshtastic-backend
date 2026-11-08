@@ -22,6 +22,7 @@ final class RideTracker: NSObject, ObservableObject, CLLocationManagerDelegate {
     @Published var averageSpeedKmh = 0.0
     @Published var maximumSpeedKmh = 0.0
     @Published var elevation = 0.0
+    @Published var gradePercent: Double?
     @Published var ascent = 0.0
     @Published var descent = 0.0
     @Published var elapsedSeconds = 0
@@ -36,6 +37,7 @@ final class RideTracker: NSObject, ObservableObject, CLLocationManagerDelegate {
     private let location = CLLocationManager()
     private let sessionEngine: RideSessionEngine
     private let autoPause = AutoPauseController()
+    private var gradeEstimator = RideGradeEstimator()
     private enum PendingAction { case newRide, recoveredRide }
     private var pendingActionAfterAuthorization: PendingAction?
     private var elapsedTimer: Timer?
@@ -136,6 +138,8 @@ final class RideTracker: NSObject, ObservableObject, CLLocationManagerDelegate {
         averageSpeedKmh = 0
         maximumSpeedKmh = 0
         elevation = 0
+        gradePercent = nil
+        gradeEstimator.reset()
         ascent = 0
         descent = 0
         elapsedSeconds = 0
@@ -167,6 +171,7 @@ final class RideTracker: NSObject, ObservableObject, CLLocationManagerDelegate {
             return
         }
         autoPause.manualResume()
+        gradeEstimator.reset()
         sessionEngine.resume(now: Date())
         syncFromSession(now: Date())
         startLocationUpdates()
@@ -195,6 +200,7 @@ final class RideTracker: NSObject, ObservableObject, CLLocationManagerDelegate {
 
     private func beginRecoveredRecording(now: Date = Date()) {
         autoPause.reset()
+        gradeEstimator.reset()
         sessionEngine.resume(now: now)
         syncFromSession(now: now)
         startElapsedTimer()
@@ -422,6 +428,7 @@ final class RideTracker: NSObject, ObservableObject, CLLocationManagerDelegate {
             status = "Auto-Pause · Bewegung startet wieder"
             return
         case .resume where isPaused:
+            gradeEstimator.reset()
             sessionEngine.resume(now: Date())
             syncFromSession(now: Date())
             updateLocationMode()
@@ -443,7 +450,10 @@ final class RideTracker: NSObject, ObservableObject, CLLocationManagerDelegate {
                 courseDegrees: point.course,
                 timestamp: point.timestamp
             )
-            if sessionEngine.append(sample, now: Date()) { acceptedPoint = true }
+            if sessionEngine.append(sample, now: Date()) {
+                gradeEstimator.append(sample)
+                acceptedPoint = true
+            }
         }
         if acceptedPoint { syncFromSession(now: Date()) }
     }
@@ -468,6 +478,9 @@ final class RideTracker: NSObject, ObservableObject, CLLocationManagerDelegate {
         startedAt = snapshot.startedAt
         distance = snapshot.distanceMeters
         maximumSpeedKmh = snapshot.maximumSpeedKmh
+        gradePercent = snapshot.phase == .recording
+            ? gradeEstimator.gradePercent
+            : nil
         ascent = snapshot.ascentMeters
         descent = snapshot.descentMeters
         points = snapshot.samples.count
@@ -606,6 +619,8 @@ final class RideTracker: NSObject, ObservableObject, CLLocationManagerDelegate {
         speedKmh = 0
         averageSpeedKmh = 0
         maximumSpeedKmh = 0
+        gradePercent = nil
+        gradeEstimator.reset()
         ascent = 0
         descent = 0
         elapsedSeconds = 0
@@ -1656,6 +1671,7 @@ private struct RideDashboard: View {
         case .totalTime: (formatDuration(ride.elapsedSeconds), "")
         case .pausedTime: (formatDuration(ride.pausedSeconds), "")
         case .elevation: (String(format: "%.0f", ride.elevation), "m")
+        case .grade: (ride.gradePercent.map { String(format: "%+.1f", $0) } ?? "–", "%")
         case .ascent: (String(format: "%.0f", ride.ascent), "m")
         case .descent: (String(format: "%.0f", ride.descent), "m")
         case .heartRate: (sensors.heartRateBpm.map { String($0) } ?? "–", "bpm")
@@ -1668,11 +1684,12 @@ private struct RideDashboard: View {
     }
 
     private func fieldSource(_ field: RideDataField) -> RideMetricSource {
+        if field == .grade, ride.gradePercent == nil { return .unavailable }
         switch field.sourceKind {
         case .bluetooth, .ftms:
-            sensors.source(for: field)
+            return sensors.source(for: field)
         default:
-            .builtIn(field.sourceKind)
+            return .builtIn(field.sourceKind)
         }
     }
 
@@ -1686,6 +1703,7 @@ private struct RideDashboard: View {
         case .totalTime: "clock"
         case .pausedTime: "pause.circle"
         case .elevation: "mountain.2"
+        case .grade: "percent"
         case .ascent: "arrow.up.right"
         case .descent: "arrow.down.right"
         case .heartRate: "heart.fill"

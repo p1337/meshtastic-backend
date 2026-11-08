@@ -9,6 +9,7 @@ enum RideDataField: String, CaseIterable, Identifiable {
     case totalTime
     case pausedTime
     case elevation
+    case grade
     case ascent
     case descent
     case heartRate
@@ -30,6 +31,7 @@ enum RideDataField: String, CaseIterable, Identifiable {
         case .totalTime: "Gesamtzeit"
         case .pausedTime: "Pausenzeit"
         case .elevation: "Höhe"
+        case .grade: "Steigung"
         case .ascent: "Aufstieg"
         case .descent: "Abstieg"
         case .heartRate: "Puls"
@@ -44,7 +46,7 @@ enum RideDataField: String, CaseIterable, Identifiable {
     var sourceKind: RideMetricSourceKind {
         switch self {
         case .speed, .distance, .averageSpeed, .maximumSpeed,
-             .elevation, .ascent, .descent:
+             .elevation, .grade, .ascent, .descent:
             .gps
         case .ridingTime, .totalTime, .pausedTime:
             .rideSession

@@ -15,6 +15,8 @@ Verbindlicher Gesamtumfang und Abnahmestatus: [TODO.md](TODO.md) · Technische Z
   jedes Feld kann im Hauptbild per Antippen auf einen Fahrt- oder Sensorwert
   gelegt werden; die Beschriftung ist zusätzlich in Klein, Mittel oder Groß
   wählbar und erhält abhängig von der Feldanzahl einen sinnvollen Vorschlag;
+  die auswählbare GPS-Steigung wartet auf eine belastbare Weg-/Höhenbasis und
+  verwirft ungenaue, veraltete oder unplausible Werte;
   ein kompaktes Quellenkennzeichen unterscheidet GPS, Fahrtsitzung, BLE-Sensor
   und FTMS-Trainer, ohne eine weitere Datenzeile zu belegen;
   handschuhtaugliche 84-Punkte-Trefferflächen mit visuell kompaktem Minus
@@ -111,22 +113,23 @@ GitHub-Artefaktdienstes beim zusätzlichen Screenshot-Upload abgebrochen. Diese
 beiden Diagnose-Uploads dürfen den signierten Pfad deshalb nicht mehr stoppen.
 Das abschließende signierte OTA-/Pages-Paket bleibt weiterhin zwingend.
 
-Der aktuelle verifizierte Stand ist **Version 2.25.0, Build 135** aus
-[CI-Lauf 135](https://github.com/p1337/meshtastic-backend/actions/runs/42499394685).
+Der aktuelle verifizierte Stand ist **Version 2.26.0, Build 137** aus
+[CI-Lauf 137](https://github.com/p1337/meshtastic-backend/actions/runs/42506014232).
 Alle Syntax-, Unit-, Simulator-, unsigned Geräte-, Signatur-, Export-, OTA- und
 Pages-Schritte waren erfolgreich. Die danach erneut über HTTPS abgerufene IPA
-ist 4.561.440 Byte groß, enthält Bundle `de.p1337.LoRaLab`, Version `2.25.0`,
-Build `135`, eingebettetes Profil, ausführbare App, das Changelog und die
+ist 4.566.233 Byte groß, enthält Bundle `de.p1337.LoRaLab`, Version `2.26.0`,
+Build `137`, eingebettetes Profil, ausführbare App, das Changelog und die
 mitgelieferten Drittanbieterhinweise; ihr SHA-256
-`defeec961168dafafebcd9a385b5cf76537c962d8ce6212456539d6a97ac4054`
+`633ae3ada92e560a26b337bcb32af3a9f6ff8f72a0e42f04fcb984f433787a2b`
 stimmt mit `release.json` überein. Manifest und dynamischer `itms-services`-
 Installationslink wurden ebenfalls erneut geprüft. Das ist ein Release- und
 Simulatornachweis einschließlich geordneter Zwischenziele, des Click-BLE-
 Transports, kreuzungsfestem zustandsbehaftetem Routenfortschritt und geprüfter
 deutscher/englischer Manöversymbole, kontrollierter Apple-Neuberechnung und
 entprellter, auf höchstens 30 Sekunden begrenzter Abweichungshaptik sowie
-abschaltbarer, nicht wiederholender iPhone-Sprachführung, noch keine reale
-iPhone-/Abweichungs-/Haptik-/Audio-/Click-/D100-Abnahme.
+abschaltbarer, nicht wiederholender iPhone-Sprachführung und robust gefilterter
+GPS-Steigung, noch keine reale iPhone-/Steigungs-/Abweichungs-/Haptik-/Audio-/
+Click-/D100-Abnahme.
 
 Der Store soll unter [p1337.github.io/meshtastic-backend](https://p1337.github.io/meshtastic-backend/) erreichbar sein. Die Datei `index.html` im Branch allein veröffentlicht **keine** App.
 
