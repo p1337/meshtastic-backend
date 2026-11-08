@@ -18,7 +18,8 @@ enum MapMarkerStoreSelfTest {
         let url = root.appendingPathComponent("markers.json")
         defer { try? FileManager.default.removeItem(at: root) }
 
-        markerStoreExpect(try MapMarkerStore.load(from: url).isEmpty, "missing file is empty")
+        let missing = try MapMarkerStore.load(from: url)
+        markerStoreExpect(missing.isEmpty, "missing file is empty")
         let first = SavedMapMarker(
             id: UUID(),
             title: "Wegpunkt 1",
@@ -36,10 +37,8 @@ enum MapMarkerStoreSelfTest {
             createdAt: Date(timeIntervalSince1970: 2_000_000_100)
         )
         try MapMarkerStore.save([second, first], to: url)
-        markerStoreExpect(
-            try MapMarkerStore.load(from: url) == [first, second],
-            "atomic roundtrip is chronologically sorted"
-        )
+        let restored = try MapMarkerStore.load(from: url)
+        markerStoreExpect(restored == [first, second], "atomic roundtrip is chronologically sorted")
 
         let invalid = SavedMapMarker(
             id: UUID(),
@@ -53,10 +52,8 @@ enum MapMarkerStoreSelfTest {
             try MapMarkerStore.save([invalid], to: url)
             markerStoreExpect(false, "invalid coordinates must fail")
         } catch {
-            markerStoreExpect(
-                try MapMarkerStore.load(from: url) == [first, second],
-                "failed save preserves previous data"
-            )
+            let preserved = try MapMarkerStore.load(from: url)
+            markerStoreExpect(preserved == [first, second], "failed save preserves previous data")
         }
         print("MapMarkerStore self-test passed")
     }
