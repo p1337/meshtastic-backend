@@ -266,9 +266,15 @@ behält in Reihenfolge alle noch nicht passierten Zwischenziele und das Endziel;
 GPX und andere Provider bleiben unangetastet. Berechnung und Persistenz müssen
 vollständig erfolgreich sein, sonst bleibt der alte Plan aktiv. Eine während
 des asynchronen MapKit-Aufrufs beendete oder gewechselte Route darf durch die
-späte Antwort nicht wieder erscheinen. Haptik und Sprache bleiben getrennte
-spätere Stufen; Kreuzungs-, Abweichungs- und Mehrpunktfahrten müssen real
-abgenommen werden.
+späte Antwort nicht wieder erscheinen. `RouteWarningHapticPolicy` bleibt
+ebenfalls MapKit- und UI-unabhängig: Sie erzeugt beim Eintritt in eine bereits
+bestätigte sichtbare Abweichungswarnung genau einen Cue und danach frühestens
+alle 30 Sekunden einen weiteren. Nicht monotone Messzeiten, deaktivierte
+Haptik und eine inaktive Warnung erzeugen nichts; Rückkehr zur Route setzt nur
+die Erinnerung zurück. SwiftUI übersetzt ausschließlich diese Cues in die
+iPhone-Warnhaptik. Sprache und Apple-Watch-Haptik bleiben getrennte spätere
+Stufen; Kreuzungs-, Abweichungs- und Mehrpunktfahrten sowie die physische
+Haptik müssen real abgenommen werden.
 
 Die Provider-URL ist konfigurierbar und nicht fest an einen öffentlichen Demo-Dienst gekoppelt. Produktionsbetrieb benötigt einen verlässlich betriebenen oder beauftragten Valhalla-Dienst.
 
@@ -322,7 +328,11 @@ aktuellen Punkt über noch offene Zwischenziele zum Ziel an. GPX bleibt eine
 unveränderte Referenzlinie; fehlgeschlagene Neuberechnung verwirft niemals den
 bisherigen Plan.
 
-Manöver werden auf iPhone, Apple Watch, optional per Sprache und Haptik ausgegeben. Sicherheitsrelevante Hinweise bleiben kurz; die Karte darf während der Fahrt keine kleinen Pflichtbedienelemente verlangen.
+Der erste Haptikpfad ist bewusst nur die iPhone-Abweichungswarnung. Er ist
+abschaltbar und zeitlich begrenzt; er gibt keine Abbiegerichtung vor. Manöver
+werden später auf iPhone und Apple Watch optional per Sprache und Haptik
+ausgegeben. Sicherheitsrelevante Hinweise bleiben kurz; die Karte darf während
+der Fahrt keine kleinen Pflichtbedienelemente verlangen.
 
 ## Indoor-Trainingspläne und Geistfahrt
 

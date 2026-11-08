@@ -141,8 +141,10 @@ Native iPhone- und später Apple-TV-App für Fahrradaufzeichnung und Indoor-Trai
   MapKit- oder Speicherfehler bleibt die bisherige Route aktiv. Die aktive Route und ihre
   Manöver werden begrenzt, versioniert und atomar gesichert, nach App-Neustart
   wiederhergestellt und über das X ausdrücklich beendet; beschädigte
-  Routensicherungen werden sicher verworfen; echte Abweichungsfahrt, Haptik und
-  Sprache stehen noch aus
+  Routensicherungen werden sicher verworfen. Eine getrennt abschaltbare
+  iPhone-Haptik warnt beim bestätigten Verlassen der Route und erinnert bei
+  anhaltender Abweichung höchstens alle 30 Sekunden; echte Abweichungsfahrt,
+  physische Haptikabnahme, Sprache und Apple-Watch-Haptik stehen noch aus
 - Einstellung „An geplante Straße kleben“ ist standardmäßig aus. Eingeschaltet
   wird nur der sichtbare Kartenpfeil in höchstens 50 m Entfernung an die aktive
   Route gelegt; Roh-GPS, Aufzeichnung und Abweichungswarnung bleiben unverändert
