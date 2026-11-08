@@ -2608,12 +2608,12 @@ struct SettingsView: View {
                 Toggle("Musiksteuerung im Outdoor-Cockpit", isOn: $rideMusicControlsEnabled)
                 if rideMusicControlsEnabled {
                     AppleMusicSettingsView()
-                    Text("Im Outdoor-Cockpit bleibt nur ein kleiner Musikknopf sichtbar. Er öffnet den Player als dunkles, verschiebbares Blatt und belegt keinen dauerhaften Kartenplatz.")
+                    LocalAudioSettingsView()
+                    Text("Im Outdoor-Cockpit bleibt nur ein kleiner Musikknopf sichtbar. Apple Music oder der gewählte Dateien-/iCloud-Ordner verwenden dieselbe schmale Seitensteuerung; Quelle und Titel erscheinen im Blatt von unten.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     LabeledContent("Spotify", value: "Adapter geplant")
                     LabeledContent("Amazon Music", value: "Freigabe erforderlich")
-                    LabeledContent("iCloud / Dateien", value: "Eigener Player geplant")
                 } else {
                     Text("Ausgeschaltet: Auf der Fahrtkarte erscheinen keine Musikdaten oder Musikknöpfe.")
                         .font(.caption)

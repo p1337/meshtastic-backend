@@ -35,6 +35,11 @@ final class NavigationSpeechController: NSObject, ObservableObject, AVSpeechSynt
         utterance.rate = AVSpeechUtteranceDefaultSpeechRate
         utterance.volume = Float(min(max(volume, 0.1), 1.0))
         activeUtterance = utterance
+        NotificationCenter.default.post(
+            name: .navigationSpeechWillUseAudioSession,
+            object: nil,
+            userInfo: ["ducksOtherAudio": ducksOtherAudio]
+        )
         synthesizer.speak(utterance)
     }
 
@@ -89,5 +94,6 @@ final class NavigationSpeechController: NSObject, ObservableObject, AVSpeechSynt
             false,
             options: .notifyOthersOnDeactivation
         )
+        NotificationCenter.default.post(name: .navigationSpeechDidReleaseAudioSession, object: nil)
     }
 }

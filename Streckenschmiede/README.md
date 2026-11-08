@@ -107,10 +107,15 @@ Native iPhone- und später Apple-TV-App für Fahrradaufzeichnung und Indoor-Trai
   und Schriftgröße berechnet wird und deshalb niemals ein Datenfeld überdeckt.
   Er öffnet direkt am rechten Bildschirmrand einen vertikal zentrierten,
   nur etwa 15 Prozent breiten Symbol-Mini-Player; Quelle und
-  Playlists erscheinen als wegwischbares Blatt von unten. Apple-Music-Playlists werden nach
-  ausdrücklicher Freigabe direkt gelesen und gestartet;
-  Spotify, Amazon Music und eigener iCloud-/Dateien-Player sind als getrennte
-  Adapter dokumentiert
+  Playlists erscheinen als wegwischbares Blatt von unten. Apple-Music-
+  Playlists werden nach ausdrücklicher Freigabe direkt gelesen und gestartet.
+  Als zweite Quelle wählt der Nutzer genau einen Ordner aus Dateien oder
+  iCloud Drive. Ein eigener Player bewahrt dessen Security-Scoped-Freigabe,
+  verwendet sie ausschließlich lesend, indexiert MP3/AAC/M4A/ALAC/WAV/AIFF
+  rekursiv und bietet
+  Wiedergabeliste, Fortschritt, Hintergrundaudio sowie Sperrbildschirm-/
+  Headsetsteuerung; die Freigabe lässt sich entfernen, ohne Dateien zu löschen.
+  Spotify und Amazon Music bleiben getrennte, noch nicht verfügbare Adapter
 - Ein gleich großer, kompakter Fahrtknopf sitzt am rechten Rand direkt unter
   der optionalen Musiksteuerung. Sein Menü pausiert beziehungsweise setzt fort,
   stoppt und speichert die Fahrt oder setzt Route, Zeiten und Messwerte erst
@@ -228,18 +233,18 @@ Screenshot ausschließlich beim Upload ausfiel. Die lokale Screenshot-Datei
 wird weiterhin in das abschließende Pages-Paket aufgenommen; dessen Upload und
 die Signatur-/OTA-Prüfung bleiben releasekritisch.
 
-Version 2.27.0, Build 138 ist der aktuelle signierte Referenzstand. Der
-[Workflow](https://github.com/p1337/meshtastic-backend/actions/runs/42510274721)
+Version 2.28.0, Build 140 ist der aktuelle signierte Referenzstand. Der
+[Workflow](https://github.com/p1337/meshtastic-backend/actions/runs/42518718018)
 bestand einschließlich Simulator, Geräte-Compile, Archiv, Apple-Signatur,
 Export und Pages-Deployment. Der öffentliche Wiederabruf bestätigte Bundle
 `de.p1337.LoRaLab`, Version/Build, eingebettetes Profil, ausführbare App, die
-Größe 4.589.909 Byte und SHA-256
-`79859afce44a5bc7fc389e1d6b18a59701d9e35d785bb69aed031310317e4f62`.
+Größe 4.641.737 Byte und SHA-256
+`9fc51c43b30cb4789bc57425fbb886c25d3e15fef904eb9e49ed6895639514b2`.
 Die IPA enthält außerdem Changelog und Drittanbieterhinweise des
 wiederverwendeten Click-Kerns.
 Der veröffentlichte Outdoor-Screenshot wurde zusätzlich visuell geprüft:
 Kompass und Moduswahl stehen getrennt oben, das Quellen-Cockpit liegt frei,
-der Positionspfeil bleibt oberhalb der unteren Kartenknöpfe. Build 138 enthält
+der Positionspfeil bleibt oberhalb der unteren Kartenknöpfe. Build 140 enthält
 zusätzlich bis zu zwölf geordnete, einzeln sortier- und entfernbaren
 Zwischenziele, die Wegpunktverwaltung, den begrenzten Click-BLE-Transport und
 seine Diagnose-UI sowie den zustandsbehafteten Vorwärtsfortschritt an
@@ -249,8 +254,11 @@ entprellte, auf höchstens 30 Sekunden begrenzte Abweichungshaptik und die
 abschaltbare, nicht wiederholende iPhone-Sprachführung sowie die gefilterte
 Live-Steigung; echte Steigungs-/Abweichungsfahrt-, Haptik-/Audio-,
 Mehrpunktnavigation-, GPX-App-zu-App-, Click-, D100- und Kamera-Hardwaretests
-bleiben offen. Der neue GPX-Kern bestand zusätzlich seine GPX-1.0/1.1-,
-Namespace-, Segment-, Metadaten-, Extension-, Fehler- und Roundtrip-Fälle.
+bleiben offen. Der GPX-Kern bestand zusätzlich seine GPX-1.0/1.1-, Namespace-,
+Segment-, Metadaten-, Extension-, Fehler- und Roundtrip-Fälle. Der Dateien-/
+iCloud-Musikplayer bestand Format-, Pfad-, Deduplizierungs-, Sortier- und
+Grenztests sowie Simulator- und Geräte-Compile; echte iCloud-, Hintergrund-,
+Sperrbildschirm-, Headset- und Navigationsansagen-Abnahme bleibt offen.
 
 Vor dem Gerätebuild startet die Pipeline zusätzlich die App auf einem iPhone-
 Simulator mit synthetischer Testposition und erzeugt `ui-outdoor.png`. Dadurch

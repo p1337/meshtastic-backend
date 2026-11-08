@@ -43,12 +43,16 @@ Verbindlicher Gesamtumfang und Abnahmestatus: [TODO.md](TODO.md) · Technische Z
   vorübergehende Absenken anderer Musik sind getrennt einstellbar;
   einstellbare GPS-Auto-Pause mit Verzögerung, Hysterese und sicherem Vorrang
   der manuellen Pause;
-  optional ausschließlich in den Einstellungen aktivierbare Apple-Music-
-  Steuerung: Auf der Karte bleibt nur ein kleiner Doppelnotenknopf am rechten
+  optional ausschließlich in den Einstellungen aktivierbare Musiksteuerung
+  für Apple Music oder einen ausdrücklich gewählten Dateien-/iCloud-Drive-
+  Ordner: Auf der Karte bleibt nur ein kleiner Doppelnotenknopf am rechten
   Bildschirmrand. Er öffnet dort eine nur ungefähr 15 Prozent breite,
   vertikal ausgerichtete und bündig sitzende Symbolleiste mit
   Zurück, Play/Pause, Weiter und Mediathek; das Blatt von unten bietet
-  Apple-Music-Playlists; direkt darunter öffnet ein gleich großer kompakter
+  Apple-Music-Playlists oder die rekursiv eingelesene lokale Wiedergabeliste.
+  Der lokale Player bewahrt die widerrufbare Ordnerfreigabe als Security-
+  Scoped Bookmark und unterstützt Hintergrund-, Sperrbildschirm- und
+  Headsetsteuerung; direkt darunter öffnet ein gleich großer kompakter
   Fahrtknopf Pause/Fortsetzen, Stoppen und Speichern sowie das bestätigte
   Zurücksetzen der aktuellen Route auf 0;
   mehrere lokal gespeicherte Fahrradprofile mit aktivem Rad, eigenem Namen,
@@ -113,14 +117,14 @@ GitHub-Artefaktdienstes beim zusätzlichen Screenshot-Upload abgebrochen. Diese
 beiden Diagnose-Uploads dürfen den signierten Pfad deshalb nicht mehr stoppen.
 Das abschließende signierte OTA-/Pages-Paket bleibt weiterhin zwingend.
 
-Der aktuelle verifizierte Stand ist **Version 2.27.0, Build 138** aus
-[CI-Lauf 138](https://github.com/p1337/meshtastic-backend/actions/runs/42510274721).
+Der aktuelle verifizierte Stand ist **Version 2.28.0, Build 140** aus
+[CI-Lauf 140](https://github.com/p1337/meshtastic-backend/actions/runs/42518718018).
 Alle Syntax-, Unit-, Simulator-, unsigned Geräte-, Signatur-, Export-, OTA- und
 Pages-Schritte waren erfolgreich. Die danach erneut über HTTPS abgerufene IPA
-ist 4.589.909 Byte groß, enthält Bundle `de.p1337.LoRaLab`, Version `2.27.0`,
-Build `138`, eingebettetes Profil, ausführbare App, das Changelog und die
+ist 4.641.737 Byte groß, enthält Bundle `de.p1337.LoRaLab`, Version `2.28.0`,
+Build `140`, eingebettetes Profil, ausführbare App, das Changelog und die
 mitgelieferten Drittanbieterhinweise; ihr SHA-256
-`79859afce44a5bc7fc389e1d6b18a59701d9e35d785bb69aed031310317e4f62`
+`9fc51c43b30cb4789bc57425fbb886c25d3e15fef904eb9e49ed6895639514b2`
 stimmt mit `release.json` überein. Manifest und dynamischer `itms-services`-
 Installationslink wurden ebenfalls erneut geprüft. Das ist ein Release- und
 Simulatornachweis einschließlich geordneter Zwischenziele, des Click-BLE-
@@ -128,9 +132,10 @@ Transports, kreuzungsfestem zustandsbehaftetem Routenfortschritt und geprüfter
 deutscher/englischer Manöversymbole, kontrollierter Apple-Neuberechnung und
 entprellter, auf höchstens 30 Sekunden begrenzter Abweichungshaptik sowie
 abschaltbarer, nicht wiederholender iPhone-Sprachführung und robust gefilterter
-GPS-Steigung sowie des referenzgetesteten GPX-1.0/1.1-Import-/Exportkerns,
+GPS-Steigung, des referenzgetesteten GPX-1.0/1.1-Import-/Exportkerns und der
+lokalen Musikbibliotheksfilterung mit Background-Audio-Konfiguration,
 noch keine reale iPhone-/GPX-App-zu-App-/Steigungs-/Abweichungs-/Haptik-/
-Audio-/Click-/D100-Abnahme.
+Audio-/iCloud-/Headset-/Click-/D100-Abnahme.
 
 Der Store soll unter [p1337.github.io/meshtastic-backend](https://p1337.github.io/meshtastic-backend/) erreichbar sein. Die Datei `index.html` im Branch allein veröffentlicht **keine** App.
 

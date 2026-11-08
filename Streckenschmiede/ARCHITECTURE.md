@@ -439,12 +439,24 @@ Weitere Dienste bleiben getrennte Adapter mit ehrlichen Fähigkeiten:
 - Amazon Music besitzt derzeit kein öffentliches iOS-SDK; die Web-API ist eine
   geschlossene Beta und verlangt Prüfung/Zertifizierung. Deshalb gibt es keine
   undokumentierte Fernsteuerung.
-- Lokale Musik aus Dateien/iCloud Drive wird später von einem eigenen
-  `LocalAudioProvider` abgespielt. Ein Nutzer wählt den Ordner mit dem
-  Dokumentenpicker; die App speichert nur ein Security-Scoped Bookmark und
-  behandelt widerrufenen Zugriff. AVFoundation, Background Audio sowie System-
-  Now-Playing/Headsetbefehle gehören zu diesem Provider und beeinflussen
-  Navigation oder Fahrtaufzeichnung nicht.
+- Lokale Musik aus Dateien/iCloud Drive spielt ein eigener
+  `LocalAudioController`. Der Nutzer wählt genau einen Ordner mit dem
+  Dokumentenpicker; die App speichert die vom iOS-Picker gelieferte Security-
+  Scoped-URL als Bookmark ohne die auf iOS nicht verfügbaren macOS-Bookmark-
+  Optionen, verwendet sie ausschließlich lesend, hält deren Zugriff während
+  Index und Wiedergabe ausgewogen und
+  behandelt widerrufenen Zugriff sichtbar. `NSFileCoordinator` schützt die
+  rekursive Bestandsaufnahme; ein reiner Kern akzeptiert ausschließlich
+  MP3/AAC/M4A/M4B/ALAC/CAF/WAV/AIFF, verwirft Traversal und Duplikate und
+  begrenzt die Bibliothek auf 5.000 natürlich sortierte Titel. `AVPlayer` und
+  eine Playback-Audiositzung übernehmen Wiedergabe, Unterbrechungen,
+  Kopfhörerabzug und Background Audio. `MPNowPlayingInfoCenter` sowie
+  `MPRemoteCommandCenter` liefern Sperrbildschirm-/Headsetbefehle nur, solange
+  die lokale Quelle aktiv ist. Beim Quellenwechsel wird die andere Quelle
+  pausiert; Entfernen der Freigabe löscht niemals Musikdateien. Eine beendete
+  Navigationsansage gibt die gemeinsame Audiositzung wieder an einen laufenden
+  lokalen Titel zurück. Reale iCloud-On-Demand-, Bluetooth-, Headset- und
+  Navigationsansagen-Abnahme bleibt verpflichtend.
 
 Primärquellen: Apple `MPMusicPlayerController`, Apple Document Picker und
 AVFoundation, Spotify iOS App Remote sowie Amazon Music Developer Program:
@@ -706,6 +718,18 @@ Mach-O-Programm und Changelog, 4.589.909 Byte sowie SHA-256
 `79859afce44a5bc7fc389e1d6b18a59701d9e35d785bb69aed031310317e4f62`.
 WhatsApp-/Komoot-/Dateien-App-zu-App-Austausch und unabhängige GPX-Werkzeuge
 bleiben real zu prüfen.
+Der eigene Dateien-/iCloud-Musikplayer wurde in CI-Lauf 140 zusätzlich mit
+Formatfilter, Traversal-Abwehr, Deduplizierung, natürlicher Sortierung,
+Bibliotheksgrenze, Simulatorstart, Geräte-Compile, Background-Audio-
+Konfiguration, Archiv, Apple-Signierung und OTA-/Pages-Deployment geprüft. Der
+unabhängige HTTPS-Wiederabruf bestätigte Version 2.28.0, Build 140, Bundle
+`de.p1337.LoRaLab`, eingebettetes Profil, Mach-O-Programm, CodeResources,
+Changelog und die Background-Modi `location`, `bluetooth-central`, `audio`,
+4.641.737 Byte sowie SHA-256
+`9fc51c43b30cb4789bc57425fbb886c25d3e15fef904eb9e49ed6895639514b2`.
+Ordnerwahl, iCloud-On-Demand, Wiedergabe, Unterbrechung, Sperrbildschirm,
+Bluetooth-/Headsetbefehle und Zusammenspiel mit Navigationsansagen müssen auf
+dem echten iPhone geprüft werden.
 Der unsigned Geräte-Compile und das anschließende manuell signierte Archiv
 verwenden denselben temporären Derived-Data-Pfad. Dadurch bleibt der getrennte
 Compile-Nachweis erhalten, ohne auf dem langsamen Intel-Runner alle Release-
