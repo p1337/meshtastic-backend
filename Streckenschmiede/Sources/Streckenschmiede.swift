@@ -15,6 +15,7 @@ final class RideTracker: NSObject, ObservableObject, CLLocationManagerDelegate {
     @Published var points = 0
     @Published var trackCoordinates: [CLLocationCoordinate2D] = []
     @Published var currentCoordinate: CLLocationCoordinate2D?
+    @Published var currentLocationTimestamp: Date?
     @Published var currentHorizontalAccuracy: Double?
     @Published var courseDegrees: Double?
     @Published var speedKmh = 0.0
@@ -400,6 +401,7 @@ final class RideTracker: NSObject, ObservableObject, CLLocationManagerDelegate {
                 && abs($0.timestamp.timeIntervalSinceNow) < 30
         }) else { return }
         currentCoordinate = point.coordinate
+        currentLocationTimestamp = point.timestamp
         currentHorizontalAccuracy = point.horizontalAccuracy
         if point.verticalAccuracy >= 0 { elevation = point.altitude }
         speedKmh = point.speed >= 0 ? point.speed * 3.6 : 0
@@ -479,6 +481,7 @@ final class RideTracker: NSObject, ObservableObject, CLLocationManagerDelegate {
                 latitude: latest.latitude,
                 longitude: latest.longitude
             )
+            currentLocationTimestamp = latest.timestamp
             currentHorizontalAccuracy = latest.horizontalAccuracy
             if latest.verticalAccuracy >= 0 { elevation = latest.altitude }
             if latest.courseDegrees >= 0, latest.speedMetersPerSecond >= 1 {
@@ -1171,6 +1174,8 @@ private struct RideDashboard: View {
     @State private var confirmingRideReset = false
     @State private var pendingMapCoordinate: CLLocationCoordinate2D?
     @State private var showingMapActionDialog = false
+    @State private var routeDeviationMonitor = RouteDeviationMonitor()
+    @State private var routeDeviationWarningActive = false
     @AppStorage("rideMusicControlsEnabled") private var rideMusicControlsEnabled = false
     @AppStorage("rideCockpitFieldCount") private var rideCockpitFieldCount = 6
     @AppStorage("rideCockpitTextSize") private var rideCockpitTextSizeRaw = "suggested"
@@ -1266,6 +1271,12 @@ private struct RideDashboard: View {
                 showingMusicControls = false
                 showingMusicLibrary = false
             }
+        }
+        .onChange(of: ride.currentLocationTimestamp) { _, timestamp in
+            updateRouteDeviation(at: timestamp)
+        }
+        .onChange(of: routePlan) { _, _ in
+            resetRouteDeviation()
         }
     }
 
@@ -1542,8 +1553,28 @@ private struct RideDashboard: View {
         )
     }
 
+    private func updateRouteDeviation(at timestamp: Date?) {
+        guard let timestamp, let navigationProgress else {
+            resetRouteDeviation()
+            return
+        }
+        var monitor = routeDeviationMonitor
+        routeDeviationWarningActive = monitor.observe(
+            distanceFromRouteMeters: navigationProgress.distanceFromRouteMeters,
+            at: timestamp
+        )
+        routeDeviationMonitor = monitor
+    }
+
+    private func resetRouteDeviation() {
+        var monitor = routeDeviationMonitor
+        monitor.reset()
+        routeDeviationMonitor = monitor
+        routeDeviationWarningActive = false
+    }
+
     private func navigationBanner(_ progress: NavigationProgress) -> some View {
-        let isOffRoute = progress.distanceFromRouteMeters >= 60
+        let isOffRoute = routeDeviationWarningActive
         let instruction = isOffRoute
             ? "Route verlassen · \(formatRouteDistance(progress.distanceFromRouteMeters)) entfernt"
             : (progress.nextManeuver?.instruction ?? "Route bis zum Ziel folgen")

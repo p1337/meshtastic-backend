@@ -26,7 +26,9 @@ Verbindlicher Gesamtumfang und Abnahmestatus: [TODO.md](TODO.md) · Technische Z
   3D-Neigung sind separat einstellbar;
   erster Zielplaner mit Adress-/POI-Suche, Apple-Fahrradrouten und Alternativen;
   kompakte Live-Führung mit nächstem Apple-Manöver, Entfernung, Reststrecke,
-  Restzeit und sichtbarer Routenabweichung; die aktive Apple- oder GPX-Route
+  Restzeit und zeitlich entprellter Routenabweichung: Erst zehn Sekunden
+  außerhalb 60 Metern warnen, innerhalb 40 Metern wird die Warnung wieder
+  gelöscht; die aktive Apple- oder GPX-Route
   bleibt über einen App-Neustart erhalten und kann nach ausdrücklicher
   Bestätigung beendet werden. Ziel- und Zwischenzielmarker verschwinden
   dabei, unabhängige Wegpunkte bleiben gespeichert;

@@ -1,6 +1,19 @@
 # Streckenschmiede – Changelog
 
-## 2.18.0 – aktueller Entwicklungsstand
+## 2.18.1 – aktueller Entwicklungsstand
+
+### Ruhige Routenabweichungswarnung
+
+- Ein einzelner ungenauer GPS-Punkt löst keine rote Warnung mehr aus. Die
+  Position muss mindestens zehn Sekunden und über mehrere monotone Messungen
+  hinweg mindestens 60 Meter von der aktiven Route entfernt bleiben.
+- Eine aktive Warnung verschwindet erst wieder innerhalb von 40 Metern. Diese
+  Hysterese verhindert Flackern am Grenzwert; GPS-Lücken über 30 Sekunden und
+  zeitlich rückwärts eintreffende Messungen können die Warnung nicht auslösen.
+- Das Übernehmen oder Beenden einer Route setzt den Warnzustand sofort zurück.
+  Haptik, Sprache und automatische Neuberechnung bleiben bewusst noch offen.
+
+## 2.18.0
 
 ### Gespeicherte Wegpunkte
 

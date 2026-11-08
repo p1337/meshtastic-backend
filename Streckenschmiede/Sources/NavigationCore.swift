@@ -29,6 +29,80 @@ struct NavigationProgress: Equatable, Sendable {
     let distanceToNextManeuverMeters: Double?
 }
 
+struct RouteDeviationConfiguration: Equatable, Sendable {
+    let warningDistanceMeters: Double
+    let clearDistanceMeters: Double
+    let warningDelaySeconds: TimeInterval
+    let maximumSampleGapSeconds: TimeInterval
+
+    static let rideDefault = RouteDeviationConfiguration(
+        warningDistanceMeters: 60,
+        clearDistanceMeters: 40,
+        warningDelaySeconds: 10,
+        maximumSampleGapSeconds: 30
+    )
+}
+
+struct RouteDeviationMonitor: Equatable, Sendable {
+    private let configuration: RouteDeviationConfiguration
+    private var pendingSince: Date?
+    private var lastSampleAt: Date?
+    private(set) var isWarningActive = false
+
+    init(configuration: RouteDeviationConfiguration = .rideDefault) {
+        precondition(configuration.warningDistanceMeters > 0)
+        precondition(configuration.clearDistanceMeters >= 0)
+        precondition(configuration.clearDistanceMeters < configuration.warningDistanceMeters)
+        precondition(configuration.warningDelaySeconds > 0)
+        precondition(configuration.maximumSampleGapSeconds >= configuration.warningDelaySeconds)
+        self.configuration = configuration
+    }
+
+    mutating func observe(distanceFromRouteMeters: Double, at timestamp: Date) -> Bool {
+        guard distanceFromRouteMeters.isFinite, distanceFromRouteMeters >= 0 else {
+            return isWarningActive
+        }
+        if let lastSampleAt, timestamp <= lastSampleAt {
+            return isWarningActive
+        }
+
+        let sampleGap = lastSampleAt.map { timestamp.timeIntervalSince($0) }
+        lastSampleAt = timestamp
+
+        if isWarningActive {
+            if distanceFromRouteMeters <= configuration.clearDistanceMeters {
+                isWarningActive = false
+                pendingSince = nil
+            }
+            return isWarningActive
+        }
+
+        guard distanceFromRouteMeters >= configuration.warningDistanceMeters else {
+            pendingSince = nil
+            return false
+        }
+
+        if sampleGap.map({ $0 > configuration.maximumSampleGapSeconds }) == true {
+            pendingSince = timestamp
+            return false
+        }
+        guard let pendingSince else {
+            self.pendingSince = timestamp
+            return false
+        }
+        if timestamp.timeIntervalSince(pendingSince) >= configuration.warningDelaySeconds {
+            isWarningActive = true
+        }
+        return isWarningActive
+    }
+
+    mutating func reset() {
+        pendingSince = nil
+        lastSampleAt = nil
+        isWarningActive = false
+    }
+}
+
 enum NavigationProgressEngine {
     private static let earthRadiusMeters = 6_371_000.0
 

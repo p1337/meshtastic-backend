@@ -237,11 +237,15 @@ Die ausgewählte Route wird als providerneutrales `RideRoutePlan` aus Punkten,
 Distanz, Zeit und geordneten `RouteManeuver`-Anweisungen gehalten. Der reine,
 getestete `NavigationProgressEngine` projiziert die Live-Position auf das
 nächste Routensegment und liefert Fortschritt, Restdistanz, anteilige Restzeit,
-nächstes Manöver und Querabstand. Die erste Oberfläche warnt ab 60 Metern
-sichtbar. Dieser Einzelpositions-MVP ersetzt noch keine zeitlich entprellte
-Abweichungslogik: Haptik, Sprache und Neuberechnung dürfen erst auf einem
-zustandsbehafteten Fortschrittszeiger aufbauen, der Kreuzungen und Rücksprünge
-bei GPS-Rauschen sicher behandelt.
+nächstes Manöver und Querabstand. Der davon getrennte reine
+`RouteDeviationMonitor` verlangt mehrere monotone Positionsmessungen und zehn
+anhaltende Sekunden außerhalb 60 Metern. Die Warnung bleibt zwischen 40 und
+60 Metern stabil und endet erst innerhalb 40 Metern; eine Messlücke über 30
+Sekunden beginnt die Eintrittsprüfung neu, rückwärts eintreffende Zeitstempel
+werden ignoriert. Wechsel oder Ende des Plans setzen den Zustand zurück. Diese
+Entprellung ist noch kein vollständiger zustandsbehafteter Fortschrittszeiger:
+Haptik, Sprache und Neuberechnung dürfen erst auf einer Stufe aufbauen, die
+auch Kreuzungen und geometrische Rücksprünge bei GPS-Rauschen sicher behandelt.
 
 Die Provider-URL ist konfigurierbar und nicht fest an einen öffentlichen Demo-Dienst gekoppelt. Produktionsbetrieb benötigt einen verlässlich betriebenen oder beauftragten Valhalla-Dienst.
 

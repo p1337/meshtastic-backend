@@ -76,9 +76,12 @@ Kostenentscheidung:
   umgewandelt. Ein lokaler Geometriepfad berechnet daraus während der Fahrt
   nächste Anweisung, Entfernung, Reststrecke, anteilige Restzeit und
   Querabstand; GPX ohne Manöver erhält weiterhin Fortschritt und Reststrecke.
-- Die derzeitige sichtbare 60-Meter-Abweichung ist eine erste Warnstufe, keine
-  behauptete Neuberechnung. Zeitliche Entprellung, Haptik, Sprache und
-  kontrolliertes Rerouting folgen getrennt.
+- Die sichtbare Abweichungswarnung verlangt mindestens zehn Sekunden mit
+  mehreren monotonen GPS-Messungen außerhalb 60 Metern. Innerhalb 40 Metern
+  wird sie gelöscht; diese Hysterese verhindert Flackern. Eine GPS-Lücke über
+  30 Sekunden oder rückwärts eintreffende Zeitstempel können keine Warnung
+  auslösen. Das ist weiterhin keine behauptete Neuberechnung. Haptik, Sprache
+  und kontrolliertes Rerouting folgen getrennt.
 - Apple stellt keine Feinregler für Radweganteil, Gravel, Untergrund oder
   Hügel bereit. Diese Profile folgen ausschließlich über den getrennten
   Valhalla-Provider.
