@@ -107,20 +107,21 @@ GitHub-Artefaktdienstes beim zusätzlichen Screenshot-Upload abgebrochen. Diese
 beiden Diagnose-Uploads dürfen den signierten Pfad deshalb nicht mehr stoppen.
 Das abschließende signierte OTA-/Pages-Paket bleibt weiterhin zwingend.
 
-Der aktuelle verifizierte Stand ist **Version 2.23.0, Build 133** aus
-[CI-Lauf 133](https://github.com/p1337/meshtastic-backend/actions/runs/42489121850).
+Der aktuelle verifizierte Stand ist **Version 2.24.0, Build 134** aus
+[CI-Lauf 134](https://github.com/p1337/meshtastic-backend/actions/runs/42494171973).
 Alle Syntax-, Unit-, Simulator-, unsigned Geräte-, Signatur-, Export-, OTA- und
 Pages-Schritte waren erfolgreich. Die danach erneut über HTTPS abgerufene IPA
-ist 4.549.201 Byte groß, enthält Bundle `de.p1337.LoRaLab`, Version `2.23.0`,
-Build `133`, eingebettetes Profil, ausführbare App, das Changelog und die
+ist 4.552.024 Byte groß, enthält Bundle `de.p1337.LoRaLab`, Version `2.24.0`,
+Build `134`, eingebettetes Profil, ausführbare App, das Changelog und die
 mitgelieferten Drittanbieterhinweise; ihr SHA-256
-`fd5f2eeb67a2555d3a38fe84779bbf81983943fa4197136cdf54fc873073331a`
+`f772ef7f50441628b503999b9fa95fd4813238a46d5bda0f7be98bdd0372b048`
 stimmt mit `release.json` überein. Manifest und dynamischer `itms-services`-
 Installationslink wurden ebenfalls erneut geprüft. Das ist ein Release- und
 Simulatornachweis einschließlich geordneter Zwischenziele, des Click-BLE-
 Transports, kreuzungsfestem zustandsbehaftetem Routenfortschritt und geprüfter
-deutscher/englischer Manöversymbole sowie kontrollierter Apple-Neuberechnung,
-noch keine reale iPhone-/Abweichungs-/Click-/D100-Abnahme.
+deutscher/englischer Manöversymbole, kontrollierter Apple-Neuberechnung und
+entprellter, auf höchstens 30 Sekunden begrenzter Abweichungshaptik, noch keine
+reale iPhone-/Abweichungs-/Haptik-/Click-/D100-Abnahme.
 
 Der Store soll unter [p1337.github.io/meshtastic-backend](https://p1337.github.io/meshtastic-backend/) erreichbar sein. Die Datei `index.html` im Branch allein veröffentlicht **keine** App.
 

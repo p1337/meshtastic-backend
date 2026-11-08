@@ -628,6 +628,15 @@ eingebettetes Profil, Mach-O-Programm, Changelog und Drittanbieterhinweise,
 4.549.201 Byte sowie SHA-256
 `fd5f2eeb67a2555d3a38fe84779bbf81983943fa4197136cdf54fc873073331a`.
 Eine echte Abweichungs- und Mehrpunktfahrt bleibt zwingend offen.
+Die begrenzte iPhone-Abweichungshaptik wurde in CI-Lauf 134 zusätzlich mit
+Eintritts-, 30-Sekunden-Begrenzungs-, nicht monotonen Zeitstempel-, Rückkehr-,
+erneuter Abweichungs- und Nutzerschalterfällen sowie Simulatorstart,
+Geräte-Compile, Archiv, Apple-Signierung und OTA-/Pages-Deployment geprüft.
+Der unabhängige HTTPS-Wiederabruf bestätigte Version 2.24.0, Build 134, Bundle
+`de.p1337.LoRaLab`, eingebettetes Profil, Mach-O-Programm und Changelog,
+4.552.024 Byte sowie SHA-256
+`f772ef7f50441628b503999b9fa95fd4813238a46d5bda0f7be98bdd0372b048`.
+Die physische Haptik auf dem echten iPhone bleibt zwingend offen.
 Der unsigned Geräte-Compile und das anschließende manuell signierte Archiv
 verwenden denselben temporären Derived-Data-Pfad. Dadurch bleibt der getrennte
 Compile-Nachweis erhalten, ohne auf dem langsamen Intel-Runner alle Release-
