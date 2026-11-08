@@ -533,6 +533,147 @@ enum NavigationCoreSelfTest {
             ),
             "re-enabling during a warning emits one bounded cue"
         )
+
+        let firstSpeechManeuver = RouteManeuver(
+            instruction: "Rechts abbiegen",
+            distanceAlongRouteMeters: 500
+        )
+        let secondSpeechManeuver = RouteManeuver(
+            instruction: "Links abbiegen",
+            distanceAlongRouteMeters: 900
+        )
+        func speechProgress(
+            _ maneuver: RouteManeuver?,
+            distance: Double?
+        ) -> NavigationProgress {
+            NavigationProgress(
+                distanceAlongRouteMeters: 0,
+                remainingDistanceMeters: 1_000,
+                remainingTravelTime: 300,
+                distanceFromRouteMeters: 0,
+                nextManeuver: maneuver,
+                distanceToNextManeuverMeters: distance
+            )
+        }
+        var speechPolicy = NavigationSpeechPolicy(configuration:
+            NavigationSpeechConfiguration(
+                approachDistanceMeters: 250,
+                nowDistanceMeters: 60
+            )
+        )
+        let speechStart = start.addingTimeInterval(100)
+        navigationExpect(
+            speechPolicy.observe(
+                progress: speechProgress(firstSpeechManeuver, distance: 260),
+                warningActive: false,
+                enabled: true,
+                at: speechStart
+            ) == nil,
+            "far-away maneuvers do not speak prematurely"
+        )
+        let approachCue = speechPolicy.observe(
+            progress: speechProgress(firstSpeechManeuver, distance: 240),
+            warningActive: false,
+            enabled: true,
+            at: speechStart.addingTimeInterval(1)
+        )
+        navigationExpect(
+            approachCue == .maneuver(
+                instruction: "Rechts abbiegen",
+                distanceMeters: 250,
+                phase: .approach
+            ),
+            "entering the approach range emits one rounded maneuver cue"
+        )
+        navigationExpect(
+            approachCue?.spokenText == "In 250 Metern. Rechts abbiegen",
+            "approach speech remains short and deterministic"
+        )
+        navigationExpect(
+            speechPolicy.observe(
+                progress: speechProgress(firstSpeechManeuver, distance: 180),
+                warningActive: false,
+                enabled: true,
+                at: speechStart.addingTimeInterval(2)
+            ) == nil,
+            "GPS updates cannot repeat the approach announcement"
+        )
+        let nowCue = speechPolicy.observe(
+            progress: speechProgress(firstSpeechManeuver, distance: 59),
+            warningActive: false,
+            enabled: true,
+            at: speechStart.addingTimeInterval(3)
+        )
+        navigationExpect(
+            nowCue == .maneuver(
+                instruction: "Rechts abbiegen",
+                distanceMeters: 60,
+                phase: .now
+            ),
+            "crossing the near threshold emits one immediate cue"
+        )
+        navigationExpect(
+            speechPolicy.observe(
+                progress: speechProgress(firstSpeechManeuver, distance: 40),
+                warningActive: false,
+                enabled: true,
+                at: speechStart.addingTimeInterval(2)
+            ) == nil,
+            "non-monotone speech samples are ignored"
+        )
+        navigationExpect(
+            speechPolicy.observe(
+                progress: speechProgress(secondSpeechManeuver, distance: 200),
+                warningActive: false,
+                enabled: true,
+                at: speechStart.addingTimeInterval(4)
+            ) == .maneuver(
+                instruction: "Links abbiegen",
+                distanceMeters: 200,
+                phase: .approach
+            ),
+            "a distinct next maneuver gets its own approach announcement"
+        )
+        navigationExpect(
+            speechPolicy.observe(
+                progress: speechProgress(secondSpeechManeuver, distance: 180),
+                warningActive: true,
+                enabled: true,
+                at: speechStart.addingTimeInterval(5)
+            ) == .routeDeviation,
+            "a confirmed route deviation preempts maneuver speech once"
+        )
+        navigationExpect(
+            speechPolicy.observe(
+                progress: speechProgress(secondSpeechManeuver, distance: 170),
+                warningActive: true,
+                enabled: true,
+                at: speechStart.addingTimeInterval(6)
+            ) == nil,
+            "a sustained deviation cannot create a speech storm"
+        )
+        navigationExpect(
+            speechPolicy.observe(
+                progress: speechProgress(secondSpeechManeuver, distance: 50),
+                warningActive: false,
+                enabled: false,
+                at: speechStart.addingTimeInterval(7)
+            ) == nil,
+            "the explicit user setting disables every spoken cue"
+        )
+        navigationExpect(
+            speechPolicy.observe(
+                progress: speechProgress(secondSpeechManeuver, distance: 50),
+                warningActive: false,
+                enabled: true,
+                at: speechStart.addingTimeInterval(8)
+            ) == .maneuver(
+                instruction: "Links abbiegen",
+                distanceMeters: 60,
+                phase: .now
+            ),
+            "re-enabling guidance may speak the currently imminent maneuver"
+        )
         print("NavigationCore self-test passed")
     }
 }

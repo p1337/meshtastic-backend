@@ -511,6 +511,150 @@ struct RouteWarningHapticPolicy: Equatable, Sendable {
     }
 }
 
+enum NavigationSpeechPhase: Equatable, Sendable {
+    case approach
+    case now
+}
+
+enum NavigationSpeechCue: Equatable, Sendable {
+    case maneuver(instruction: String, distanceMeters: Int, phase: NavigationSpeechPhase)
+    case routeDeviation
+
+    var spokenText: String {
+        switch self {
+        case let .maneuver(instruction, distanceMeters, .approach):
+            return "In \(distanceMeters) Metern. \(instruction)"
+        case let .maneuver(instruction, _, .now):
+            return "Jetzt. \(instruction)"
+        case .routeDeviation:
+            return "Route verlassen."
+        }
+    }
+}
+
+struct NavigationSpeechConfiguration: Equatable, Sendable {
+    let approachDistanceMeters: Double
+    let nowDistanceMeters: Double
+
+    static let rideDefault = NavigationSpeechConfiguration(
+        approachDistanceMeters: 250,
+        nowDistanceMeters: 60
+    )
+}
+
+/// Emits short, bounded spoken-navigation cues without an audio dependency.
+///
+/// MapKit remains the source of localized maneuver text. The policy announces
+/// each maneuver at most once on approach and once immediately before it. A
+/// confirmed route deviation preempts maneuver speech and is announced once
+/// until the rider returns to the route. The UI owns speech synthesis and
+/// temporary audio-session behavior.
+struct NavigationSpeechPolicy: Equatable, Sendable {
+    private struct ManeuverIdentity: Equatable, Sendable {
+        let instruction: String
+        let distanceAlongRouteMeters: Double
+
+        init(_ maneuver: RouteManeuver) {
+            instruction = maneuver.instruction
+            distanceAlongRouteMeters = maneuver.distanceAlongRouteMeters
+        }
+    }
+
+    private let configuration: NavigationSpeechConfiguration
+    private var lastSampleAt: Date?
+    private var maneuverIdentity: ManeuverIdentity?
+    private var announcedApproach = false
+    private var announcedNow = false
+    private var announcedDeviation = false
+
+    init(configuration: NavigationSpeechConfiguration = .rideDefault) {
+        precondition(configuration.approachDistanceMeters > 0)
+        precondition(configuration.nowDistanceMeters > 0)
+        precondition(configuration.nowDistanceMeters < configuration.approachDistanceMeters)
+        self.configuration = configuration
+    }
+
+    mutating func observe(
+        progress: NavigationProgress,
+        warningActive: Bool,
+        enabled: Bool,
+        at timestamp: Date
+    ) -> NavigationSpeechCue? {
+        if let lastSampleAt, timestamp <= lastSampleAt {
+            return nil
+        }
+        lastSampleAt = timestamp
+
+        guard enabled else {
+            clearAnnouncementState()
+            return nil
+        }
+        if warningActive {
+            guard !announcedDeviation else { return nil }
+            announcedDeviation = true
+            return .routeDeviation
+        }
+        announcedDeviation = false
+
+        guard let maneuver = progress.nextManeuver,
+              let distance = progress.distanceToNextManeuverMeters,
+              distance.isFinite,
+              distance >= 0 else {
+            maneuverIdentity = nil
+            announcedApproach = false
+            announcedNow = false
+            return nil
+        }
+
+        let nextIdentity = ManeuverIdentity(maneuver)
+        if maneuverIdentity != nextIdentity {
+            maneuverIdentity = nextIdentity
+            announcedApproach = false
+            announcedNow = false
+        }
+
+        let instruction = maneuver.instruction
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !instruction.isEmpty else { return nil }
+
+        if distance <= configuration.nowDistanceMeters, !announcedNow {
+            announcedNow = true
+            announcedApproach = true
+            return .maneuver(
+                instruction: instruction,
+                distanceMeters: roundedDistanceMeters(distance),
+                phase: .now
+            )
+        }
+        if distance <= configuration.approachDistanceMeters, !announcedApproach {
+            announcedApproach = true
+            return .maneuver(
+                instruction: instruction,
+                distanceMeters: roundedDistanceMeters(distance),
+                phase: .approach
+            )
+        }
+        return nil
+    }
+
+    mutating func reset() {
+        lastSampleAt = nil
+        clearAnnouncementState()
+    }
+
+    private mutating func clearAnnouncementState() {
+        maneuverIdentity = nil
+        announcedApproach = false
+        announcedNow = false
+        announcedDeviation = false
+    }
+
+    private func roundedDistanceMeters(_ value: Double) -> Int {
+        let step = value < 100 ? 10.0 : 50.0
+        return max(Int(configuration.nowDistanceMeters), Int((value / step).rounded() * step))
+    }
+}
+
 enum RouteIntermediatePlanner {
     static func orderedStops(
         origin: RoutePoint,

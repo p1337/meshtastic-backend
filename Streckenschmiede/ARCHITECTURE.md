@@ -330,9 +330,24 @@ bisherigen Plan.
 
 Der erste Haptikpfad ist bewusst nur die iPhone-Abweichungswarnung. Er ist
 abschaltbar und zeitlich begrenzt; er gibt keine Abbiegerichtung vor. Manöver
-werden später auf iPhone und Apple Watch optional per Sprache und Haptik
-ausgegeben. Sicherheitsrelevante Hinweise bleiben kurz; die Karte darf während
-der Fahrt keine kleinen Pflichtbedienelemente verlangen.
+werden auf dem iPhone optional über `NavigationSpeechPolicy` gesprochen. Die
+reine Policy verwendet ausschließlich den bereits bestätigten Routenfortschritt
+und MapKits lokalisierten Anweisungstext: pro Manöver höchstens eine Ansage bei
+250 Metern und eine bei 60 Metern. Eine bestätigte Abweichung hat Vorrang und
+wird bis zur Rückkehr genau einmal gesprochen; nicht monotone Messungen und
+wiederholte GPS-Punkte erzeugen keine Warteschlange. `NavigationSpeechController`
+hält den `AVSpeechSynthesizer` über die vollständige Ansage, verwendet den
+iOS-Modus `voicePrompt` und aktiviert `duckOthers` nur nach einem getrennten
+Nutzerschalter vorübergehend. Nach Abschluss oder Abbruch wird die Audio-
+Session mit `notifyOthersOnDeactivation` freigegeben. Apple-Watch-Haptik bleibt
+eine getrennte spätere Stufe. Sicherheitsrelevante Hinweise bleiben kurz; die
+Karte darf während der Fahrt keine kleinen Pflichtbedienelemente verlangen.
+
+Primärquellen:
+
+- <https://developer.apple.com/documentation/avfaudio/avspeechsynthesizer>
+- <https://developer.apple.com/documentation/avfaudio/avaudiosession/mode-swift.struct/voiceprompt>
+- <https://developer.apple.com/documentation/avfaudio/avaudiosession/categoryoptions-swift.struct/duckothers>
 
 ## Indoor-Trainingspläne und Geistfahrt
 

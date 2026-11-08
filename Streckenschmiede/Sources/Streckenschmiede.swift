@@ -1317,9 +1317,14 @@ private struct RideDashboard: View {
     @State private var routeRerouteRequestID: UUID?
     @State private var routeWarningHapticPolicy = RouteWarningHapticPolicy()
     @State private var routeWarningHapticTrigger = 0
+    @State private var navigationSpeechPolicy = NavigationSpeechPolicy()
+    @StateObject private var navigationSpeechController = NavigationSpeechController()
     @AppStorage("rideMusicControlsEnabled") private var rideMusicControlsEnabled = false
     @AppStorage("navigationAutomaticReroutingEnabled") private var automaticReroutingEnabled = true
     @AppStorage("navigationDeviationHapticsEnabled") private var deviationHapticsEnabled = true
+    @AppStorage("navigationSpokenGuidanceEnabled") private var spokenGuidanceEnabled = false
+    @AppStorage("navigationSpeechVolume") private var navigationSpeechVolume = 0.8
+    @AppStorage("navigationSpeechDucksOtherAudio") private var navigationSpeechDucksOtherAudio = false
     @AppStorage("rideCockpitFieldCount") private var rideCockpitFieldCount = 6
     @AppStorage("rideCockpitTextSize") private var rideCockpitTextSizeRaw = "suggested"
     @AppStorage("rideCockpitField0") private var rideCockpitField0 = RideDataField.speed.rawValue
@@ -1417,6 +1422,14 @@ private struct RideDashboard: View {
             if !enabled {
                 showingMusicControls = false
                 showingMusicLibrary = false
+            }
+        }
+        .onChange(of: spokenGuidanceEnabled) { _, enabled in
+            if !enabled {
+                navigationSpeechController.stop()
+                var policy = navigationSpeechPolicy
+                policy.reset()
+                navigationSpeechPolicy = policy
             }
         }
         .onChange(of: ride.currentLocationTimestamp) { _, timestamp in
@@ -1727,6 +1740,21 @@ private struct RideDashboard: View {
         if shouldPlayWarningHaptic {
             routeWarningHapticTrigger &+= 1
         }
+        var speechPolicy = navigationSpeechPolicy
+        let speechCue = speechPolicy.observe(
+            progress: progress,
+            warningActive: routeDeviationWarningActive,
+            enabled: spokenGuidanceEnabled,
+            at: timestamp
+        )
+        navigationSpeechPolicy = speechPolicy
+        if let speechCue {
+            navigationSpeechController.speak(
+                speechCue,
+                volume: navigationSpeechVolume,
+                ducksOtherAudio: navigationSpeechDucksOtherAudio
+            )
+        }
         if !routeDeviationWarningActive {
             routeRerouteFailed = false
         }
@@ -1780,6 +1808,10 @@ private struct RideDashboard: View {
         var hapticPolicy = routeWarningHapticPolicy
         hapticPolicy.reset()
         routeWarningHapticPolicy = hapticPolicy
+        var speechPolicy = navigationSpeechPolicy
+        speechPolicy.reset()
+        navigationSpeechPolicy = speechPolicy
+        navigationSpeechController.stop()
         resetRouteDeviation()
     }
 
@@ -2253,6 +2285,9 @@ struct SettingsView: View {
     @AppStorage("rideMapStickToRoute") private var rideMapStickToRoute = false
     @AppStorage("navigationAutomaticReroutingEnabled") private var automaticReroutingEnabled = true
     @AppStorage("navigationDeviationHapticsEnabled") private var deviationHapticsEnabled = true
+    @AppStorage("navigationSpokenGuidanceEnabled") private var spokenGuidanceEnabled = false
+    @AppStorage("navigationSpeechVolume") private var navigationSpeechVolume = 0.8
+    @AppStorage("navigationSpeechDucksOtherAudio") private var navigationSpeechDucksOtherAudio = false
     @AppStorage("rideAutoPauseEnabled") private var rideAutoPauseEnabled = true
     @AppStorage("rideAutoPauseSpeedKmh") private var rideAutoPauseSpeedKmh = 2.5
     @AppStorage("rideAutoPauseDelaySeconds") private var rideAutoPauseDelaySeconds = 8.0
@@ -2415,6 +2450,26 @@ struct SettingsView: View {
                 Text("Das iPhone warnt beim Beginn einer bestätigten Routenabweichung und danach höchstens alle 30 Sekunden erneut. Einzelne ungenaue GPS-Punkte lösen weiterhin keine Warnung aus.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                Toggle("Sprachansagen", isOn: $spokenGuidanceEnabled)
+                if spokenGuidanceEnabled {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text("Ansagelautstärke")
+                            Spacer()
+                            Text("\(Int(navigationSpeechVolume * 100)) %")
+                                .foregroundStyle(.secondary)
+                                .monospacedDigit()
+                        }
+                        Slider(value: $navigationSpeechVolume, in: 0.1...1, step: 0.1)
+                    }
+                    Toggle(
+                        "Andere Audiowiedergabe während Ansagen absenken",
+                        isOn: $navigationSpeechDucksOtherAudio
+                    )
+                    Text("Manöver werden einmal beim Annähern und einmal unmittelbar davor angesagt. Eine bestätigte Routenabweichung wird einmal gesprochen. Andere Musik wird nur mit dem zusätzlichen Schalter kurz abgesenkt.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 10) {
                         ForEach(zoomPresets, id: \.0) { preset in
