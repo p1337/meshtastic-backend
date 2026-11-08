@@ -10,6 +10,8 @@ targets:
       - path: Sources
       - path: THIRD_PARTY_NOTICES.md
         buildPhase: resources
+      - path: CHANGELOG.md
+        buildPhase: resources
     info:
       path: Info.plist
       properties:
@@ -43,7 +45,7 @@ targets:
                 - application/gpx+xml
     settings:
       PRODUCT_BUNDLE_IDENTIFIER: de.p1337.Streckenschmiede
-      MARKETING_VERSION: "2.16.0"
+      MARKETING_VERSION: "2.17.0"
       CURRENT_PROJECT_VERSION: "1"
       SWIFT_VERSION: "5.0"
       TARGETED_DEVICE_FAMILY: "1"

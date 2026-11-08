@@ -1,0 +1,102 @@
+# Streckenschmiede – Changelog
+
+## 2.17.0 – aktueller Entwicklungsstand
+
+### Karte, Navigation und Transparenz
+
+- „Navigation beenden“ fragt jetzt ausdrücklich nach. Nach Bestätigung werden
+  Ziel- und Zwischenzielmarker entfernt, unabhängige Wegpunkte bleiben auf der
+  Karte und im lokalen Speicher erhalten.
+- Die Karte bleibt bis hinter die iOS-Statusleiste bildschirmfüllend. Der
+  vollbreite graue Balken wurde entfernt; nur unter der Uhr bleibt ein kleiner
+  dunkler Materialschleier für Lesbarkeit.
+- Ein ausführliches Changelog ist direkt in Einstellungen erreichbar und zeigt
+  die tatsächliche App-Version sowie den Build.
+- Der reine Kamera-Sync-Kern berechnet Offset und Drift aus mindestens zwei
+  Videoankern, behandelt einzelne Zeit-Ausreißer und markiert unplausible
+  Ergebnisse zur manuellen Prüfung. Videoimport und Vision-Erkennung bleiben
+  offen.
+
+## 2.16.0
+
+### Karte und Navigation
+
+- Ein langer Druck auf Apple-, OSM- oder CyclOSM-Karte öffnet die Auswahl
+  **Als Ziel**, **Als Zwischenziel** oder **Als Wegpunkt speichern**.
+- Ziele öffnen direkt den vorhandenen Apple-Fahrradroutenvergleich.
+- Ein Zwischenziel wird bei aktiver Route zwischen aktuelle Position und
+  bisheriges Ziel eingesetzt; Distanz, Zeit, Geometrie und Manöver werden neu
+  zusammengesetzt.
+- Kartenpunkte werden lokal, validiert, begrenzt und atomar gespeichert.
+- Der Fahrer bleibt im Follow-Modus im unteren Kartenbereich mit geschütztem
+  Abstand zu Minus, Zentrieren, Plus und dem Manöverbanner.
+
+### Aufzeichnung und Fahrräder
+
+- Automatische lokale Tagesfahrt mit manueller Pause/Fortsetzung,
+  Auto-Pause, Stoppen/Speichern und bestätigtem Zurücksetzen.
+- Atomare Wiederherstellung einer laufenden Fahrt und getrennte Gesamt-,
+  Fahr- und Pausenzeit.
+- Lokale Fahrtenhistorie mit GPX-Linie, Kennzahlen und bestätigtem Löschen.
+- Mehrere Fahrradprofile mit Name, 28 Fahrradtypen, eigenständigen
+  Silhouetten und einstellbarem Abroll-Durchmesser für CSC-Sensoren.
+
+### Cockpit, Sensoren und Trainer
+
+- Konfigurierbare Cockpits mit 1, 2, 4, 6 oder 8 antippbaren Datenfeldern und
+  drei Schriftgrößen.
+- BLE-Livewerte für Herzfrequenz, Geschwindigkeit/Kadenz, Leistung,
+  Pedalbalance, FTMS, Temperatur, Akku und Geräteinformationen.
+- FTMS-Steuerpfad für Widerstand, Ziel-Leistung, Steigung,
+  Indoor-Bike-Simulation sowie Start/Pause/Stopp mit Sicherheitsgrenzen.
+- Zwift-Click-V2-Protokollkern und begrenzter SensorHub-Transport mit
+  Zuordnung, Batterie-/Geräteinformationen und Gangwunschmodell.
+
+### Kamera-Synchronisierung
+
+- Strikt validiertes QR-Nutzdatenformat für Start, Checkpoint und Ende mit
+  Fahrt-ID, UTC, monotoner Fahrtzeit, optionalem GPS und SHA-256-Prüfsumme.
+- Vollbild-QR mit drei Sekunden Vorlauf und mindestens fünf Sekunden stabiler
+  Belichtung; Helligkeit und Display-Sperre werden anschließend restauriert.
+- Videoimport, Vision-Erkennung, Driftkorrektur und verknüpfte Wiedergabe waren
+  in diesem Stand noch nicht fertig.
+
+## 2.15.0
+
+- Click-V2 wurde in den vorhandenen einzelnen SensorHub integriert; es gibt
+  keinen konkurrierenden zweiten Bluetooth-Manager.
+- Standardisierte BLE-Sensoren können gleichzeitig verbunden und im Cockpit
+  mit ihrer tatsächlichen Quelle angezeigt werden.
+- Öffentliche signierte Referenz: Build 120.
+
+## 2.14.0
+
+- Defensiver Click-V2-Decoder, Sitzungsautomat, Tastenbelegung,
+  Reconnect-Grenzen und virtuelles Gangwunschmodell.
+- Apple-Routenplanung, Manöver, Routenfortschritt, Restwerte und persistente
+  aktive Navigation ausgebaut.
+- Öffentliche signierte Referenz: Build 117.
+
+## 2.13.2
+
+- Signierte OTA-Pipeline auf Basis der vorhandenen LoRaLab-Zertifikate und des
+  bestehenden Ad-Hoc-Profils stabilisiert.
+- Simulator-Screenshot, Geräte-Compile, Archiv, Signaturprüfung, IPA,
+  Manifest und GitHub Pages werden in einem geschlossenen Releasepfad geprüft.
+- Öffentliche signierte Referenz: Build 113.
+
+## Noch offen – ehrlich abgegrenzt
+
+- Apple Watch, HealthKit-Workout und Apple-Fitness-Ringe benötigen ein
+  Provisioning-Profil mit den passenden HealthKit-Berechtigungen und reale
+  Watch-/iPhone-Abnahme.
+- D100 und Zwift Click benötigen weiterhin vollständige Tests mit der echten
+  Hardware.
+- DJI-Videoimport, Vision-QR-Erkennung, FIT-Export und synchronisierte
+  Wiedergabe sind noch nicht vollständig umgesetzt oder real geprüft.
+- Offline-Vektorkarten, Valhalla-Routingprofile, Gruppenfahrt-Liveposition,
+  Trainingspläne und Geistfahrt bleiben im Arbeitsplan offen.
+
+Ein erfolgreicher Build ist kein Nachweis für eine echte Fahrt oder
+Hardwarefunktion. Der aktuelle verifizierte OTA-Stand wird im Webstore und in
+`release.json` ausgewiesen.

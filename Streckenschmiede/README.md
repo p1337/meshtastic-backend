@@ -34,8 +34,9 @@ Native iPhone- und später Apple-TV-App für Fahrradaufzeichnung und Indoor-Trai
   Höhe, Auf-/Abstieg und gespeichertem Karten-Zoom; die laufende Position liegt
   beim Folgen horizontal mittig knapp oberhalb der unteren Kartenknöpfe
 - Die Karte reicht unverändert hinter Uhr, Dynamic Island und Statussymbolen
-  bis an die Oberkante. Dort liegt ausschließlich ein durchscheinender
-  Material-Blur; er reserviert keinen Platz und verschiebt die Karte nicht.
+  bis an die Oberkante. Der frühere vollbreite graue Balken entfällt; nur unter
+  der Uhr liegt ein kleiner durchscheinender Material-Schleier. Er reserviert
+  keinen Platz und verschiebt die Karte nicht.
   Kompass links sowie Outdoor/Indoor/Einstellungen rechts sitzen höher in der
   freien Zeile direkt unter dem Statusbereich
 - Erster DJI-Action-5-Pro-Sync-Bildschirm mit Start-/Checkpoint-/End-QR,
@@ -51,6 +52,9 @@ Native iPhone- und später Apple-TV-App für Fahrradaufzeichnung und Indoor-Trai
   entsteht erst beim tatsächlichen Belichtungsbeginn; erneutes Filmen erzeugt
   eine neue Sequenz statt einen zeitlich veralteten Code wiederzuverwenden
 - GPX-Import aus Dateien sowie Empfang über „Öffnen mit“/Teilen aus WhatsApp, Komoot und anderen Apps
+- Karten-Langdruck erzeugt nach ausdrücklicher Wahl Ziel, Zwischenziel oder
+  unabhängigen Wegpunkt. „Navigation beenden“ verlangt eine Bestätigung und
+  entfernt nur Ziel-/Zwischenzielmarker; Wegpunkte bleiben erhalten
 - Live-Karte mit geplanter GPX-Linie, Fahrtrichtung/Vorausblick, eindeutigem
   Fadenkreuz-Zentrieren-Knopf und 84-Punkte-Handschuhsteuerung unten: Minus
   ganz links, Zentrieren mittig, Plus ganz rechts; separate Aktions- und
@@ -79,6 +83,8 @@ Native iPhone- und später Apple-TV-App für Fahrradaufzeichnung und Indoor-Trai
   CyclOSM sind aktiv. OpenCycleMap erscheint nur mit gültigem
   Thunderforest-Key; auf der Fahrtkarte verdeckt kein Ebenenknopf die Route.
   Apple-Verkehr ist für die nativen Apple-Kartenstile separat zuschaltbar
+- Ein ausführliches Changelog mit Funktionsumfang, Referenzständen und ehrlich
+  abgegrenzten offenen Hardware-/HealthKit-Aufgaben liegt in Einstellungen
 - Optionale, standardmäßig ausgeschaltete Musiksteuerung. Sie kann nur in den
   Einstellungen aktiviert werden; im Outdoor-Cockpit bleibt danach nur ein
   kleiner Doppelnotenknopf, dessen Position aus der tatsächlichen Feldanzahl

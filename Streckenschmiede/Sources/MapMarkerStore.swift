@@ -70,6 +70,12 @@ enum MapMarkerStore {
         try data.write(to: url, options: .atomic)
     }
 
+    static func preservingOnlyWaypoints(
+        from markers: [SavedMapMarker]
+    ) -> [SavedMapMarker] {
+        markers.filter { $0.kind == .waypoint }
+    }
+
     static func defaultURL() -> URL {
         let root = FileManager.default.urls(
             for: .applicationSupportDirectory,

@@ -631,6 +631,7 @@ struct MainView: View {
     @State private var mapMarkers: [SavedMapMarker]
     @State private var plannedMapDestination: CLLocationCoordinate2D?
     @State private var mapActionError: String?
+    @State private var confirmingRouteClear = false
 
     init() {
         do {
@@ -666,8 +667,8 @@ struct MainView: View {
                     ride: ride,
                     sensors: sensors,
                     routePlan: routePlan,
-                    mapMarkers: mapMarkers,
-                    clearRoute: clearRoute,
+                    mapMarkers: visibleMapMarkers,
+                    clearRoute: requestRouteClear,
                     planRouteAtMapPoint: planRouteAtMapPoint,
                     addIntermediateMapPoint: addIntermediateMapPoint,
                     saveWaypoint: saveWaypoint
@@ -676,7 +677,7 @@ struct MainView: View {
                     indoorView
                 }
 
-                statusBarBackdrop
+                statusClockBackdrop
                 modeToolbar
                     .padding(.top, -18)
                     .padding(.trailing, 10)
@@ -717,8 +718,21 @@ struct MainView: View {
         } message: {
             Text(mapActionError ?? "Unbekannter Fehler")
         }
+        .confirmationDialog(
+            "Route wirklich abbrechen?",
+            isPresented: $confirmingRouteClear,
+            titleVisibility: .visible
+        ) {
+            Button("Route abbrechen", role: .destructive) {
+                clearRoute()
+            }
+            Button("Weiter navigieren", role: .cancel) {}
+        } message: {
+            Text("Ziel und Zwischenziele verschwinden von der Karte. Gespeicherte Wegpunkte bleiben erhalten.")
+        }
         .onAppear { ride.activateDailyTracking() }
         .onAppear { applyActiveBikeProfile() }
+        .onAppear { removeOrphanedRouteMarkers() }
         .onChange(of: bikeProfiles.activeProfile) { _, _ in
             applyActiveBikeProfile()
         }
@@ -732,12 +746,14 @@ struct MainView: View {
         .preferredColorScheme(.dark)
     }
 
-    private var statusBarBackdrop: some View {
-        Rectangle()
+    private var statusClockBackdrop: some View {
+        Capsule()
             .fill(.ultraThinMaterial)
             .overlay(Color.black.opacity(0.34))
-            .frame(maxWidth: .infinity)
-            .frame(height: 26)
+            .clipShape(Capsule())
+            .frame(width: 92, height: 34)
+            .offset(x: 42, y: -40)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .ignoresSafeArea(edges: .top)
             .allowsHitTesting(false)
     }
@@ -756,7 +772,7 @@ struct MainView: View {
                         showingRoutePlanner = true
                     },
                     importRoute: { importing = true },
-                    clearRoute: clearRoute,
+                    clearRoute: requestRouteClear,
                     openCameraSync: { showingCameraSync = true }
                 )
             } label: {
@@ -1078,13 +1094,43 @@ struct MainView: View {
             : "\(minutes) Min"
     }
 
-    private func clearRoute() {
-        routePlan = nil
-        routeMessage = "Keine aktive Route"
+    private var visibleMapMarkers: [SavedMapMarker] {
+        routePlan == nil
+            ? MapMarkerStore.preservingOnlyWaypoints(from: mapMarkers)
+            : mapMarkers
+    }
+
+    private func requestRouteClear() {
+        guard routePlan != nil else { return }
+        confirmingRouteClear = true
+    }
+
+    private func removeOrphanedRouteMarkers() {
+        guard routePlan == nil else { return }
+        let remaining = MapMarkerStore.preservingOnlyWaypoints(from: mapMarkers)
+        guard remaining != mapMarkers else { return }
         do {
-            try RoutePlanStore.clear()
+            try MapMarkerStore.save(remaining)
+            mapMarkers = remaining
         } catch {
-            routeMessage = "Route beendet · Löschen der Sicherung fehlgeschlagen"
+            mapActionError = "Alte Routenpunkte konnten nicht entfernt werden: \(error.localizedDescription)"
+        }
+    }
+
+    private func clearRoute() {
+        let previousMarkers = mapMarkers
+        let remainingMarkers = MapMarkerStore.preservingOnlyWaypoints(from: previousMarkers)
+        do {
+            try MapMarkerStore.save(remainingMarkers)
+            try RoutePlanStore.clear()
+            mapMarkers = remainingMarkers
+            routePlan = nil
+            plannedMapDestination = nil
+            routeMessage = "Keine aktive Route"
+        } catch {
+            try? MapMarkerStore.save(previousMarkers)
+            mapMarkers = previousMarkers
+            mapActionError = "Route konnte nicht vollständig beendet werden: \(error.localizedDescription)"
         }
     }
 }
@@ -2151,8 +2197,12 @@ struct SettingsView: View {
                 }
             }
             Section("Streckenschmiede") {
-                Text("Einstellungen")
-                Text("Version: Entwicklungsstand")
+                NavigationLink {
+                    ChangelogView()
+                } label: {
+                    Label("Ausführliches Changelog", systemImage: "list.bullet.rectangle")
+                }
+                LabeledContent("Version", value: appVersionDisplay)
             }
         }
         .navigationTitle("Einstellungen")
@@ -2176,6 +2226,16 @@ struct SettingsView: View {
                 fieldCount: count
             ).rawValue
         }
+    }
+
+    private var appVersionDisplay: String {
+        let version = Bundle.main.object(
+            forInfoDictionaryKey: "CFBundleShortVersionString"
+        ) as? String ?? "–"
+        let build = Bundle.main.object(
+            forInfoDictionaryKey: "CFBundleVersion"
+        ) as? String ?? "–"
+        return "\(version) (\(build))"
     }
 
     private var availableMapLayers: [RideMapLayer] {
