@@ -1,6 +1,23 @@
 # Streckenschmiede – Changelog
 
-## 2.20.0 – aktueller Entwicklungsstand
+## 2.21.0 – aktueller Entwicklungsstand
+
+### Stabiler Routenfortschritt an Kreuzungen
+
+- Die Live-Navigation merkt sich jetzt den bereits erreichten Fortschritt und
+  sucht bei normalen GPS-Folgemessungen nur in einem physikalisch plausiblen
+  Korridor davor und dahinter. Eine nahe spätere Linie derselben Route kann den
+  Fahrer an einer Kreuzung oder Schleife deshalb nicht mehr kilometerweit nach
+  vorne springen lassen.
+- Kleine GPS-Rücksprünge verringern den bestätigten Fortschritt nicht. Veraltete
+  Zeitstempel bleiben ohne Wirkung; erst eine echte Messlücke über 30 Sekunden
+  erlaubt bewusst eine globale Wiederaufnahme auf der Route.
+- Der Referenztest enthält nun eine Route, die an denselben Kartenpunkt
+  zurückkehrt, weist den falschen globalen Treffer nach und prüft anschließend
+  die vollständige monotone Fahrt bis zum Ziel sowie Wiederaufnahme nach einer
+  GPS-Lücke. Eine reale Kreuzungs-/Schleifenfahrt auf dem iPhone bleibt offen.
+
+## 2.20.0
 
 ### Zwischenziele verwalten
 

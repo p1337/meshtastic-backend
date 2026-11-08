@@ -125,11 +125,16 @@ Native iPhone- und später Apple-TV-App für Fahrradaufzeichnung und Indoor-Trai
   sich einzeln nach oben/unten sortieren oder nach Bestätigung entfernen. Erst
   eine erfolgreiche Neuberechnung ersetzt Route und nummerierte Marker
 - Erste Live-Routenführung für Apple- und GPX-Linien: Fortschritt auf der
-  Geometrie, nächstes Apple-Manöver samt Entfernung, Restdistanz, anteilige
+  Geometrie mit zustandsbehaftetem Vorwärtskorridor, nächstes Apple-Manöver
+  samt Entfernung, Restdistanz, anteilige
   Restzeit und entprellte Abweichung. Die Warnung verlangt mindestens zehn
   Sekunden mit mehreren monotonen GPS-Messungen außerhalb 60 Metern, bleibt
   in der Hysteresezone stabil und endet erst innerhalb 40 Metern. Eine GPS-
-  Lücke über 30 Sekunden beginnt die Prüfung neu. Die aktive Route und ihre
+  Lücke über 30 Sekunden beginnt die Prüfung neu und erlaubt dem Fortschritt
+  eine kontrollierte globale Wiederaufnahme. An Kreuzungen oder Schleifen
+  verhindert der lokale Suchkorridor Sprünge auf einen erst später zu
+  befahrenden, räumlich nahen Routenabschnitt; kleine GPS-Rücksprünge laufen
+  nicht rückwärts. Die aktive Route und ihre
   Manöver werden begrenzt, versioniert und atomar gesichert, nach App-Neustart
   wiederhergestellt und über das X ausdrücklich beendet; beschädigte
   Routensicherungen werden sicher verworfen; echte Fahrt, Haptik, Sprache und

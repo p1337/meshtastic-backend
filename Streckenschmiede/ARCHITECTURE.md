@@ -246,10 +246,19 @@ nächstes Manöver und Querabstand. Der davon getrennte reine
 anhaltende Sekunden außerhalb 60 Metern. Die Warnung bleibt zwischen 40 und
 60 Metern stabil und endet erst innerhalb 40 Metern; eine Messlücke über 30
 Sekunden beginnt die Eintrittsprüfung neu, rückwärts eintreffende Zeitstempel
-werden ignoriert. Wechsel oder Ende des Plans setzen den Zustand zurück. Diese
-Entprellung ist noch kein vollständiger zustandsbehafteter Fortschrittszeiger:
-Haptik, Sprache und Neuberechnung dürfen erst auf einer Stufe aufbauen, die
-auch Kreuzungen und geometrische Rücksprünge bei GPS-Rauschen sicher behandelt.
+werden ignoriert. Wechsel oder Ende des Plans setzen den Zustand zurück.
+`RouteProgressTracker` führt zusätzlich den zuletzt bestätigten
+Längsfortschritt. Bei normalen, monotonen GPS-Folgemessungen wird die Geometrie
+nur 60 Meter rückwärts und mindestens 75 Meter beziehungsweise mit einer
+Obergrenze von 25 m/s vorwärts abgesucht. Dadurch gewinnt an Kreuzungen,
+Schleifen und dicht parallelen Abschnitten nicht mehr ungeprüft der global
+räumlich nächste, aber erst später zu befahrende Routenabschnitt.
+Rückwärtsrauschen verringert den bestätigten Fortschritt nicht. Nach einer
+Messlücke über 30 Sekunden wird bewusst wieder global gesucht, damit eine
+lange Unterbrechung nicht an einem veralteten Korridor hängen bleibt.
+Planwechsel setzen Fortschritt und Abweichungsmonitor gemeinsam zurück.
+Haptik, Sprache und eine kontrollierte Neuberechnung bleiben getrennte spätere
+Stufen und benötigen weiterhin reale Kreuzungsfahrten.
 
 Die Provider-URL ist konfigurierbar und nicht fest an einen öffentlichen Demo-Dienst gekoppelt. Produktionsbetrieb benötigt einen verlässlich betriebenen oder beauftragten Valhalla-Dienst.
 

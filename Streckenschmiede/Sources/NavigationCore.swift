@@ -81,6 +81,119 @@ struct NavigationProgress: Equatable, Sendable {
     let distanceToNextManeuverMeters: Double?
 }
 
+struct RouteProgressConfiguration: Equatable, Sendable {
+    let backwardSearchMeters: Double
+    let minimumForwardSearchMeters: Double
+    let maximumForwardSpeedMetersPerSecond: Double
+    let maximumSampleGapSeconds: TimeInterval
+
+    static let rideDefault = RouteProgressConfiguration(
+        backwardSearchMeters: 60,
+        minimumForwardSearchMeters: 75,
+        maximumForwardSpeedMetersPerSecond: 25,
+        maximumSampleGapSeconds: 30
+    )
+}
+
+/// Stateful route matching for a moving rider.
+///
+/// A globally nearest polyline segment is ambiguous where a route crosses or
+/// doubles back. This tracker searches only a physically plausible corridor
+/// around the previously accepted route distance. After a real GPS gap it
+/// deliberately reacquires globally instead of keeping a stale position.
+struct RouteProgressTracker: Equatable, Sendable {
+    private struct PlanIdentity: Equatable, Sendable {
+        let pointCount: Int
+        let firstPoint: RoutePoint?
+        let lastPoint: RoutePoint?
+        let distanceMeters: Double
+        let destinationName: String
+
+        init(_ plan: RideRoutePlan) {
+            pointCount = plan.points.count
+            firstPoint = plan.points.first
+            lastPoint = plan.points.last
+            distanceMeters = plan.distanceMeters
+            destinationName = plan.destinationName
+        }
+    }
+
+    private let configuration: RouteProgressConfiguration
+    private var trackedPlanIdentity: PlanIdentity?
+    private var lastSampleAt: Date?
+    private(set) var progress: NavigationProgress?
+
+    init(configuration: RouteProgressConfiguration = .rideDefault) {
+        precondition(configuration.backwardSearchMeters >= 0)
+        precondition(configuration.minimumForwardSearchMeters > 0)
+        precondition(configuration.maximumForwardSpeedMetersPerSecond > 0)
+        precondition(configuration.maximumSampleGapSeconds > 0)
+        self.configuration = configuration
+    }
+
+    mutating func observe(
+        position: RoutePoint,
+        plan: RideRoutePlan,
+        at timestamp: Date
+    ) -> NavigationProgress? {
+        guard position.latitude.isFinite,
+              position.longitude.isFinite,
+              (-90...90).contains(position.latitude),
+              (-180...180).contains(position.longitude) else {
+            return progress
+        }
+
+        let planIdentity = PlanIdentity(plan)
+        if trackedPlanIdentity != planIdentity {
+            reset()
+            trackedPlanIdentity = planIdentity
+        }
+        if let lastSampleAt, timestamp <= lastSampleAt {
+            return progress
+        }
+
+        let elapsed = lastSampleAt.map { timestamp.timeIntervalSince($0) }
+        let candidate: NavigationProgress?
+        if let previous = progress,
+           let elapsed,
+           elapsed <= configuration.maximumSampleGapSeconds {
+            let forwardSearch = max(
+                configuration.minimumForwardSearchMeters,
+                elapsed * configuration.maximumForwardSpeedMetersPerSecond
+            )
+            candidate = NavigationProgressEngine.progress(
+                position: position,
+                plan: plan,
+                nearDistanceAlongRouteMeters: previous.distanceAlongRouteMeters,
+                backwardSearchMeters: configuration.backwardSearchMeters,
+                forwardSearchMeters: forwardSearch
+            )
+        } else {
+            candidate = NavigationProgressEngine.progress(position: position, plan: plan)
+        }
+
+        lastSampleAt = timestamp
+        guard var candidate else { return progress }
+        if let previous = progress,
+           elapsed.map({ $0 <= configuration.maximumSampleGapSeconds }) == true,
+           candidate.distanceAlongRouteMeters < previous.distanceAlongRouteMeters {
+            candidate = NavigationProgressEngine.progress(
+                distanceAlongRouteMeters: previous.distanceAlongRouteMeters,
+                distanceFromRouteMeters: candidate.distanceFromRouteMeters,
+                plan: plan
+            ) ?? candidate
+        }
+        progress = candidate
+        return candidate
+    }
+
+    mutating func reset() {
+        trackedPlanIdentity = nil
+        lastSampleAt = nil
+        progress = nil
+    }
+}
+
 struct RouteDeviationConfiguration: Equatable, Sendable {
     let warningDistanceMeters: Double
     let clearDistanceMeters: Double
@@ -218,16 +331,64 @@ enum NavigationProgressEngine {
               let match = closestMatch(to: position, route: plan.points) else {
             return nil
         }
+        return progress(
+            distanceAlongRouteMeters: match.alongMeters,
+            distanceFromRouteMeters: match.crossTrackMeters,
+            plan: plan
+        )
+    }
+
+    static func progress(
+        position: RoutePoint,
+        plan: RideRoutePlan,
+        nearDistanceAlongRouteMeters previousDistance: Double,
+        backwardSearchMeters: Double,
+        forwardSearchMeters: Double
+    ) -> NavigationProgress? {
+        guard previousDistance.isFinite,
+              backwardSearchMeters.isFinite,
+              forwardSearchMeters.isFinite,
+              backwardSearchMeters >= 0,
+              forwardSearchMeters > 0 else {
+            return nil
+        }
+        let range = max(0, previousDistance - backwardSearchMeters)
+            ...max(0, previousDistance + forwardSearchMeters)
+        guard let match = closestMatch(
+            to: position,
+            route: plan.points,
+            allowedDistanceRange: range
+        ) else {
+            return nil
+        }
+        return progress(
+            distanceAlongRouteMeters: match.alongMeters,
+            distanceFromRouteMeters: match.crossTrackMeters,
+            plan: plan
+        )
+    }
+
+    static func progress(
+        distanceAlongRouteMeters: Double,
+        distanceFromRouteMeters: Double,
+        plan: RideRoutePlan
+    ) -> NavigationProgress? {
+        guard distanceAlongRouteMeters.isFinite,
+              distanceFromRouteMeters.isFinite,
+              distanceFromRouteMeters >= 0 else {
+            return nil
+        }
         let geometryLength = routeLengthMeters(plan.points)
         guard geometryLength > 0 else { return nil }
+        let along = min(geometryLength, max(0, distanceAlongRouteMeters))
         let reportedLength = plan.distanceMeters > 0 ? plan.distanceMeters : geometryLength
-        let completedFraction = min(1, max(0, match.alongMeters / geometryLength))
+        let completedFraction = min(1, max(0, along / geometryLength))
         let remaining = reportedLength * (1 - completedFraction)
         let next = plan.maneuvers
             .sorted { $0.distanceAlongRouteMeters < $1.distanceAlongRouteMeters }
-            .first { $0.distanceAlongRouteMeters >= match.alongMeters - 10 }
+            .first { $0.distanceAlongRouteMeters >= along - 10 }
         let nextDistance = next.map {
-            max(0, $0.distanceAlongRouteMeters - match.alongMeters)
+            max(0, $0.distanceAlongRouteMeters - along)
         }
         let remainingTime: TimeInterval?
         if plan.expectedTravelTime > 0 {
@@ -236,10 +397,10 @@ enum NavigationProgressEngine {
             remainingTime = nil
         }
         return NavigationProgress(
-            distanceAlongRouteMeters: match.alongMeters,
+            distanceAlongRouteMeters: along,
             remainingDistanceMeters: remaining,
             remainingTravelTime: remainingTime,
-            distanceFromRouteMeters: match.crossTrackMeters,
+            distanceFromRouteMeters: distanceFromRouteMeters,
             nextManeuver: next,
             distanceToNextManeuverMeters: nextDistance
         )
@@ -261,7 +422,8 @@ enum NavigationProgressEngine {
 
     private static func closestMatch(
         to position: RoutePoint,
-        route: [RoutePoint]
+        route: [RoutePoint],
+        allowedDistanceRange: ClosedRange<Double>? = nil
     ) -> (alongMeters: Double, crossTrackMeters: Double)? {
         guard route.count >= 2 else { return nil }
         var cumulative = 0.0
@@ -271,15 +433,32 @@ enum NavigationProgressEngine {
             let end = route[index + 1]
             let segmentLength = distanceMeters(from: start, to: end)
             guard segmentLength > 0 else { continue }
+            let segmentEnd = cumulative + segmentLength
+            if let allowedDistanceRange,
+               segmentEnd < allowedDistanceRange.lowerBound
+                || cumulative > allowedDistanceRange.upperBound {
+                cumulative = segmentEnd
+                continue
+            }
             let startVector = localVector(from: position, to: start)
             let endVector = localVector(from: position, to: end)
             let dx = endVector.x - startVector.x
             let dy = endVector.y - startVector.y
             let squaredLength = dx * dx + dy * dy
             guard squaredLength > 0 else { continue }
-            let projection = min(1, max(0,
+            let unconstrainedProjection = min(1, max(0,
                 -(startVector.x * dx + startVector.y * dy) / squaredLength
             ))
+            let minimumProjection = allowedDistanceRange.map {
+                min(1, max(0, ($0.lowerBound - cumulative) / segmentLength))
+            } ?? 0
+            let maximumProjection = allowedDistanceRange.map {
+                min(1, max(0, ($0.upperBound - cumulative) / segmentLength))
+            } ?? 1
+            let projection = min(
+                maximumProjection,
+                max(minimumProjection, unconstrainedProjection)
+            )
             let closestX = startVector.x + projection * dx
             let closestY = startVector.y + projection * dy
             let crossTrack = hypot(closestX, closestY)
@@ -287,7 +466,7 @@ enum NavigationProgressEngine {
             if best == nil || crossTrack < best!.crossTrackMeters {
                 best = (along, crossTrack)
             }
-            cumulative += segmentLength
+            cumulative = segmentEnd
         }
         return best
     }

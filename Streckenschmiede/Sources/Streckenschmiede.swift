@@ -1265,6 +1265,8 @@ private struct RideDashboard: View {
     @State private var showingMapActionDialog = false
     @State private var routeDeviationMonitor = RouteDeviationMonitor()
     @State private var routeDeviationWarningActive = false
+    @State private var routeProgressTracker = RouteProgressTracker()
+    @State private var trackedNavigationProgress: NavigationProgress?
     @AppStorage("rideMusicControlsEnabled") private var rideMusicControlsEnabled = false
     @AppStorage("rideCockpitFieldCount") private var rideCockpitFieldCount = 6
     @AppStorage("rideCockpitTextSize") private var rideCockpitTextSizeRaw = "suggested"
@@ -1354,7 +1356,10 @@ private struct RideDashboard: View {
                  ? "Für ein Zwischenziel zuerst eine Route aktivieren."
                  : "Ziel und Zwischenziel werden geroutet; ein Wegpunkt bleibt lokal gespeichert.")
         }
-        .onAppear { ride.activateDailyTracking() }
+        .onAppear {
+            ride.activateDailyTracking()
+            updateNavigationProgress(at: ride.currentLocationTimestamp)
+        }
         .onChange(of: rideMusicControlsEnabled) { _, enabled in
             if !enabled {
                 showingMusicControls = false
@@ -1362,10 +1367,11 @@ private struct RideDashboard: View {
             }
         }
         .onChange(of: ride.currentLocationTimestamp) { _, timestamp in
-            updateRouteDeviation(at: timestamp)
+            updateNavigationProgress(at: timestamp)
         }
         .onChange(of: routePlan) { _, _ in
-            resetRouteDeviation()
+            resetNavigationProgress()
+            updateNavigationProgress(at: ride.currentLocationTimestamp)
         }
     }
 
@@ -1632,27 +1638,40 @@ private struct RideDashboard: View {
     }
 
     private var navigationProgress: NavigationProgress? {
-        guard let routePlan, let coordinate = ride.currentCoordinate else { return nil }
-        return NavigationProgressEngine.progress(
+        trackedNavigationProgress
+    }
+
+    private func updateNavigationProgress(at timestamp: Date?) {
+        guard let timestamp, let routePlan, let coordinate = ride.currentCoordinate else {
+            resetNavigationProgress()
+            return
+        }
+        var tracker = routeProgressTracker
+        let progress = tracker.observe(
             position: RoutePoint(
                 latitude: coordinate.latitude,
                 longitude: coordinate.longitude
             ),
-            plan: routePlan
+            plan: routePlan,
+            at: timestamp
         )
-    }
-
-    private func updateRouteDeviation(at timestamp: Date?) {
-        guard let timestamp, let navigationProgress else {
-            resetRouteDeviation()
-            return
-        }
+        routeProgressTracker = tracker
+        trackedNavigationProgress = progress
+        guard let progress else { return }
         var monitor = routeDeviationMonitor
         routeDeviationWarningActive = monitor.observe(
-            distanceFromRouteMeters: navigationProgress.distanceFromRouteMeters,
+            distanceFromRouteMeters: progress.distanceFromRouteMeters,
             at: timestamp
         )
         routeDeviationMonitor = monitor
+    }
+
+    private func resetNavigationProgress() {
+        var tracker = routeProgressTracker
+        tracker.reset()
+        routeProgressTracker = tracker
+        trackedNavigationProgress = nil
+        resetRouteDeviation()
     }
 
     private func resetRouteDeviation() {
