@@ -158,14 +158,52 @@ struct RouteDeviationMonitor: Equatable, Sendable {
 enum RouteIntermediatePlanner {
     static func orderedStops(
         origin: RoutePoint,
+        intermediates: [RoutePoint],
+        destination: RoutePoint
+    ) -> [RoutePoint]? {
+        guard intermediates.count <= RideRoutePlan.maximumIntermediatePoints else {
+            return nil
+        }
+        return [origin] + intermediates + [destination]
+    }
+
+    static func orderedStops(
+        origin: RoutePoint,
         existingIntermediates: [RoutePoint],
         appending newIntermediate: RoutePoint,
         destination: RoutePoint
     ) -> [RoutePoint]? {
-        guard existingIntermediates.count < RideRoutePlan.maximumIntermediatePoints else {
+        orderedStops(
+            origin: origin,
+            intermediates: existingIntermediates + [newIntermediate],
+            destination: destination
+        )
+    }
+
+    static func moving(
+        _ intermediates: [RoutePoint],
+        from sourceIndex: Int,
+        to destinationIndex: Int
+    ) -> [RoutePoint]? {
+        guard intermediates.indices.contains(sourceIndex),
+              intermediates.indices.contains(destinationIndex) else {
             return nil
         }
-        return [origin] + existingIntermediates + [newIntermediate, destination]
+        guard sourceIndex != destinationIndex else { return intermediates }
+        var updated = intermediates
+        let point = updated.remove(at: sourceIndex)
+        updated.insert(point, at: destinationIndex)
+        return updated
+    }
+
+    static func removing(
+        _ intermediates: [RoutePoint],
+        at index: Int
+    ) -> [RoutePoint]? {
+        guard intermediates.indices.contains(index) else { return nil }
+        var updated = intermediates
+        updated.remove(at: index)
+        return updated
     }
 }
 

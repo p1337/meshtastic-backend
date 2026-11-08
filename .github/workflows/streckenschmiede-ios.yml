@@ -89,7 +89,7 @@ jobs:
           "$RUNNER_TEMP/route-store-tests"
       - name: Test persistent map markers and validation
         run: |
-          xcrun swiftc Streckenschmiede/Sources/MapMarkerStore.swift Streckenschmiede/Tests/MapMarkerStoreSelfTest.swift -o "$RUNNER_TEMP/map-marker-store-tests"
+          xcrun swiftc Streckenschmiede/Sources/NavigationCore.swift Streckenschmiede/Sources/MapMarkerStore.swift Streckenschmiede/Tests/MapMarkerStoreSelfTest.swift -o "$RUNNER_TEMP/map-marker-store-tests"
           "$RUNNER_TEMP/map-marker-store-tests"
       - name: Test Bluetooth sensor packet parsers
         run: |

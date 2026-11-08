@@ -1,6 +1,22 @@
 # Streckenschmiede – Changelog
 
-## 2.19.0 – aktueller Entwicklungsstand
+## 2.20.0 – aktueller Entwicklungsstand
+
+### Zwischenziele verwalten
+
+- Aktive Zwischenziele lassen sich unter **Einstellungen > Strecken & Dateien
+  > Zwischenziele verwalten** einzeln nach oben oder unten verschieben.
+- Ein Zwischenziel kann nach ausdrücklicher Bestätigung entfernt werden; die
+  übrigen Zwischenziele und das Endziel bleiben dabei erhalten.
+- Nach jeder Änderung berechnet Apple Fahrrad alle Abschnitte ab der aktuellen
+  GPS-Position neu. Route und passend nummerierte Marker werden erst nach
+  erfolgreicher Berechnung zusammen gespeichert; bei einem Fehler bleibt die
+  bisherige Route aktiv.
+- Referenztests prüfen Sortieren, einzelnes Entfernen, ungültige Indizes,
+  Markeridentität und den Erhalt unabhängiger Wegpunkte sowie des Zielmarkers.
+  Eine echte Mehrpunkt-Fahrabnahme auf dem iPhone bleibt offen.
+
+## 2.19.0
 
 ### Mehrere Zwischenziele ohne Verlust
 

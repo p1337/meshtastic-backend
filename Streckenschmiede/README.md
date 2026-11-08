@@ -120,8 +120,10 @@ Native iPhone- und später Apple-TV-App für Fahrradaufzeichnung und Indoor-Trai
   Marker werden validiert und atomar gespeichert. Bis zu zwölf Zwischenziele
   werden in Einfügereihenfolge im aktiven Routenplan gespeichert; ein weiterer
   Punkt berechnet alle Abschnitte vom aktuellen Standort über jeden bisherigen
-  Punkt bis zum Ziel neu, statt das vorige Zwischenziel zu ersetzen. Sortieren
-  und einzelnes Entfernen folgen
+  Punkt bis zum Ziel neu, statt das vorige Zwischenziel zu ersetzen. Unter
+  **Einstellungen > Strecken & Dateien > Zwischenziele verwalten** lassen sie
+  sich einzeln nach oben/unten sortieren oder nach Bestätigung entfernen. Erst
+  eine erfolgreiche Neuberechnung ersetzt Route und nummerierte Marker
 - Erste Live-Routenführung für Apple- und GPX-Linien: Fortschritt auf der
   Geometrie, nächstes Apple-Manöver samt Entfernung, Restdistanz, anteilige
   Restzeit und entprellte Abweichung. Die Warnung verlangt mindestens zehn

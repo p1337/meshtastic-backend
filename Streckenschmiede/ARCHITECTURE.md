@@ -440,7 +440,15 @@ Punkte werden im `RideRoutePlan` selbst gesichert. MapKit berechnet von der
 aktuellen GPS-Position für jedes aufeinanderfolgende Punktepaar einen
 Fahrradabschnitt bis zum bisherigen Endziel; Geometrie, Entfernung, Zeit und
 Manöver aller Abschnitte werden in Reihenfolge zu einer neuen aktiven Route
-verbunden. Ein neuer Punkt ersetzt deshalb keinen früheren. **Als Wegpunkt**
+verbunden. Ein neuer Punkt ersetzt deshalb keinen früheren. Die
+Zwischenzielverwaltung verschiebt einzelne Punkte nach oben/unten oder entfernt
+sie bestätigt. `RouteIntermediatePlanner` validiert die Änderung; anschließend
+wird die gesamte Apple-Fahrradroute ab der aktuellen GPS-Position neu berechnet.
+`MapMarkerStore.replacingIntermediateMarkers` erhält passende Marker-IDs,
+nummeriert sie in neuer Reihenfolge und lässt Ziel sowie unabhängige Wegpunkte
+unverändert. Erst wenn Berechnung und beide atomaren Speichervorgänge erfolgreich
+sind, werden In-Memory-Route und Marker ersetzt; schlägt die Routensicherung
+fehl, wird der vorige Markerstand wiederhergestellt. **Als Wegpunkt**
 verändert die Route nicht. Das Beenden einer Navigation verlangt eine ausdrückliche Bestätigung;
 anschließend werden alle routengebundenen Ziel-/Zwischenzielmarker atomar aus
 `MapMarkerStore` entfernt, während unabhängige Wegpunkte erhalten bleiben. Ein
@@ -449,8 +457,8 @@ wiederherzustellen. Unabhängige Wegpunkte werden in einer eigenen
 Einstellungsansicht aus demselben `MapMarkerStore` gelesen. Umbenennen
 normalisiert Namen auf 1 bis 80 Zeichen; Umbenennen und bestätigtes Löschen
 akzeptieren ausschließlich Marker vom Typ `waypoint`, speichern atomar und
-lassen Ziel, Zwischenziele sowie `RoutePlanStore` unangetastet. Sortieren und
-Einzellöschen der Zwischenziele sowie Backup bleiben getrennte Folgeschritte.
+lassen Ziel, Zwischenziele sowie `RoutePlanStore` unangetastet. Backup bleibt
+ein getrennter Folgeschritt.
 
 Primärquellen:
 
