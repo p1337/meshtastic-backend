@@ -1,6 +1,30 @@
 # Streckenschmiede – Changelog
 
-## 2.22.0 – aktueller Entwicklungsstand
+## 2.23.0 – aktueller Entwicklungsstand
+
+### Kontrollierte automatische Neuberechnung
+
+- **Einstellungen > Fahrtkarte > Bei Abweichung neu berechnen** steuert die
+  neue automatische Neuberechnung und ist für Apple-Fahrradrouten
+  standardmäßig aktiv.
+- Nach der bereits entprellten Abweichungswarnung wartet ein zweiter,
+  unabhängig getesteter Schutz weitere fünf Sekunden. Erst dann wird ab der
+  aktuellen Roh-GPS-Position neu gerechnet; fehlende oder zeitlich
+  rückwärts eintreffende Messungen und bereits laufende Anfragen können keine
+  parallelen MapKit-Aufrufe auslösen.
+- Noch nicht erreichte Zwischenziele bleiben in ihrer Reihenfolge erhalten.
+  Bereits passierte Stopps werden nicht erneut angefahren. Antwortet MapKit
+  nicht oder wurde die Route während der Anfrage beendet/gewechselt, bleibt
+  die bisherige Route samt Markern unverändert aktiv.
+- Fehlgeschlagene oder wiederholte Versuche werden mindestens 60 Sekunden
+  gedrosselt. Importierte GPX-Routen werden weiterhin nur verfolgt und niemals
+  still durch eine Apple-Route ersetzt.
+- Referenztests prüfen Verzögerung, Drosselung, GPS-Lücke, nicht monotone
+  Zeitstempel, laufende Anfragen, geschlossenes Verhalten für fremde Provider
+  und den Erhalt zukünftiger Zwischenziele. Echte Abweichungs- und
+  Mehrpunktfahrt auf dem iPhone bleiben offen.
+
+## 2.22.0
 
 ### Passende Symbole für Abbiegehinweise
 

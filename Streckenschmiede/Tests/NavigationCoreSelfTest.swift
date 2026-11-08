@@ -322,6 +322,141 @@ enum NavigationCoreSelfTest {
             ) == nil,
             "invalid removal indices fail closed"
         )
+
+        var reroutePolicy = RouteReroutePolicy(configuration: RouteRerouteConfiguration(
+            requestDelaySeconds: 2,
+            retryCooldownSeconds: 10,
+            maximumSampleGapSeconds: 5
+        ))
+        navigationExpect(
+            !reroutePolicy.observe(
+                warningActive: true,
+                supportsRerouting: true,
+                requestInFlight: false,
+                at: start
+            ),
+            "rerouting has its own request delay after the deviation warning"
+        )
+        navigationExpect(
+            reroutePolicy.observe(
+                warningActive: true,
+                supportsRerouting: true,
+                requestInFlight: false,
+                at: start.addingTimeInterval(2)
+            ),
+            "sustained warning triggers one reroute request"
+        )
+        navigationExpect(
+            !reroutePolicy.observe(
+                warningActive: true,
+                supportsRerouting: true,
+                requestInFlight: false,
+                at: start.addingTimeInterval(4)
+            ),
+            "request cooldown prevents a reroute storm"
+        )
+        navigationExpect(
+            !reroutePolicy.observe(
+                warningActive: true,
+                supportsRerouting: true,
+                requestInFlight: false,
+                at: start.addingTimeInterval(12)
+            ),
+            "a retry starts a new deliberate delay after cooldown"
+        )
+        navigationExpect(
+            reroutePolicy.observe(
+                warningActive: true,
+                supportsRerouting: true,
+                requestInFlight: false,
+                at: start.addingTimeInterval(14)
+            ),
+            "a failed request may be retried after cooldown and delay"
+        )
+        navigationExpect(
+            !reroutePolicy.observe(
+                warningActive: true,
+                supportsRerouting: true,
+                requestInFlight: false,
+                at: start.addingTimeInterval(13)
+            ),
+            "non-monotone reroute samples are ignored"
+        )
+
+        reroutePolicy.reset()
+        navigationExpect(
+            !reroutePolicy.observe(
+                warningActive: true,
+                supportsRerouting: false,
+                requestInFlight: false,
+                at: start
+            ),
+            "an imported route is never silently replaced"
+        )
+        navigationExpect(
+            !reroutePolicy.observe(
+                warningActive: true,
+                supportsRerouting: true,
+                requestInFlight: true,
+                at: start.addingTimeInterval(1)
+            ),
+            "an in-flight request cannot be duplicated"
+        )
+        navigationExpect(
+            !reroutePolicy.observe(
+                warningActive: true,
+                supportsRerouting: true,
+                requestInFlight: false,
+                at: start.addingTimeInterval(2)
+            ),
+            "a request begins a fresh delay after in-flight work"
+        )
+        navigationExpect(
+            !reroutePolicy.observe(
+                warningActive: true,
+                supportsRerouting: true,
+                requestInFlight: false,
+                at: start.addingTimeInterval(20)
+            ),
+            "a GPS gap cannot complete the reroute delay"
+        )
+
+        let stopRoute = [
+            RoutePoint(latitude: 48, longitude: 9),
+            RoutePoint(latitude: 48, longitude: 9.001),
+            RoutePoint(latitude: 48, longitude: 9.002),
+            RoutePoint(latitude: 48, longitude: 9.003)
+        ]
+        let stopPlan = RideRoutePlan(
+            destinationName: "Ziel",
+            providerName: "Apple Fahrrad · 2 Zwischenziele",
+            summary: "Test",
+            distanceMeters: NavigationProgressEngine.routeLengthMeters(stopRoute),
+            expectedTravelTime: 120,
+            points: stopRoute,
+            maneuvers: [],
+            intermediatePoints: [stopRoute[1], stopRoute[2]]
+        )
+        let firstStopDistance = NavigationProgressEngine.distanceAlongRoute(
+            to: stopRoute[1],
+            route: stopRoute
+        ) ?? 0
+        navigationExpect(
+            RouteIntermediatePlanner.remainingIntermediates(
+                in: stopPlan,
+                afterDistanceAlongRouteMeters: firstStopDistance + 60,
+                toleranceMeters: 20
+            ) == [stopRoute[2]],
+            "rerouting keeps future stops without sending the rider back to a passed stop"
+        )
+        navigationExpect(
+            stopPlan.supportsAutomaticRerouting,
+            "Apple bicycle routes declare rerouting support"
+        )
+        navigationExpect(
+            !plan.supportsAutomaticRerouting,
+            "other providers fail closed"
+        )
         print("NavigationCore self-test passed")
     }
 }

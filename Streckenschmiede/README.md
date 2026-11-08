@@ -134,11 +134,15 @@ Native iPhone- und später Apple-TV-App für Fahrradaufzeichnung und Indoor-Trai
   eine kontrollierte globale Wiederaufnahme. An Kreuzungen oder Schleifen
   verhindert der lokale Suchkorridor Sprünge auf einen erst später zu
   befahrenden, räumlich nahen Routenabschnitt; kleine GPS-Rücksprünge laufen
-  nicht rückwärts. Die aktive Route und ihre
+  nicht rückwärts. Für Apple-Fahrradrouten kann eine kontrollierte automatische
+  Neuberechnung zugeschaltet werden: Nach aktiver Warnung wartet sie weitere
+  fünf Sekunden, übernimmt nur noch nicht erreichte Zwischenziele und drosselt
+  Fehler/Wiederholungen 60 Sekunden. GPX wird nie still ersetzt und bei einem
+  MapKit- oder Speicherfehler bleibt die bisherige Route aktiv. Die aktive Route und ihre
   Manöver werden begrenzt, versioniert und atomar gesichert, nach App-Neustart
   wiederhergestellt und über das X ausdrücklich beendet; beschädigte
-  Routensicherungen werden sicher verworfen; echte Fahrt, Haptik, Sprache und
-  kontrollierte Neuberechnung stehen noch aus
+  Routensicherungen werden sicher verworfen; echte Abweichungsfahrt, Haptik und
+  Sprache stehen noch aus
 - Einstellung „An geplante Straße kleben“ ist standardmäßig aus. Eingeschaltet
   wird nur der sichtbare Kartenpfeil in höchstens 50 m Entfernung an die aktive
   Route gelegt; Roh-GPS, Aufzeichnung und Abweichungswarnung bleiben unverändert

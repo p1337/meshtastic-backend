@@ -175,6 +175,10 @@ struct RideRoutePlan: Codable, Equatable, Sendable {
             forKey: .intermediatePoints
         ) ?? []
     }
+
+    var supportsAutomaticRerouting: Bool {
+        providerName.hasPrefix("Apple Fahrrad")
+    }
 }
 
 struct NavigationProgress: Equatable, Sendable {
@@ -373,6 +377,85 @@ struct RouteDeviationMonitor: Equatable, Sendable {
     }
 }
 
+struct RouteRerouteConfiguration: Equatable, Sendable {
+    let requestDelaySeconds: TimeInterval
+    let retryCooldownSeconds: TimeInterval
+    let maximumSampleGapSeconds: TimeInterval
+
+    static let rideDefault = RouteRerouteConfiguration(
+        requestDelaySeconds: 5,
+        retryCooldownSeconds: 60,
+        maximumSampleGapSeconds: 30
+    )
+}
+
+/// Decides when a sustained route deviation may trigger a MapKit request.
+///
+/// The deviation monitor performs the first debounce. This second state
+/// machine adds a deliberate delay, rejects stale/non-monotone samples and
+/// throttles failed or repeated network requests. It has no MapKit dependency
+/// so the safety behavior remains deterministically testable.
+struct RouteReroutePolicy: Equatable, Sendable {
+    private let configuration: RouteRerouteConfiguration
+    private var pendingSince: Date?
+    private var lastSampleAt: Date?
+    private var lastRequestAt: Date?
+
+    init(configuration: RouteRerouteConfiguration = .rideDefault) {
+        precondition(configuration.requestDelaySeconds > 0)
+        precondition(configuration.retryCooldownSeconds > 0)
+        precondition(configuration.maximumSampleGapSeconds >= configuration.requestDelaySeconds)
+        self.configuration = configuration
+    }
+
+    mutating func observe(
+        warningActive: Bool,
+        supportsRerouting: Bool,
+        requestInFlight: Bool,
+        at timestamp: Date
+    ) -> Bool {
+        if let lastSampleAt, timestamp <= lastSampleAt {
+            return false
+        }
+        let sampleGap = lastSampleAt.map { timestamp.timeIntervalSince($0) }
+        lastSampleAt = timestamp
+
+        guard warningActive, supportsRerouting else {
+            pendingSince = nil
+            return false
+        }
+        guard !requestInFlight else {
+            pendingSince = nil
+            return false
+        }
+        if let lastRequestAt,
+           timestamp.timeIntervalSince(lastRequestAt) < configuration.retryCooldownSeconds {
+            pendingSince = nil
+            return false
+        }
+        if sampleGap.map({ $0 > configuration.maximumSampleGapSeconds }) == true {
+            pendingSince = timestamp
+            return false
+        }
+        guard let pendingSince else {
+            self.pendingSince = timestamp
+            return false
+        }
+        guard timestamp.timeIntervalSince(pendingSince) >= configuration.requestDelaySeconds else {
+            return false
+        }
+        lastRequestAt = timestamp
+        self.pendingSince = nil
+        return true
+    }
+
+    mutating func reset() {
+        pendingSince = nil
+        lastSampleAt = nil
+        lastRequestAt = nil
+    }
+}
+
 enum RouteIntermediatePlanner {
     static func orderedStops(
         origin: RoutePoint,
@@ -422,6 +505,27 @@ enum RouteIntermediatePlanner {
         var updated = intermediates
         updated.remove(at: index)
         return updated
+    }
+
+    static func remainingIntermediates(
+        in plan: RideRoutePlan,
+        afterDistanceAlongRouteMeters distance: Double,
+        toleranceMeters: Double = 50
+    ) -> [RoutePoint] {
+        guard distance.isFinite, toleranceMeters.isFinite, toleranceMeters >= 0 else {
+            return plan.intermediatePoints
+        }
+        return plan.intermediatePoints.filter { point in
+            guard let pointDistance = NavigationProgressEngine.distanceAlongRoute(
+                to: point,
+                route: plan.points
+            ) else {
+                // A stored mandatory stop must never disappear merely because
+                // it cannot be projected onto a malformed legacy polyline.
+                return true
+            }
+            return pointDistance + toleranceMeters >= distance
+        }
     }
 }
 
