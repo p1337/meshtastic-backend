@@ -256,9 +256,19 @@ räumlich nächste, aber erst später zu befahrende Routenabschnitt.
 Rückwärtsrauschen verringert den bestätigten Fortschritt nicht. Nach einer
 Messlücke über 30 Sekunden wird bewusst wieder global gesucht, damit eine
 lange Unterbrechung nicht an einem veralteten Korridor hängen bleibt.
-Planwechsel setzen Fortschritt und Abweichungsmonitor gemeinsam zurück.
-Haptik, Sprache und eine kontrollierte Neuberechnung bleiben getrennte spätere
-Stufen und benötigen weiterhin reale Kreuzungsfahrten.
+Planwechsel setzen Fortschritt, Abweichungsmonitor und Neuberechnungszustand
+gemeinsam zurück. `RouteReroutePolicy` ist eine MapKit-unabhängige zweite
+Schutzstufe: Nach aktiver Abweichungswarnung verlangt sie weitere fünf Sekunden
+monotone Messzeit, verhindert Parallelaufrufe und drosselt neue Versuche für
+60 Sekunden. Nur ein gespeicherter Apple-Fahrradplan darf automatisch ersetzt
+werden. Der neue Plan beginnt an der unveränderten aktuellen GPS-Position,
+behält in Reihenfolge alle noch nicht passierten Zwischenziele und das Endziel;
+GPX und andere Provider bleiben unangetastet. Berechnung und Persistenz müssen
+vollständig erfolgreich sein, sonst bleibt der alte Plan aktiv. Eine während
+des asynchronen MapKit-Aufrufs beendete oder gewechselte Route darf durch die
+späte Antwort nicht wieder erscheinen. Haptik und Sprache bleiben getrennte
+spätere Stufen; Kreuzungs-, Abweichungs- und Mehrpunktfahrten müssen real
+abgenommen werden.
 
 Die Provider-URL ist konfigurierbar und nicht fest an einen öffentlichen Demo-Dienst gekoppelt. Produktionsbetrieb benötigt einen verlässlich betriebenen oder beauftragten Valhalla-Dienst.
 
@@ -303,7 +313,14 @@ Offline- und Integrationsentscheidungen stehen ausführlich in [ROUTES_MAPS_INTE
 
 ## Navigation
 
-Die Navigation führt einen Fortschrittszeiger entlang der Route und berechnet Querabstand sowie plausiblen Vorwärtsfortschritt. GPS-Rauschen allein löst keine Neuberechnung aus. Eine anhaltende Abweichung erzeugt zuerst eine Warnung, dann – abhängig von der Einstellung – eine neue Route vom aktuellen Punkt zum nächsten sinnvollen Routenabschnitt oder Ziel.
+Die Navigation führt einen Fortschrittszeiger entlang der Route und berechnet
+Querabstand sowie plausiblen Vorwärtsfortschritt. GPS-Rauschen allein löst
+keine Neuberechnung aus. Eine anhaltende Abweichung erzeugt zuerst eine
+Warnung. Nur wenn die Einstellung aktiv ist und der Plan von Apple Fahrrad
+stammt, fordert die zweite zeitliche Schutzstufe danach eine neue Route vom
+aktuellen Punkt über noch offene Zwischenziele zum Ziel an. GPX bleibt eine
+unveränderte Referenzlinie; fehlgeschlagene Neuberechnung verwirft niemals den
+bisherigen Plan.
 
 Manöver werden auf iPhone, Apple Watch, optional per Sprache und Haptik ausgegeben. Sicherheitsrelevante Hinweise bleiben kurz; die Karte darf während der Fahrt keine kleinen Pflichtbedienelemente verlangen.
 

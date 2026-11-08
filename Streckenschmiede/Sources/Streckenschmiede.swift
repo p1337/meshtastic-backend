@@ -674,7 +674,8 @@ struct MainView: View {
                     clearRoute: requestRouteClear,
                     planRouteAtMapPoint: planRouteAtMapPoint,
                     addIntermediateMapPoint: addIntermediateMapPoint,
-                    saveWaypoint: saveWaypoint
+                    saveWaypoint: saveWaypoint,
+                    rerouteActiveRoute: rerouteActiveRoute
                 )
                 } else {
                     indoorView
@@ -994,6 +995,48 @@ struct MainView: View {
     }
 
     @MainActor
+    private func rerouteActiveRoute(
+        from origin: RoutePoint,
+        afterDistanceAlongRouteMeters distance: Double
+    ) async -> Bool {
+        guard let currentPlan = routePlan,
+              currentPlan.supportsAutomaticRerouting,
+              let finalPoint = currentPlan.points.last else {
+            return false
+        }
+        let remainingIntermediates = RouteIntermediatePlanner.remainingIntermediates(
+            in: currentPlan,
+            afterDistanceAlongRouteMeters: distance
+        )
+        guard let orderedStops = RouteIntermediatePlanner.orderedStops(
+            origin: origin,
+            intermediates: remainingIntermediates,
+            destination: finalPoint
+        ) else {
+            return false
+        }
+        do {
+            let updatedPlan = try await calculateAppleRoutePlan(
+                currentPlan: currentPlan,
+                orderedStops: orderedStops
+            )
+            // A slow MapKit response must never resurrect a route that the
+            // rider ended or replace one selected in the meantime.
+            guard routePlan == currentPlan else { return false }
+            let updatedMarkers = try MapMarkerStore.replacingIntermediateMarkers(
+                with: remainingIntermediates,
+                in: mapMarkers
+            )
+            try persistRouteUpdate(updatedPlan, markers: updatedMarkers)
+            return true
+        } catch {
+            // The old route stays active. The dashboard keeps warning and the
+            // pure reroute policy throttles the next retry.
+            return false
+        }
+    }
+
+    @MainActor
     private func calculateAppleRoutePlan(
         currentPlan: RideRoutePlan,
         orderedStops: [RoutePoint]
@@ -1258,6 +1301,7 @@ private struct RideDashboard: View {
     let planRouteAtMapPoint: (CLLocationCoordinate2D) -> Void
     let addIntermediateMapPoint: (CLLocationCoordinate2D) -> Void
     let saveWaypoint: (CLLocationCoordinate2D) -> Void
+    let rerouteActiveRoute: (RoutePoint, Double) async -> Bool
     @State private var showingMusicControls = false
     @State private var showingMusicLibrary = false
     @State private var confirmingRideReset = false
@@ -1267,7 +1311,12 @@ private struct RideDashboard: View {
     @State private var routeDeviationWarningActive = false
     @State private var routeProgressTracker = RouteProgressTracker()
     @State private var trackedNavigationProgress: NavigationProgress?
+    @State private var routeReroutePolicy = RouteReroutePolicy()
+    @State private var routeRerouteInFlight = false
+    @State private var routeRerouteFailed = false
+    @State private var routeRerouteRequestID: UUID?
     @AppStorage("rideMusicControlsEnabled") private var rideMusicControlsEnabled = false
+    @AppStorage("navigationAutomaticReroutingEnabled") private var automaticReroutingEnabled = true
     @AppStorage("rideCockpitFieldCount") private var rideCockpitFieldCount = 6
     @AppStorage("rideCockpitTextSize") private var rideCockpitTextSizeRaw = "suggested"
     @AppStorage("rideCockpitField0") private var rideCockpitField0 = RideDataField.speed.rawValue
@@ -1664,6 +1713,43 @@ private struct RideDashboard: View {
             at: timestamp
         )
         routeDeviationMonitor = monitor
+        if !routeDeviationWarningActive {
+            routeRerouteFailed = false
+        }
+        var reroutePolicy = routeReroutePolicy
+        let shouldReroute = reroutePolicy.observe(
+            warningActive: routeDeviationWarningActive && automaticReroutingEnabled,
+            supportsRerouting: routePlan.supportsAutomaticRerouting,
+            requestInFlight: routeRerouteInFlight,
+            at: timestamp
+        )
+        routeReroutePolicy = reroutePolicy
+        if shouldReroute {
+            requestAutomaticReroute(
+                from: RoutePoint(
+                    latitude: coordinate.latitude,
+                    longitude: coordinate.longitude
+                ),
+                afterDistanceAlongRouteMeters: progress.distanceAlongRouteMeters
+            )
+        }
+    }
+
+    private func requestAutomaticReroute(
+        from origin: RoutePoint,
+        afterDistanceAlongRouteMeters distance: Double
+    ) {
+        let requestID = UUID()
+        routeRerouteRequestID = requestID
+        routeRerouteInFlight = true
+        routeRerouteFailed = false
+        Task { @MainActor in
+            let succeeded = await rerouteActiveRoute(origin, distance)
+            guard routeRerouteRequestID == requestID else { return }
+            routeRerouteRequestID = nil
+            routeRerouteInFlight = false
+            routeRerouteFailed = !succeeded
+        }
     }
 
     private func resetNavigationProgress() {
@@ -1671,6 +1757,12 @@ private struct RideDashboard: View {
         tracker.reset()
         routeProgressTracker = tracker
         trackedNavigationProgress = nil
+        var reroutePolicy = routeReroutePolicy
+        reroutePolicy.reset()
+        routeReroutePolicy = reroutePolicy
+        routeRerouteRequestID = nil
+        routeRerouteInFlight = false
+        routeRerouteFailed = false
         resetRouteDeviation()
     }
 
@@ -1683,7 +1775,9 @@ private struct RideDashboard: View {
 
     private func navigationBanner(_ progress: NavigationProgress) -> some View {
         let isOffRoute = routeDeviationWarningActive
-        let instruction = isOffRoute
+        let instruction = routeRerouteInFlight
+            ? "Route wird neu berechnet …"
+            : isOffRoute
             ? "Route verlassen · \(formatRouteDistance(progress.distanceFromRouteMeters)) entfernt"
             : (progress.nextManeuver?.instruction ?? "Route bis zum Ziel folgen")
         let maneuverDistance = progress.distanceToNextManeuverMeters.map(formatRouteDistance)
@@ -1708,6 +1802,11 @@ private struct RideDashboard: View {
                 }
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(.secondary)
+                if isOffRoute, !routeRerouteInFlight {
+                    Text(rerouteStatusText)
+                        .font(.caption2)
+                        .foregroundStyle(routeRerouteFailed ? .red : .secondary)
+                }
             }
             Spacer(minLength: 0)
             clearRouteButton
@@ -1720,6 +1819,18 @@ private struct RideDashboard: View {
                 .stroke(isOffRoute ? Color.red.opacity(0.8) : Color.orange.opacity(0.55))
         )
         .accessibilityElement(children: .contain)
+    }
+
+    private var rerouteStatusText: String {
+        guard automaticReroutingEnabled else {
+            return "Automatische Neuberechnung ist ausgeschaltet"
+        }
+        guard routePlan?.supportsAutomaticRerouting == true else {
+            return "Importierte Route bleibt unverändert"
+        }
+        return routeRerouteFailed
+            ? "Neuberechnung fehlgeschlagen · späterer Versuch folgt"
+            : "Neuberechnung startet bei anhaltender Abweichung"
     }
 
     private var clearRouteButton: some View {
@@ -2123,6 +2234,7 @@ struct SettingsView: View {
     @AppStorage("rideMapTiltDegrees") private var rideMapTiltDegrees = 30.0
     @AppStorage("rideMapTrafficEnabled") private var rideMapTrafficEnabled = false
     @AppStorage("rideMapStickToRoute") private var rideMapStickToRoute = false
+    @AppStorage("navigationAutomaticReroutingEnabled") private var automaticReroutingEnabled = true
     @AppStorage("rideAutoPauseEnabled") private var rideAutoPauseEnabled = true
     @AppStorage("rideAutoPauseSpeedKmh") private var rideAutoPauseSpeedKmh = 2.5
     @AppStorage("rideAutoPauseDelaySeconds") private var rideAutoPauseDelaySeconds = 8.0
@@ -2275,6 +2387,10 @@ struct SettingsView: View {
                 Text(rideMapStickToRoute
                      ? "Nur der Kartenpfeil wird bis 50 m an die aktive Route angelegt. Aufzeichnung, Roh-GPS und Abweichungswarnung bleiben unverändert."
                      : "Roh-GPS: Der Kartenpfeil wird nicht auf eine Nachbarstraße oder Route verschoben.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Toggle("Bei Abweichung neu berechnen", isOn: $automaticReroutingEnabled)
+                Text("Nach anhaltender Abweichung berechnet MapKit eine neue Apple-Fahrradroute ab der aktuellen Position. Noch nicht erreichte Zwischenziele bleiben erhalten; importierte GPX-Routen und die bisherige Route bei einem Fehler bleiben unverändert.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 ScrollView(.horizontal, showsIndicators: false) {
