@@ -23,6 +23,10 @@
   Zeitstempel, laufende Anfragen, geschlossenes Verhalten für fremde Provider
   und den Erhalt zukünftiger Zwischenziele. Echte Abweichungs- und
   Mehrpunktfahrt auf dem iPhone bleiben offen.
+- Öffentlicher signierter Referenzstand: Version 2.23.0, Build 133 aus
+  [CI-Lauf 133](https://github.com/p1337/meshtastic-backend/actions/runs/42489121850),
+  4.549.201 Byte, SHA-256
+  `fd5f2eeb67a2555d3a38fe84779bbf81983943fa4197136cdf54fc873073331a`.
 
 ## 2.22.0
 

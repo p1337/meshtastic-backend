@@ -210,23 +210,24 @@ Screenshot ausschließlich beim Upload ausfiel. Die lokale Screenshot-Datei
 wird weiterhin in das abschließende Pages-Paket aufgenommen; dessen Upload und
 die Signatur-/OTA-Prüfung bleiben releasekritisch.
 
-Version 2.22.0, Build 132 ist der aktuelle signierte Referenzstand. Der
-[Workflow](https://github.com/p1337/meshtastic-backend/actions/runs/42484463501)
+Version 2.23.0, Build 133 ist der aktuelle signierte Referenzstand. Der
+[Workflow](https://github.com/p1337/meshtastic-backend/actions/runs/42489121850)
 bestand einschließlich Simulator, Geräte-Compile, Archiv, Apple-Signatur,
 Export und Pages-Deployment. Der öffentliche Wiederabruf bestätigte Bundle
 `de.p1337.LoRaLab`, Version/Build, eingebettetes Profil, ausführbare App, die
-Größe 4.539.399 Byte und SHA-256
-`d15f9bde1e8db463779cfa2a068b49899f44e72bc5dacd7ae460177751a7df8e`.
+Größe 4.549.201 Byte und SHA-256
+`fd5f2eeb67a2555d3a38fe84779bbf81983943fa4197136cdf54fc873073331a`.
 Die IPA enthält außerdem Changelog und Drittanbieterhinweise des
 wiederverwendeten Click-Kerns.
 Der veröffentlichte Outdoor-Screenshot wurde zusätzlich visuell geprüft:
 Kompass und Moduswahl stehen getrennt oben, das Quellen-Cockpit liegt frei,
-der Positionspfeil bleibt oberhalb der unteren Kartenknöpfe. Build 132 enthält
+der Positionspfeil bleibt oberhalb der unteren Kartenknöpfe. Build 133 enthält
 zusätzlich bis zu zwölf geordnete, einzeln sortier- und entfernbaren
 Zwischenziele, die Wegpunktverwaltung, den begrenzten Click-BLE-Transport und
 seine Diagnose-UI sowie den zustandsbehafteten Vorwärtsfortschritt an
 Kreuzungen und Schleifen und klassifizierte deutsche/englische
-Manöversymbole; echte Fahrt-,
+Manöversymbole sowie die kontrollierte automatische Apple-Neuberechnung;
+echte Abweichungsfahrt-,
 Mehrpunktnavigation-, Click-, D100- und Kamera-Hardwaretests bleiben offen.
 
 Vor dem Gerätebuild startet die Pipeline zusätzlich die App auf einem iPhone-

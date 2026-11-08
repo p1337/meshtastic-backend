@@ -609,6 +609,15 @@ eingebettetes Profil, Mach-O-Programm, Changelog und Drittanbieterhinweise,
 4.539.399 Byte sowie SHA-256
 `d15f9bde1e8db463779cfa2a068b49899f44e72bc5dacd7ae460177751a7df8e`.
 Regionale Apple-Anweisungstexte bleiben auf einer echten Fahrt zu prüfen.
+Die kontrollierte automatische Neuberechnung wurde in CI-Lauf 133 zusätzlich
+mit Verzögerungs-, Drosselungs-, GPS-Lücken-, Provider- und
+Zwischenzielreferenzfällen sowie Simulatorstart, Geräte-Compile, Archiv,
+Apple-Signatur und OTA-/Pages-Deployment geprüft. Der unabhängige HTTPS-
+Wiederabruf bestätigte Version 2.23.0, Build 133, Bundle `de.p1337.LoRaLab`,
+eingebettetes Profil, Mach-O-Programm, Changelog und Drittanbieterhinweise,
+4.549.201 Byte sowie SHA-256
+`fd5f2eeb67a2555d3a38fe84779bbf81983943fa4197136cdf54fc873073331a`.
+Eine echte Abweichungs- und Mehrpunktfahrt bleibt zwingend offen.
 Der unsigned Geräte-Compile und das anschließende manuell signierte Archiv
 verwenden denselben temporären Derived-Data-Pfad. Dadurch bleibt der getrennte
 Compile-Nachweis erhalten, ohne auf dem langsamen Intel-Runner alle Release-
