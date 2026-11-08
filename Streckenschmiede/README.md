@@ -54,7 +54,10 @@ Native iPhone- und später Apple-TV-App für Fahrradaufzeichnung und Indoor-Trai
 - GPX-Import aus Dateien sowie Empfang über „Öffnen mit“/Teilen aus WhatsApp, Komoot und anderen Apps
 - Karten-Langdruck erzeugt nach ausdrücklicher Wahl Ziel, Zwischenziel oder
   unabhängigen Wegpunkt. „Navigation beenden“ verlangt eine Bestätigung und
-  entfernt nur Ziel-/Zwischenzielmarker; Wegpunkte bleiben erhalten
+  entfernt nur Ziel-/Zwischenzielmarker; Wegpunkte bleiben erhalten. Unter
+  Einstellungen lassen sich die unabhängigen Wegpunkte mit Name und
+  Koordinaten auflisten, umbenennen und bestätigt löschen, ohne die aktive
+  Route zu verändern
 - Live-Karte mit geplanter GPX-Linie, Fahrtrichtung/Vorausblick, eindeutigem
   Fadenkreuz-Zentrieren-Knopf und 84-Punkte-Handschuhsteuerung unten: Minus
   ganz links, Zentrieren mittig, Plus ganz rechts; separate Aktions- und

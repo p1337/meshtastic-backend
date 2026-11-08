@@ -766,6 +766,7 @@ struct MainView: View {
                 SettingsView(
                     ride: ride,
                     bikeProfiles: bikeProfiles,
+                    mapMarkers: $mapMarkers,
                     hasActiveRoute: routePlan != nil,
                     planRoute: {
                         plannedMapDestination = nil
@@ -773,7 +774,9 @@ struct MainView: View {
                     },
                     importRoute: { importing = true },
                     clearRoute: requestRouteClear,
-                    openCameraSync: { showingCameraSync = true }
+                    openCameraSync: { showingCameraSync = true },
+                    renameWaypoint: renameWaypoint,
+                    deleteWaypoint: deleteWaypoint
                 )
             } label: {
                 Image(systemName: "gearshape.fill")
@@ -1132,6 +1135,25 @@ struct MainView: View {
             mapMarkers = previousMarkers
             mapActionError = "Route konnte nicht vollständig beendet werden: \(error.localizedDescription)"
         }
+    }
+
+    private func renameWaypoint(id: UUID, title: String) throws {
+        let updated = try MapMarkerStore.renamingWaypoint(
+            id: id,
+            to: title,
+            in: mapMarkers
+        )
+        try MapMarkerStore.save(updated)
+        mapMarkers = updated
+    }
+
+    private func deleteWaypoint(id: UUID) throws {
+        let updated = try MapMarkerStore.removingWaypoint(
+            id: id,
+            from: mapMarkers
+        )
+        try MapMarkerStore.save(updated)
+        mapMarkers = updated
     }
 }
 
@@ -1944,11 +1966,14 @@ private func formatDuration(_ seconds: Int) -> String {
 struct SettingsView: View {
     @ObservedObject var ride: RideTracker
     @ObservedObject var bikeProfiles: BikeProfileManager
+    @Binding var mapMarkers: [SavedMapMarker]
     let hasActiveRoute: Bool
     let planRoute: () -> Void
     let importRoute: () -> Void
     let clearRoute: () -> Void
     let openCameraSync: () -> Void
+    let renameWaypoint: (UUID, String) throws -> Void
+    let deleteWaypoint: (UUID) throws -> Void
     @AppStorage("rideMapLayer") private var rideMapLayerRaw = RideMapLayer.appleStandard.rawValue
     @AppStorage("rideMapZoomMeters") private var rideMapZoomMeters = 1_500.0
     @AppStorage("rideMapAutoZoom") private var rideMapAutoZoom = true
@@ -2152,6 +2177,19 @@ struct SettingsView: View {
                 }
             }
             Section("Strecken & Dateien") {
+                NavigationLink {
+                    WaypointManagerView(
+                        markers: $mapMarkers,
+                        onRename: renameWaypoint,
+                        onDelete: deleteWaypoint
+                    )
+                } label: {
+                    Label("Wegpunkte verwalten", systemImage: "mappin.and.ellipse")
+                    Spacer()
+                    Text("\(mapMarkers.filter { $0.kind == .waypoint }.count)")
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                }
                 Button(action: planRoute) {
                     Label("Zielroute planen", systemImage: "point.topleft.down.to.point.bottomright.curvepath")
                 }

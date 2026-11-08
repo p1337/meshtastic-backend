@@ -1,6 +1,18 @@
 # Streckenschmiede – Changelog
 
-## 2.17.0 – aktueller Entwicklungsstand
+## 2.18.0 – aktueller Entwicklungsstand
+
+### Gespeicherte Wegpunkte
+
+- Unter **Einstellungen > Strecken & Dateien > Wegpunkte verwalten** zeigt die
+  App alle unabhängigen Wegpunkte mit Name und Koordinaten.
+- Ein Wegpunkt lässt sich umbenennen oder nach ausdrücklicher Bestätigung
+  dauerhaft löschen. Die Änderung wird atomar gespeichert; Ziel,
+  Zwischenziele und aktive Route bleiben dabei unverändert.
+- Leere Namen, Namen über 80 Zeichen und versehentliche Änderungen an
+  routengebundenen Markern werden geschlossen abgelehnt.
+
+## 2.17.0
 
 ### Karte, Navigation und Transparenz
 

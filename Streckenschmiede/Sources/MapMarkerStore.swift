@@ -76,6 +76,38 @@ enum MapMarkerStore {
         markers.filter { $0.kind == .waypoint }
     }
 
+    static func renamingWaypoint(
+        id: UUID,
+        to requestedTitle: String,
+        in markers: [SavedMapMarker]
+    ) throws -> [SavedMapMarker] {
+        let title = requestedTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty, title.count <= 80 else {
+            throw storeError("Der Wegpunktname muss 1 bis 80 Zeichen enthalten")
+        }
+        guard let index = markers.firstIndex(where: { $0.id == id }),
+              markers[index].kind == .waypoint else {
+            throw storeError("Wegpunkt wurde nicht gefunden")
+        }
+        var updated = markers
+        updated[index].title = title
+        try validate(updated)
+        return updated
+    }
+
+    static func removingWaypoint(
+        id: UUID,
+        from markers: [SavedMapMarker]
+    ) throws -> [SavedMapMarker] {
+        guard let marker = markers.first(where: { $0.id == id }),
+              marker.kind == .waypoint else {
+            throw storeError("Wegpunkt wurde nicht gefunden")
+        }
+        let updated = markers.filter { $0.id != id }
+        try validate(updated)
+        return updated
+    }
+
     static func defaultURL() -> URL {
         let root = FileManager.default.urls(
             for: .applicationSupportDirectory,

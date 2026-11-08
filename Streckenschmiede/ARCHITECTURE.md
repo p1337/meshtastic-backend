@@ -435,9 +435,13 @@ nicht. Das Beenden einer Navigation verlangt eine ausdrückliche Bestätigung;
 anschließend werden alle routengebundenen Ziel-/Zwischenzielmarker atomar aus
 `MapMarkerStore` entfernt, während unabhängige Wegpunkte erhalten bleiben. Ein
 Fehler lässt die aktive Route bestehen und versucht den vorherigen Markerstand
-wiederherzustellen. Mehrere geordnete Zwischenziele, Umbenennen, einzelnes
-Löschen, Sortieren und Backup bleiben getrennte Folgeschritte; der erste
-Schritt behauptet diese Funktionen nicht.
+wiederherzustellen. Unabhängige Wegpunkte werden in einer eigenen
+Einstellungsansicht aus demselben `MapMarkerStore` gelesen. Umbenennen
+normalisiert Namen auf 1 bis 80 Zeichen; Umbenennen und bestätigtes Löschen
+akzeptieren ausschließlich Marker vom Typ `waypoint`, speichern atomar und
+lassen Ziel, Zwischenziele sowie `RoutePlanStore` unangetastet. Mehrere
+geordnete Zwischenziele, deren Sortieren/Einzellöschen und Backup bleiben
+getrennte Folgeschritte.
 
 Primärquellen:
 
