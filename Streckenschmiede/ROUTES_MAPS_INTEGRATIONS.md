@@ -81,7 +81,12 @@ Kostenentscheidung:
   nächsten Punkt berechnet MapKit alle Abschnitte ab der aktuellen Position
   über jedes vorhandene und das neue Zwischenziel bis zum bisherigen Endziel.
   Alte V1-Routen ohne dieses Feld werden weiterhin gelesen; vorhandene
-  Zwischenzielmarker dienen beim ersten Ergänzen als geordnete Migration.
+  Zwischenzielmarker dienen beim ersten Ergänzen als geordnete Migration. In
+  Einstellungen lassen sich aktive Zwischenziele einzeln nach oben/unten
+  verschieben oder bestätigt entfernen. Jede Änderung berechnet alle
+  Apple-Fahrradabschnitte ab der aktuellen GPS-Position neu; erst danach werden
+  Route und passend nummerierte Marker gespeichert. Ziel und unabhängige
+  Wegpunkte bleiben unverändert.
 - Die sichtbare Abweichungswarnung verlangt mindestens zehn Sekunden mit
   mehreren monotonen GPS-Messungen außerhalb 60 Metern. Innerhalb 40 Metern
   wird sie gelöscht; diese Hysterese verhindert Flackern. Eine GPS-Lücke über

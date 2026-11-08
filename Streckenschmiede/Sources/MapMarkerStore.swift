@@ -76,6 +76,37 @@ enum MapMarkerStore {
         markers.filter { $0.kind == .waypoint }
     }
 
+    static func replacingIntermediateMarkers(
+        with points: [RoutePoint],
+        in markers: [SavedMapMarker],
+        now: Date = Date()
+    ) throws -> [SavedMapMarker] {
+        guard points.count <= RideRoutePlan.maximumIntermediatePoints else {
+            throw storeError("Es können höchstens \(RideRoutePlan.maximumIntermediatePoints) Zwischenziele gespeichert werden")
+        }
+        var available = markers
+            .filter { $0.kind == .intermediate }
+            .sorted { $0.createdAt < $1.createdAt }
+        let replacements = points.enumerated().map { index, point in
+            let matchingIndex = available.firstIndex {
+                abs($0.latitude - point.latitude) < 0.000_000_1
+                    && abs($0.longitude - point.longitude) < 0.000_000_1
+            }
+            let existing = matchingIndex.map { available.remove(at: $0) }
+            return SavedMapMarker(
+                id: existing?.id ?? UUID(),
+                title: "Zwischenziel \(index + 1)",
+                latitude: point.latitude,
+                longitude: point.longitude,
+                kind: .intermediate,
+                createdAt: now.addingTimeInterval(Double(index) / 1_000)
+            )
+        }
+        let updated = markers.filter { $0.kind != .intermediate } + replacements
+        try validate(updated)
+        return updated
+    }
+
     static func renamingWaypoint(
         id: UUID,
         to requestedTitle: String,

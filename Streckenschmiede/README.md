@@ -120,8 +120,10 @@ Native iPhone- und später Apple-TV-App für Fahrradaufzeichnung und Indoor-Trai
   Marker werden validiert und atomar gespeichert. Bis zu zwölf Zwischenziele
   werden in Einfügereihenfolge im aktiven Routenplan gespeichert; ein weiterer
   Punkt berechnet alle Abschnitte vom aktuellen Standort über jeden bisherigen
-  Punkt bis zum Ziel neu, statt das vorige Zwischenziel zu ersetzen. Sortieren
-  und einzelnes Entfernen folgen
+  Punkt bis zum Ziel neu, statt das vorige Zwischenziel zu ersetzen. Unter
+  **Einstellungen > Strecken & Dateien > Zwischenziele verwalten** lassen sie
+  sich einzeln nach oben/unten sortieren oder nach Bestätigung entfernen. Erst
+  eine erfolgreiche Neuberechnung ersetzt Route und nummerierte Marker
 - Erste Live-Routenführung für Apple- und GPX-Linien: Fortschritt auf der
   Geometrie, nächstes Apple-Manöver samt Entfernung, Restdistanz, anteilige
   Restzeit und entprellte Abweichung. Die Warnung verlangt mindestens zehn
@@ -199,20 +201,21 @@ Screenshot ausschließlich beim Upload ausfiel. Die lokale Screenshot-Datei
 wird weiterhin in das abschließende Pages-Paket aufgenommen; dessen Upload und
 die Signatur-/OTA-Prüfung bleiben releasekritisch.
 
-Version 2.19.0, Build 128 ist der aktuelle signierte Referenzstand. Der
-[Workflow](https://github.com/p1337/meshtastic-backend/actions/runs/42472202324)
+Version 2.20.0, Build 129 ist der aktuelle signierte Referenzstand. Der
+[Workflow](https://github.com/p1337/meshtastic-backend/actions/runs/42475284341)
 bestand einschließlich Simulator, Geräte-Compile, Archiv, Apple-Signatur,
 Export und Pages-Deployment. Der öffentliche Wiederabruf bestätigte Bundle
 `de.p1337.LoRaLab`, Version/Build, eingebettetes Profil, ausführbare App, die
-Größe 4.509.632 Byte und SHA-256
-`a4ee28e41e90064a90ba2e06458b19b3305af80bfa3c1154d319e7a65571a1c5`.
+Größe 4.525.693 Byte und SHA-256
+`78fedc59a4c8f94ff0ca421064819ec05a48af0b7b1357c54ba5a74b66929dd7`.
 Die IPA enthält außerdem Changelog und Drittanbieterhinweise des
 wiederverwendeten Click-Kerns.
 Der veröffentlichte Outdoor-Screenshot wurde zusätzlich visuell geprüft:
 Kompass und Moduswahl stehen getrennt oben, das Quellen-Cockpit liegt frei,
-der Positionspfeil bleibt oberhalb der unteren Kartenknöpfe. Build 128 enthält
-zusätzlich bis zu zwölf geordnete Zwischenziele, die Wegpunktverwaltung, den
-begrenzten Click-BLE-Transport und seine Diagnose-UI; echte Fahrt-,
+der Positionspfeil bleibt oberhalb der unteren Kartenknöpfe. Build 129 enthält
+zusätzlich bis zu zwölf geordnete, einzeln sortier- und entfernbaren
+Zwischenziele, die Wegpunktverwaltung, den begrenzten Click-BLE-Transport und
+seine Diagnose-UI; echte Fahrt-,
 Mehrpunktnavigation-, Click-, D100- und Kamera-Hardwaretests bleiben offen.
 
 Vor dem Gerätebuild startet die Pipeline zusätzlich die App auf einem iPhone-

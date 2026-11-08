@@ -770,6 +770,7 @@ struct MainView: View {
                     ride: ride,
                     bikeProfiles: bikeProfiles,
                     mapMarkers: $mapMarkers,
+                    activeRoute: $routePlan,
                     hasActiveRoute: routePlan != nil,
                     planRoute: {
                         plannedMapDestination = nil
@@ -779,7 +780,8 @@ struct MainView: View {
                     clearRoute: requestRouteClear,
                     openCameraSync: { showingCameraSync = true },
                     renameWaypoint: renameWaypoint,
-                    deleteWaypoint: deleteWaypoint
+                    deleteWaypoint: deleteWaypoint,
+                    replaceIntermediatePoints: replaceIntermediatePoints
                 )
             } label: {
                 Image(systemName: "gearshape.fill")
@@ -934,9 +936,7 @@ struct MainView: View {
 
     @MainActor
     private func calculateRouteThroughMapPoint(_ coordinate: CLLocationCoordinate2D) async {
-        guard let origin = ride.currentCoordinate,
-              let currentPlan = routePlan,
-              let finalPoint = currentPlan.points.last else {
+        guard let currentPlan = routePlan else {
             mapActionError = "Ein Zwischenziel benötigt GPS und eine aktive Route."
             return
         }
@@ -951,77 +951,134 @@ struct MainView: View {
             latitude: coordinate.latitude,
             longitude: coordinate.longitude
         )
-        guard let orderedStops = RouteIntermediatePlanner.orderedStops(
-            origin: RoutePoint(latitude: origin.latitude, longitude: origin.longitude),
-            existingIntermediates: existingIntermediates,
-            appending: newIntermediate,
-            destination: finalPoint
-        ) else {
+        guard existingIntermediates.count < RideRoutePlan.maximumIntermediatePoints else {
             mapActionError = "Es können höchstens \(RideRoutePlan.maximumIntermediatePoints) Zwischenziele aktiv sein."
             return
         }
         do {
-            var routes: [MKRoute] = []
-            for index in 0..<(orderedStops.count - 1) {
-                let start = orderedStops[index]
-                let end = orderedStops[index + 1]
-                routes.append(try await appleCyclingRoute(
-                    from: CLLocationCoordinate2D(
-                        latitude: start.latitude,
-                        longitude: start.longitude
-                    ),
-                    to: CLLocationCoordinate2D(
-                        latitude: end.latitude,
-                        longitude: end.longitude
-                    )
-                ))
-            }
-            var routeCoordinates: [CLLocationCoordinate2D] = []
-            for route in routes {
-                let legCoordinates = coordinates(of: route.polyline)
-                if let firstOfLeg = legCoordinates.first,
-                   let lastOfRoute = routeCoordinates.last,
-                   abs(firstOfLeg.latitude - lastOfRoute.latitude) < 0.000_001,
-                   abs(firstOfLeg.longitude - lastOfRoute.longitude) < 0.000_001 {
-                    routeCoordinates.append(contentsOf: legCoordinates.dropFirst())
-                } else {
-                    routeCoordinates.append(contentsOf: legCoordinates)
-                }
-            }
-            guard routeCoordinates.count > 1 else {
-                throw NSError(
-                    domain: "Streckenschmiede.MapRoute",
-                    code: 1,
-                    userInfo: [NSLocalizedDescriptionKey: "Apple lieferte keine Routengeometrie"]
-                )
-            }
-            let points = routeCoordinates.map {
-                RoutePoint(latitude: $0.latitude, longitude: $0.longitude)
-            }
-            let maneuvers = routeManeuvers(
-                for: routes,
-                combinedPoints: points
-            )
-            let distance = routes.reduce(0) { $0 + $1.distance }
-            let duration = routes.reduce(0) { $0 + $1.expectedTravelTime }
-            let intermediates = Array(orderedStops.dropFirst().dropLast())
-            let count = intermediates.count
-            let waypointText = count == 1 ? "1 Zwischenziel" : "\(count) Zwischenziele"
-            let summary = "\(currentPlan.destinationName) · über \(waypointText) · \(formatMapRouteDistance(distance)) · \(formatMapRouteDuration(duration))"
-            guard appendMapMarker(kind: .intermediate, coordinate: coordinate) else { return }
-            activateRoute(RideRoutePlan(
-                destinationName: currentPlan.destinationName,
-                providerName: "Apple Fahrrad · \(waypointText)",
-                summary: summary,
-                distanceMeters: distance,
-                expectedTravelTime: duration,
-                points: points,
-                maneuvers: maneuvers,
-                intermediatePoints: intermediates
-            ))
+            try await replaceIntermediatePoints(existingIntermediates + [newIntermediate])
         } catch {
             mapActionError = "Zwischenziel konnte nicht berechnet werden: \(error.localizedDescription)"
         }
+    }
+
+    @MainActor
+    private func replaceIntermediatePoints(_ intermediates: [RoutePoint]) async throws {
+        guard let origin = ride.currentCoordinate,
+              let currentPlan = routePlan,
+              let finalPoint = currentPlan.points.last else {
+            throw mapRouteError(
+                code: 3,
+                message: "Aktuelle GPS-Position oder aktive Route fehlt"
+            )
+        }
+        guard let orderedStops = RouteIntermediatePlanner.orderedStops(
+            origin: RoutePoint(latitude: origin.latitude, longitude: origin.longitude),
+            intermediates: intermediates,
+            destination: finalPoint
+        ) else {
+            throw mapRouteError(
+                code: 4,
+                message: "Es können höchstens \(RideRoutePlan.maximumIntermediatePoints) Zwischenziele aktiv sein"
+            )
+        }
+        let updatedPlan = try await calculateAppleRoutePlan(
+            currentPlan: currentPlan,
+            orderedStops: orderedStops
+        )
+        let updatedMarkers = try MapMarkerStore.replacingIntermediateMarkers(
+            with: intermediates,
+            in: mapMarkers
+        )
+        try persistRouteUpdate(updatedPlan, markers: updatedMarkers)
+    }
+
+    @MainActor
+    private func calculateAppleRoutePlan(
+        currentPlan: RideRoutePlan,
+        orderedStops: [RoutePoint]
+    ) async throws -> RideRoutePlan {
+        var routes: [MKRoute] = []
+        for index in 0..<(orderedStops.count - 1) {
+            let start = orderedStops[index]
+            let end = orderedStops[index + 1]
+            routes.append(try await appleCyclingRoute(
+                from: CLLocationCoordinate2D(
+                    latitude: start.latitude,
+                    longitude: start.longitude
+                ),
+                to: CLLocationCoordinate2D(
+                    latitude: end.latitude,
+                    longitude: end.longitude
+                )
+            ))
+        }
+        var routeCoordinates: [CLLocationCoordinate2D] = []
+        for route in routes {
+            let legCoordinates = coordinates(of: route.polyline)
+            if let firstOfLeg = legCoordinates.first,
+               let lastOfRoute = routeCoordinates.last,
+               abs(firstOfLeg.latitude - lastOfRoute.latitude) < 0.000_001,
+               abs(firstOfLeg.longitude - lastOfRoute.longitude) < 0.000_001 {
+                routeCoordinates.append(contentsOf: legCoordinates.dropFirst())
+            } else {
+                routeCoordinates.append(contentsOf: legCoordinates)
+            }
+        }
+        guard routeCoordinates.count > 1 else {
+            throw mapRouteError(code: 1, message: "Apple lieferte keine Routengeometrie")
+        }
+        let points = routeCoordinates.map {
+            RoutePoint(latitude: $0.latitude, longitude: $0.longitude)
+        }
+        let maneuvers = routeManeuvers(for: routes, combinedPoints: points)
+        let distance = routes.reduce(0) { $0 + $1.distance }
+        let duration = routes.reduce(0) { $0 + $1.expectedTravelTime }
+        let intermediates = Array(orderedStops.dropFirst().dropLast())
+        let count = intermediates.count
+        let waypointText = count == 1 ? "1 Zwischenziel" : "\(count) Zwischenziele"
+        let routeDetails = "\(formatMapRouteDistance(distance)) · \(formatMapRouteDuration(duration))"
+        let summary = count == 0
+            ? "\(currentPlan.destinationName) · \(routeDetails)"
+            : "\(currentPlan.destinationName) · über \(waypointText) · \(routeDetails)"
+        let providerName = count == 0
+            ? "Apple Fahrrad"
+            : "Apple Fahrrad · \(waypointText)"
+        return RideRoutePlan(
+            destinationName: currentPlan.destinationName,
+            providerName: providerName,
+            summary: summary,
+            distanceMeters: distance,
+            expectedTravelTime: duration,
+            points: points,
+            maneuvers: maneuvers,
+            intermediatePoints: intermediates
+        )
+    }
+
+    private func persistRouteUpdate(
+        _ plan: RideRoutePlan,
+        markers updatedMarkers: [SavedMapMarker]
+    ) throws {
+        let previousMarkers = mapMarkers
+        do {
+            try MapMarkerStore.save(updatedMarkers)
+            try RoutePlanStore.save(plan)
+        } catch {
+            try? MapMarkerStore.save(previousMarkers)
+            throw error
+        }
+        mapMarkers = updatedMarkers
+        routePlan = plan
+        routeMessage = plan.summary
+    }
+
+    private func mapRouteError(code: Int, message: String) -> NSError {
+        NSError(
+            domain: "Streckenschmiede.MapRoute",
+            code: code,
+            userInfo: [NSLocalizedDescriptionKey: message]
+        )
     }
 
     private func appleCyclingRoute(
@@ -2030,6 +2087,7 @@ struct SettingsView: View {
     @ObservedObject var ride: RideTracker
     @ObservedObject var bikeProfiles: BikeProfileManager
     @Binding var mapMarkers: [SavedMapMarker]
+    @Binding var activeRoute: RideRoutePlan?
     let hasActiveRoute: Bool
     let planRoute: () -> Void
     let importRoute: () -> Void
@@ -2037,6 +2095,7 @@ struct SettingsView: View {
     let openCameraSync: () -> Void
     let renameWaypoint: (UUID, String) throws -> Void
     let deleteWaypoint: (UUID) throws -> Void
+    let replaceIntermediatePoints: ([RoutePoint]) async throws -> Void
     @AppStorage("rideMapLayer") private var rideMapLayerRaw = RideMapLayer.appleStandard.rawValue
     @AppStorage("rideMapZoomMeters") private var rideMapZoomMeters = 1_500.0
     @AppStorage("rideMapAutoZoom") private var rideMapAutoZoom = true
@@ -2240,6 +2299,20 @@ struct SettingsView: View {
                 }
             }
             Section("Strecken & Dateien") {
+                if let route = activeRoute, !route.intermediatePoints.isEmpty {
+                    NavigationLink {
+                        IntermediateRouteManagerView(
+                            routePlan: $activeRoute,
+                            onReplace: replaceIntermediatePoints
+                        )
+                    } label: {
+                        Label("Zwischenziele verwalten", systemImage: "arrow.up.arrow.down.circle")
+                        Spacer()
+                        Text("\(route.intermediatePoints.count)")
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                    }
+                }
                 NavigationLink {
                     WaypointManagerView(
                         markers: $mapMarkers,

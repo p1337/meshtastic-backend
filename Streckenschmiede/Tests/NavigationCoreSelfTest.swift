@@ -161,6 +161,36 @@ enum NavigationCoreSelfTest {
             ) == nil,
             "intermediate waypoint count is bounded"
         )
+        navigationExpect(
+            RouteIntermediatePlanner.moving(
+                [firstIntermediate, secondIntermediate, destination],
+                from: 0,
+                to: 2
+            ) == [secondIntermediate, destination, firstIntermediate],
+            "intermediate waypoints can be reordered without loss"
+        )
+        navigationExpect(
+            RouteIntermediatePlanner.removing(
+                [firstIntermediate, secondIntermediate],
+                at: 0
+            ) == [secondIntermediate],
+            "one intermediate waypoint can be removed without changing the others"
+        )
+        navigationExpect(
+            RouteIntermediatePlanner.moving(
+                [firstIntermediate],
+                from: 0,
+                to: 1
+            ) == nil,
+            "invalid reorder indices fail closed"
+        )
+        navigationExpect(
+            RouteIntermediatePlanner.removing(
+                [firstIntermediate],
+                at: 1
+            ) == nil,
+            "invalid removal indices fail closed"
+        )
         print("NavigationCore self-test passed")
     }
 }
