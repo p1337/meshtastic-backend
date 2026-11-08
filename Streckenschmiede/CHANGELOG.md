@@ -17,6 +17,10 @@
   Referenztest prüft Mindeststrecke, positive und negative Steigung, schlechte
   Höhenwerte, unrealistische Sprünge und GPS-Lücke. Eine echte Vergleichsfahrt
   gegen ein kalibriertes Höhen-/Neigungsmessgerät bleibt offen.
+- Öffentlicher signierter Referenzstand: Version 2.26.0, Build 137 aus
+  [CI-Lauf 137](https://github.com/p1337/meshtastic-backend/actions/runs/42506014232),
+  4.566.233 Byte, SHA-256
+  `633ae3ada92e560a26b337bcb32af3a9f6ff8f72a0e42f04fcb984f433787a2b`.
 
 ## 2.25.0
 

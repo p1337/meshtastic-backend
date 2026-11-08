@@ -674,6 +674,15 @@ Der unabhängige HTTPS-Wiederabruf bestätigte Version 2.25.0, Build 135, Bundle
 `defeec961168dafafebcd9a385b5cf76537c962d8ce6212456539d6a97ac4054`.
 Aussprache, Bluetooth-Audio, Musikabsenkung und Fahrbetrieb müssen auf dem
 echten iPhone geprüft werden.
+Die GPS-Steigung wurde in CI-Lauf 137 zusätzlich mit Mindestweg,
+positiver/negativer Neigung, Höhenungenauigkeit, unplausiblem Sprung und
+GPS-Lücke sowie Simulatorstart, Geräte-Compile, Archiv, Apple-Signierung und
+OTA-/Pages-Deployment geprüft. Der unabhängige HTTPS-Wiederabruf bestätigte
+Version 2.26.0, Build 137, Bundle `de.p1337.LoRaLab`, eingebettetes Profil,
+Mach-O-Programm und Changelog, 4.566.233 Byte sowie SHA-256
+`633ae3ada92e560a26b337bcb32af3a9f6ff8f72a0e42f04fcb984f433787a2b`.
+Die Vergleichsfahrt gegen ein kalibriertes Neigungs-/Höhenmessgerät bleibt
+zwingend offen.
 Der unsigned Geräte-Compile und das anschließende manuell signierte Archiv
 verwenden denselben temporären Derived-Data-Pfad. Dadurch bleibt der getrennte
 Compile-Nachweis erhalten, ohne auf dem langsamen Intel-Runner alle Release-
