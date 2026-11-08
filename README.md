@@ -43,12 +43,16 @@ Verbindlicher Gesamtumfang und Abnahmestatus: [TODO.md](TODO.md) · Technische Z
   vorübergehende Absenken anderer Musik sind getrennt einstellbar;
   einstellbare GPS-Auto-Pause mit Verzögerung, Hysterese und sicherem Vorrang
   der manuellen Pause;
-  optional ausschließlich in den Einstellungen aktivierbare Apple-Music-
-  Steuerung: Auf der Karte bleibt nur ein kleiner Doppelnotenknopf am rechten
+  optional ausschließlich in den Einstellungen aktivierbare Musiksteuerung
+  für Apple Music oder einen ausdrücklich gewählten Dateien-/iCloud-Drive-
+  Ordner: Auf der Karte bleibt nur ein kleiner Doppelnotenknopf am rechten
   Bildschirmrand. Er öffnet dort eine nur ungefähr 15 Prozent breite,
   vertikal ausgerichtete und bündig sitzende Symbolleiste mit
   Zurück, Play/Pause, Weiter und Mediathek; das Blatt von unten bietet
-  Apple-Music-Playlists; direkt darunter öffnet ein gleich großer kompakter
+  Apple-Music-Playlists oder die rekursiv eingelesene lokale Wiedergabeliste.
+  Der lokale Player bewahrt die widerrufbare Ordnerfreigabe als Security-
+  Scoped Bookmark und unterstützt Hintergrund-, Sperrbildschirm- und
+  Headsetsteuerung; direkt darunter öffnet ein gleich großer kompakter
   Fahrtknopf Pause/Fortsetzen, Stoppen und Speichern sowie das bestätigte
   Zurücksetzen der aktuellen Route auf 0;
   mehrere lokal gespeicherte Fahrradprofile mit aktivem Rad, eigenem Namen,

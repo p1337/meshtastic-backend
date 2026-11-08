@@ -107,10 +107,14 @@ Native iPhone- und später Apple-TV-App für Fahrradaufzeichnung und Indoor-Trai
   und Schriftgröße berechnet wird und deshalb niemals ein Datenfeld überdeckt.
   Er öffnet direkt am rechten Bildschirmrand einen vertikal zentrierten,
   nur etwa 15 Prozent breiten Symbol-Mini-Player; Quelle und
-  Playlists erscheinen als wegwischbares Blatt von unten. Apple-Music-Playlists werden nach
-  ausdrücklicher Freigabe direkt gelesen und gestartet;
-  Spotify, Amazon Music und eigener iCloud-/Dateien-Player sind als getrennte
-  Adapter dokumentiert
+  Playlists erscheinen als wegwischbares Blatt von unten. Apple-Music-
+  Playlists werden nach ausdrücklicher Freigabe direkt gelesen und gestartet.
+  Als zweite Quelle wählt der Nutzer genau einen Ordner aus Dateien oder
+  iCloud Drive. Ein eigener Player bewahrt dessen nur lesbare Security-Scoped-
+  Freigabe, indexiert MP3/AAC/M4A/ALAC/WAV/AIFF rekursiv und bietet
+  Wiedergabeliste, Fortschritt, Hintergrundaudio sowie Sperrbildschirm-/
+  Headsetsteuerung; die Freigabe lässt sich entfernen, ohne Dateien zu löschen.
+  Spotify und Amazon Music bleiben getrennte, noch nicht verfügbare Adapter
 - Ein gleich großer, kompakter Fahrtknopf sitzt am rechten Rand direkt unter
   der optionalen Musiksteuerung. Sein Menü pausiert beziehungsweise setzt fort,
   stoppt und speichert die Fahrt oder setzt Route, Zeiten und Messwerte erst

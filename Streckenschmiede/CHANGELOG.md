@@ -1,6 +1,28 @@
 # Streckenschmiede – Changelog
 
-## 2.27.0 – aktueller Entwicklungsstand
+## 2.28.0 – eigener Dateien-/iCloud-Musikplayer
+
+### Lokale Musik ohne Konto
+
+- Unter **Einstellungen > Musik** kann genau ein Ordner aus Dateien, iCloud
+  Drive oder einem kompatiblen Dateianbieter gewählt werden. Streckenschmiede
+  speichert ausschließlich dessen lesende Security-Scoped-Freigabe; „Zugriff
+  entfernen“ löscht keine Musikdateien.
+- Der Player indexiert MP3, AAC, M4A/M4B, ALAC, CAF, WAV und AIFF rekursiv,
+  begrenzt die Bibliothek auf 5.000 Titel und zeigt sie als eigene
+  Wiedergabeliste. Apple Music und Dateien/iCloud sind im bestehenden Blatt
+  umschaltbar und verwenden denselben schmalen Seitenplayer.
+- Titelwahl, Zurück, Play/Pause, Weiter und Fortschritt sind integriert.
+  AVFoundation-Background-Audio, iOS-Unterbrechungen, Kopfhörerabzug,
+  Sperrbildschirm-Now-Playing und Headset-/Remote-Befehle sind angebunden.
+  Nach einer Navigationsansage übernimmt ein laufender lokaler Titel die
+  gemeinsame Audiositzung wieder.
+- Der reine Bibliothekskern prüft erlaubte Formate, Pfad-Traversal,
+  Deduplizierung, natürliche Sortierung und Größenbegrenzung. Echte Tests mit
+  iCloud-On-Demand-Dateien, Bluetooth/Headset, Sperrbildschirm,
+  Hintergrundlauf und Navigationsansagen stehen noch aus.
+
+## 2.27.0
 
 ### GPX 1.0/1.1 mit gemeinsamem Import-/Exportkern
 

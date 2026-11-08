@@ -439,12 +439,22 @@ Weitere Dienste bleiben getrennte Adapter mit ehrlichen Fähigkeiten:
 - Amazon Music besitzt derzeit kein öffentliches iOS-SDK; die Web-API ist eine
   geschlossene Beta und verlangt Prüfung/Zertifizierung. Deshalb gibt es keine
   undokumentierte Fernsteuerung.
-- Lokale Musik aus Dateien/iCloud Drive wird später von einem eigenen
-  `LocalAudioProvider` abgespielt. Ein Nutzer wählt den Ordner mit dem
-  Dokumentenpicker; die App speichert nur ein Security-Scoped Bookmark und
-  behandelt widerrufenen Zugriff. AVFoundation, Background Audio sowie System-
-  Now-Playing/Headsetbefehle gehören zu diesem Provider und beeinflussen
-  Navigation oder Fahrtaufzeichnung nicht.
+- Lokale Musik aus Dateien/iCloud Drive spielt ein eigener
+  `LocalAudioController`. Der Nutzer wählt genau einen Ordner mit dem
+  Dokumentenpicker; die App speichert nur ein lesendes Security-Scoped
+  Bookmark, hält dessen Zugriff während Index und Wiedergabe ausgewogen und
+  behandelt widerrufenen Zugriff sichtbar. `NSFileCoordinator` schützt die
+  rekursive Bestandsaufnahme; ein reiner Kern akzeptiert ausschließlich
+  MP3/AAC/M4A/M4B/ALAC/CAF/WAV/AIFF, verwirft Traversal und Duplikate und
+  begrenzt die Bibliothek auf 5.000 natürlich sortierte Titel. `AVPlayer` und
+  eine Playback-Audiositzung übernehmen Wiedergabe, Unterbrechungen,
+  Kopfhörerabzug und Background Audio. `MPNowPlayingInfoCenter` sowie
+  `MPRemoteCommandCenter` liefern Sperrbildschirm-/Headsetbefehle nur, solange
+  die lokale Quelle aktiv ist. Beim Quellenwechsel wird die andere Quelle
+  pausiert; Entfernen der Freigabe löscht niemals Musikdateien. Eine beendete
+  Navigationsansage gibt die gemeinsame Audiositzung wieder an einen laufenden
+  lokalen Titel zurück. Reale iCloud-On-Demand-, Bluetooth-, Headset- und
+  Navigationsansagen-Abnahme bleibt verpflichtend.
 
 Primärquellen: Apple `MPMusicPlayerController`, Apple Document Picker und
 AVFoundation, Spotify iOS App Remote sowie Amazon Music Developer Program:
