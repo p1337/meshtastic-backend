@@ -136,13 +136,13 @@ Stand: 4. November 2026. Dieses Dokument ist die verbindliche Produkt- und Abnah
 
 ## P1 – Import, Export und Teilen
 
-- [~] Streckenschmiede als `com.topografix.gpx`-Dokument-App registrieren und GPX per „Öffnen mit“/Share Sheet aus WhatsApp, Dateien, Komoot und anderen Apps empfangen; Compiler- und echter App-zu-App-Test stehen aus.
-- [ ] GPX 1.0/1.1 robust importieren/exportieren, inklusive Route, Track, Zeit und Höhe.
+- [~] Streckenschmiede ist als `com.topografix.gpx`-Dokument-App registriert und verarbeitet GPX aus Dateiauswahl sowie „Öffnen mit“/Share Sheet aus WhatsApp, Dateien, Komoot und anderen Apps über denselben Parser. Compiler-, Simulator-, Signatur- und OTA-Pfad sind in Build 138 nachgewiesen; echter App-zu-App-Test steht aus.
+- [~] Ein gemeinsamer, auf 50 MB und 250.000 Punkte begrenzter GPX-Kern importiert GPX 1.0/1.1 mit Namespaces, getrennten Tracksegmenten, Routen, Wegpunkten, Namen, Zeit, Höhe sowie bekannten Herzfrequenz-/Kadenz-/Temperatur-/Leistungs-/Geschwindigkeits-Extensions. Für Navigation gilt Track vor Route; ungültige Koordinaten werden nicht übernommen. Der Tagesexport schreibt GPX 1.1 atomar mit Zeit, belastbarer Höhe und vorhandener GPS-Geschwindigkeit. Referenztests prüfen beide Versionen, Metadaten, Extensions, XML-Escaping, ungültige Eingaben und Export/Import-Roundtrip; Erhalt unbekannter Extensions, unabhängige Beispielwerkzeuge und echter App-zu-App-Test fehlen.
 - [ ] FIT, TCX und CSV importieren/exportieren; unbekannte Felder erhalten, soweit praktikabel.
 - [ ] Teilen als Datei und als datenschutzbewusste Karte/Bildzusammenfassung ohne Zwangskonto.
 - [ ] Export-Validierung mit Roundtrip-Tests und unabhängigen Beispielwerkzeugen.
 - [x] Komoot-, Offlinekarten-, GPX-Dateihandler- und Standortfreigabegrenzen in `Streckenschmiede/ROUTES_MAPS_INTEGRATIONS.md` dokumentiert.
-- [ ] Komoot-Austausch zunächst ausschließlich über offiziellen GPX-Import/-Export und iOS Share Sheet; Kontosync nur mit offiziell vereinbarter Partner-API.
+- [~] Komoot-Austausch bleibt ausschließlich offizieller GPX-Import/-Export über iOS-Dateien/Share Sheet; der gemeinsame GPX-Kern und Tagesexport sind implementiert. Echter Komoot-App-zu-App-Test fehlt; Kontosync bleibt einer offiziell vereinbarten Partner-API vorbehalten.
 
 ## P1 – optionale Musiksteuerung
 

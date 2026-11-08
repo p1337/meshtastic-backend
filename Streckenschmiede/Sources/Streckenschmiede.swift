@@ -538,13 +538,30 @@ final class RideTracker: NSObject, ObservableObject, CLLocationManagerDelegate {
                 userInfo: [NSLocalizedDescriptionKey: "Keine Tagesfahrt vorhanden"]
             )
         }
-        let timestampFormatter = ISO8601DateFormatter()
-        timestampFormatter.formatOptions = [.withInternetDateTime]
-        var gpx = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><gpx version=\"1.1\" creator=\"Streckenschmiede\" xmlns=\"http://www.topografix.com/GPX/1/1\"><trk><name>Streckenschmiede Fahrt</name><trkseg>"
-        for sample in sessionEngine.samples {
-            gpx += "<trkpt lat=\"\(sample.latitude)\" lon=\"\(sample.longitude)\"><ele>\(sample.altitude)</ele><time>\(timestampFormatter.string(from:sample.timestamp))</time></trkpt>"
-        }
-        gpx += "</trkseg></trk></gpx>"
+        let gpxDocument = GPXDocument(
+            version: "1.1",
+            creator: "Streckenschmiede",
+            waypoints: [],
+            routes: [],
+            tracks: [GPXTrack(
+                name: "Streckenschmiede Fahrt",
+                detail: nil,
+                segments: [GPXTrackSegment(points: sessionEngine.samples.map { sample in
+                    var extensions = GPXPointExtensions()
+                    if sample.speedMetersPerSecond >= 0 {
+                        extensions.speedMetersPerSecond = sample.speedMetersPerSecond
+                    }
+                    return GPXPoint(
+                        latitude: sample.latitude,
+                        longitude: sample.longitude,
+                        elevationMeters: sample.verticalAccuracy >= 0 ? sample.altitude : nil,
+                        timestamp: sample.timestamp,
+                        extensions: extensions
+                    )
+                })]
+            )]
+        )
+        let gpxData = try GPXCodec.encode(gpxDocument)
         let dateFormatter = DateFormatter()
         dateFormatter.locale = Locale(identifier: "en_US_POSIX")
         dateFormatter.calendar = .autoupdatingCurrent
@@ -561,7 +578,7 @@ final class RideTracker: NSObject, ObservableObject, CLLocationManagerDelegate {
         let url = documents.appendingPathComponent(
             "Fahrt-\(startedStamp)-\(shortRideID).gpx"
         )
-        try gpx.write(to: url, atomically: true, encoding: .utf8)
+        try gpxData.write(to: url, options: .atomic)
         let durations = sessionEngine.durations(at: now)
         let entry = RideArchiveEntry(
             dayIdentifier: day,
@@ -900,9 +917,12 @@ struct MainView: View {
 
     private func importGPX(from url: URL, source: String) {
         do {
-            let coordinates = try GPXParser.load(url)
+            let document = try GPXParser.loadDocument(url)
+            let coordinates = document.primaryRoutePoints.map {
+                CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude)
+            }
             selectedMode = .outdoor
-            let name = url.deletingPathExtension().lastPathComponent
+            let name = document.primaryName ?? url.deletingPathExtension().lastPathComponent
             let points = coordinates.map {
                 RoutePoint(latitude: $0.latitude, longitude: $0.longitude)
             }

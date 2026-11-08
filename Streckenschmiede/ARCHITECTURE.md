@@ -290,7 +290,20 @@ abgenommen werden.
 
 Die Provider-URL ist konfigurierbar und nicht fest an einen öffentlichen Demo-Dienst gekoppelt. Produktionsbetrieb benötigt einen verlässlich betriebenen oder beauftragten Valhalla-Dienst.
 
-GPX ist zugleich die erste Interoperabilitätsschicht zu WhatsApp, Dateien und Komoot. Die App registriert einen GPX-Dokumenttyp und verarbeitet externe Dokument-URLs über denselben Parser wie den Dateiauswahldialog. Eine Kontosynchronisation mit Komoot wird nicht aus undokumentierten Web-Endpunkten gebaut; bis zu einer offiziellen Partnervereinbarung bleibt es beim lokalen Dateiaustausch.
+GPX ist zugleich die erste Interoperabilitätsschicht zu WhatsApp, Dateien und
+Komoot. Die App registriert einen GPX-Dokumenttyp und verarbeitet externe
+Dokument-URLs über denselben Parser wie den Dateiauswahldialog. `GPXCodec` ist
+der einzige Import-/Exportkern: Er begrenzt Datei- und Punktzahl, deaktiviert
+externe XML-Entitäten, versteht GPX 1.0/1.1 samt Namespace-Präfixen und hält
+Tracksegmente, Routen, Wegpunkte, Namen, Zeit, Höhe sowie bekannte
+Herzfrequenz-, Kadenz-, Temperatur-, Leistungs- und Geschwindigkeitsfelder in
+einem Foundation-Modell. Die Kartenintegration projiziert daraus bewusst nur
+die bevorzugte Track- beziehungsweise ersatzweise Routengeometrie; sie besitzt
+keinen zweiten XML-Parser. Tagesfahrten werden über denselben Kern atomar als
+GPX 1.1 geschrieben. Unbekannte Extensions bleiben eine spätere verlustfreie
+Roundtrip-Stufe. Eine Kontosynchronisation mit Komoot wird nicht aus
+undokumentierten Web-Endpunkten gebaut; bis zu einer offiziellen
+Partnervereinbarung bleibt es beim lokalen Dateiaustausch.
 
 Kartenanzeige und Routing sind getrennt. Apple MapKit bleibt die sichere Standarddarstellung. Eine OSM-Darstellung benötigt sichtbare Attribution und einen geeigneten Vector-Tile-Anbieter oder eigene Kacheln. Die öffentlichen `tile.openstreetmap.org`-Server erlauben kein Offline-Prefetch und bieten keine Verfügbarkeitsgarantie; deshalb werden sie nicht als Offline-Backend verwendet.
 
@@ -683,6 +696,16 @@ Mach-O-Programm und Changelog, 4.566.233 Byte sowie SHA-256
 `633ae3ada92e560a26b337bcb32af3a9f6ff8f72a0e42f04fcb984f433787a2b`.
 Die Vergleichsfahrt gegen ein kalibriertes Neigungs-/Höhenmessgerät bleibt
 zwingend offen.
+Der gemeinsame GPX-1.0/1.1-Kern wurde in CI-Lauf 138 zusätzlich mit
+Namespace-, Tracksegment-, Route-, Wegpunkt-, Zeit-, Höhen-, bekannten
+Extension-, XML-Escaping-, Fehler- und Export/Import-Roundtrip-Fällen sowie
+Simulatorstart, Geräte-Compile, Archiv, Apple-Signierung und OTA-/Pages-
+Deployment geprüft. Der unabhängige HTTPS-Wiederabruf bestätigte Version
+2.27.0, Build 138, Bundle `de.p1337.LoRaLab`, eingebettetes Profil,
+Mach-O-Programm und Changelog, 4.589.909 Byte sowie SHA-256
+`79859afce44a5bc7fc389e1d6b18a59701d9e35d785bb69aed031310317e4f62`.
+WhatsApp-/Komoot-/Dateien-App-zu-App-Austausch und unabhängige GPX-Werkzeuge
+bleiben real zu prüfen.
 Der unsigned Geräte-Compile und das anschließende manuell signierte Archiv
 verwenden denselben temporären Derived-Data-Pfad. Dadurch bleibt der getrennte
 Compile-Nachweis erhalten, ohne auf dem langsamen Intel-Runner alle Release-

@@ -113,14 +113,14 @@ GitHub-Artefaktdienstes beim zusätzlichen Screenshot-Upload abgebrochen. Diese
 beiden Diagnose-Uploads dürfen den signierten Pfad deshalb nicht mehr stoppen.
 Das abschließende signierte OTA-/Pages-Paket bleibt weiterhin zwingend.
 
-Der aktuelle verifizierte Stand ist **Version 2.26.0, Build 137** aus
-[CI-Lauf 137](https://github.com/p1337/meshtastic-backend/actions/runs/42506014232).
+Der aktuelle verifizierte Stand ist **Version 2.27.0, Build 138** aus
+[CI-Lauf 138](https://github.com/p1337/meshtastic-backend/actions/runs/42510274721).
 Alle Syntax-, Unit-, Simulator-, unsigned Geräte-, Signatur-, Export-, OTA- und
 Pages-Schritte waren erfolgreich. Die danach erneut über HTTPS abgerufene IPA
-ist 4.566.233 Byte groß, enthält Bundle `de.p1337.LoRaLab`, Version `2.26.0`,
-Build `137`, eingebettetes Profil, ausführbare App, das Changelog und die
+ist 4.589.909 Byte groß, enthält Bundle `de.p1337.LoRaLab`, Version `2.27.0`,
+Build `138`, eingebettetes Profil, ausführbare App, das Changelog und die
 mitgelieferten Drittanbieterhinweise; ihr SHA-256
-`633ae3ada92e560a26b337bcb32af3a9f6ff8f72a0e42f04fcb984f433787a2b`
+`79859afce44a5bc7fc389e1d6b18a59701d9e35d785bb69aed031310317e4f62`
 stimmt mit `release.json` überein. Manifest und dynamischer `itms-services`-
 Installationslink wurden ebenfalls erneut geprüft. Das ist ein Release- und
 Simulatornachweis einschließlich geordneter Zwischenziele, des Click-BLE-
@@ -128,8 +128,9 @@ Transports, kreuzungsfestem zustandsbehaftetem Routenfortschritt und geprüfter
 deutscher/englischer Manöversymbole, kontrollierter Apple-Neuberechnung und
 entprellter, auf höchstens 30 Sekunden begrenzter Abweichungshaptik sowie
 abschaltbarer, nicht wiederholender iPhone-Sprachführung und robust gefilterter
-GPS-Steigung, noch keine reale iPhone-/Steigungs-/Abweichungs-/Haptik-/Audio-/
-Click-/D100-Abnahme.
+GPS-Steigung sowie des referenzgetesteten GPX-1.0/1.1-Import-/Exportkerns,
+noch keine reale iPhone-/GPX-App-zu-App-/Steigungs-/Abweichungs-/Haptik-/
+Audio-/Click-/D100-Abnahme.
 
 Der Store soll unter [p1337.github.io/meshtastic-backend](https://p1337.github.io/meshtastic-backend/) erreichbar sein. Die Datei `index.html` im Branch allein veröffentlicht **keine** App.
 
