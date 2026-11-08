@@ -747,9 +747,12 @@ dem echten iPhone geprüft werden.
 Der unsigned Geräte-Compile und das anschließende manuell signierte Archiv
 verwenden denselben temporären Derived-Data-Pfad. Dadurch bleibt der getrennte
 Compile-Nachweis erhalten, ohne auf dem langsamen Intel-Runner alle Release-
-Objekte ein zweites Mal neu zu erzeugen. Das Job-Limit von 60 Minuten ist eine
-harte Fehlergrenze; ein Timeout gilt weiterhin als fehlgeschlagener Release und
-darf die letzte verifizierte Pages-Version nicht überschreiben.
+Objekte absichtlich ein zweites Mal neu zu erzeugen. Build 141 zeigte dennoch,
+dass Xcode den signierten Archive-Pfad nach erfolgreichem Simulator- und
+unsigned Geräte-Build länger als die bisherige 60-Minuten-Gesamtgrenze
+fortsetzen kann. Das Job-Limit beträgt deshalb 90 Minuten und bleibt eine harte
+Fehlergrenze; ein Timeout gilt weiterhin als fehlgeschlagener Release und darf
+die letzte verifizierte Pages-Version nicht überschreiben.
 
 1. reproduzierbarer Xcode-Projekt-/Paket-Build,
 2. Simulator-Smoke-Test ohne erfundene Hardwareergebnisse,

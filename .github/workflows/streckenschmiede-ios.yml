@@ -17,7 +17,7 @@ concurrency:
 jobs:
   build-signed-ipa:
     runs-on: macos-15-intel
-    timeout-minutes: 60
+    timeout-minutes: 90
     environment: apple-signing
     steps:
       - name: Require existing Apple signing credentials

@@ -228,16 +228,19 @@ Workflow: `.github/workflows/streckenschmiede-ios.yml`
 Die Pipeline nutzt die vorhandene GitHub-Environment `apple-signing` mit `IOS_DISTRIBUTION_P12_BASE64`, `IOS_P12_PASSWORD` und `IOS_ADHOC_PROFILE_BASE64`. Bundle-ID und Team-ID werden aus dem bestehenden Profil übernommen; dadurch ersetzt die App die frühere Werkbeleg-/LoRaLab-Test-App. Nach Compiler-, Profil- und Signaturprüfung werden IPA, Manifest und Store gemeinsam über GitHub Pages veröffentlicht. Ein fehlgeschlagener Build überschreibt den letzten funktionierenden Store nicht.
 
 Geräte-Compile und signiertes Archiv teilen denselben temporären Derived-Data-
-Pfad. Zusammen mit dem 60-Minuten-Limit verhindert dies, dass die langsamen
+Pfad. Zusammen mit dem 90-Minuten-Limit verhindert dies, dass die langsamen
 Intel-Runner einen bereits erfolgreich kompilierten Stand nur wegen einer
 doppelten Release-Kompilierung kurz vor der Signatur abbrechen.
+Die Grenze wurde nach CI-Lauf 141 von 60 auf 90 Minuten angehoben: Der Lauf
+bestand Fahrtdetail-Referenztest, Simulator und unsigned Geräte-Compile, wurde
+aber erst während des noch laufenden signierten Archivs zeitlich abgebrochen.
 Der zusätzliche Screenshot- und unsigned Diagnose-Upload ist fehlertolerant,
 weil GitHubs separater Artefaktdienst in Build 112 nach erfolgreich erzeugtem
 Screenshot ausschließlich beim Upload ausfiel. Die lokale Screenshot-Datei
 wird weiterhin in das abschließende Pages-Paket aufgenommen; dessen Upload und
 die Signatur-/OTA-Prüfung bleiben releasekritisch.
 
-Version 2.28.0, Build 140 ist der aktuelle signierte Referenzstand. Der
+Version 2.28.0, Build 140 ist bis zum Abschluss des 2.29.0-Laufs der aktuelle signierte Referenzstand. Der
 [Workflow](https://github.com/p1337/meshtastic-backend/actions/runs/42518718018)
 bestand einschließlich Simulator, Geräte-Compile, Archiv, Apple-Signatur,
 Export und Pages-Deployment. Der öffentliche Wiederabruf bestätigte Bundle

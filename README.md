@@ -107,12 +107,16 @@ Jeder Push auf `streckenschmiede-ios` oder `master` mit App-/Workflow-
 4. Validiert Bundle-ID, Profil, Ablaufdatum und die tatsächliche Apple-Code-Signatur mit [package_release.py](Streckenschmiede/scripts/package_release.py).
 5. Generiert `index.html`, `Streckenschmiede.ipa`, `manifest.plist`, `release.json`; veröffentlicht das Paket mit GitHub Pages **nur nach erfolgreicher Signaturprüfung**.
 
-Der macOS-Build darf bis zu 60 Minuten laufen. Simulator, Geräte-Compile und
+Der macOS-Build darf bis zu 90 Minuten laufen. Simulator, Geräte-Compile und
 signiertes Archiv schwanken auf den bereitgestellten Intel-Runnern; das frühere
 45-Minuten-Limit hat Build 111 trotz erfolgreicher Syntax-, Unit-, Simulator-
 und Geräteprüfung während des erneut kompilierten Archivs abgebrochen. Das
 Archiv verwendet deshalb jetzt denselben Derived-Data-Pfad wie der unmittelbar
-vorherige Geräte-Compile und erhält zusätzlich genügend Zeitreserve.
+vorherige Geräte-Compile und erhält zusätzlich genügend Zeitreserve. Build 141
+bestand bereits alle neuen Fahrtdetailtests, den Simulatorstart und den
+unsigned Geräte-Compile, wurde aber nach 60 Minuten im noch laufenden signierten
+Archiv abgebrochen. Die 90-Minuten-Grenze ist die daraus abgeleitete harte
+Fehlergrenze; sie macht einen hängenden Build weiterhin sichtbar.
 Eigenständige Screenshot- und unsigned Diagnose-Artefakte sind dabei bewusst
 nicht releasekritisch: Build 112 hatte die Simulator-App und den Screenshot
 erfolgreich erzeugt, wurde aber allein durch einen vorübergehenden Timeout des
