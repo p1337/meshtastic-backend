@@ -176,8 +176,21 @@ Device-Info, einen größenbegrenzten Protobuf-Wire-Decoder, Batterie/Identität
 zwei getrennte Zuordnungen und Tastenzustände, begrenzten Reconnect sowie den
 Sitzungsautomaten. Malforme, gekürzte, doppelte oder fehlende Bitmaps schlagen
 geschlossen fehl und dürfen niemals einen Tastendruck erzeugen. Diese reine
-Stufe besitzt weder `CBCentralManager` noch einen FTMS-Control-Point. BLE-
-Transport, Persistenz im `SensorHub` und reale Click-Hardware sind noch offen.
+Stufe besitzt weder `CBCentralManager` noch einen FTMS-Control-Point.
+
+Der BLE-Adapter läuft inzwischen im bereits vorhandenen einzelnen `SensorHub`;
+es gibt absichtlich keinen zweiten Central Manager. Er erkennt belegte
+Herstellerkennung, Namen oder Dienst, entdeckt ausschließlich die bekannten
+Click-Dienste zusätzlich zu den Standardsensoren, verlangt sowohl Notify als
+auch Indicate und sendet ausschließlich die zwei Werte der Schreib-Whitelist.
+GATT- und Handshake-Fristen, eine auf vier Einträge begrenzte
+Write-without-response-Warteschlange und maximal acht exponentielle
+Reconnect-Versuche verhindern Endlosschleifen. Die Links-/Rechts-Zuordnung
+wird aus der Herstellerkennung vorgeschlagen, als Controller-UUID persistiert
+und kann in der Indoor-Gerätezeile bewusst ersetzt werden. Sitzung, letzte
+gültige Taste, Akku, Firmware, Hardware und Fehler sind dort sichtbar. Dieser
+Transport hat weiterhin keinen FTMS-Schreibzugriff; die reale Zwei-Click-
+Hardware- und 60-Minuten-Abnahme ist offen.
 
 Click-Tasten erzeugen ausschließlich `ClickGearIntent`-Ereignisse. Das reine
 Gangmodell akzeptiert 2 bis 64 streng steigende Übersetzungen, begrenzt

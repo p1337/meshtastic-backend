@@ -61,7 +61,9 @@ Verbindlicher Gesamtumfang und Abnahmestatus: [TODO.md](TODO.md) · Technische Z
   samt GPX erst nach Bestätigung; der aus der bestehenden ClickBridge-Arbeit
   übernommene Click-V2-Kern dekodiert Tasten und Batterie defensiv, verwaltet
   zwei getrennte Controller und erzeugt ausschließlich virtuelle
-  Gangwünsche für `TrainerCore` – BLE-Anbindung und Hardwareabnahme fehlen noch
+  Gangwünsche für `TrainerCore`; der vorhandene `SensorHub` übernimmt nun auch
+  den begrenzten BLE-Lebenszyklus, feste Links-/Rechts-Zuordnung und sichtbare
+  Tasten-/Geräteinfos. FTMS-Übersetzung und reale Hardwareabnahme fehlen noch
 
 Die Profiltypen decken Rennrad, Gravel, Cyclocross, Triathlon, Bahn/Fixie,
 MTB-Varianten, Trekking, City, Reise, Hybrid, Lastenrad, Falt-/Kinder-/BMX-,
