@@ -409,6 +409,20 @@ Cache. Löschen benötigt eine Bestätigung, validiert den sicheren Dateinamen u
 entfernt erst die GPX und anschließend atomar den Historieneintrag; bei einem
 Dateifehler darf kein falscher Erfolg angezeigt werden.
 
+Die erste Fahrtdetailstufe liest ebenfalls ausschließlich diese referenzierte
+GPX und erzeugt mit `RideDetailSeriesBuilder` eine begrenzte, neu ableitbare
+Diagrammreihe. Zeit und kumulierte Distanz sind umschaltbare gemeinsame
+X-Achsen; Höhe, Geschwindigkeit, Herzfrequenz, Kadenz und Leistung werden nur
+angezeigt, wenn die GPX echte Werte oder eine aus zwei gültig zeitgestempelten
+Punkten plausibel ableitbare Geschwindigkeit besitzt. Tracksegmentgrenzen
+werden nicht durch eine erfundene Distanz oder Geschwindigkeit verbunden,
+nicht monotone Zeiten laufen niemals rückwärts und Werte außerhalb defensiver
+Grenzen bleiben leer. Zusammenfassungen entstehen vor der auf 1.800 Punkte
+begrenzten Darstellung; Anfang und Ende bleiben erhalten. Die Karte verwendet
+höchstens 4.000 Koordinaten als UI-Ableitung. GPX und Archivmetadaten bleiben
+unverändert und können nach späteren Algorithmusänderungen neu ausgewertet
+werden.
+
 ## Musik und Audio
 
 Musik ist ein optionales, standardmäßig ausgeschaltetes Cockpit-Modul. Nur die

@@ -23,7 +23,10 @@ Native iPhone- und später Apple-TV-App für Fahrradaufzeichnung und Indoor-Trai
   Karten-Vorschau mit orangefarbener GPX-Linie und Datenkarte. Abgeschlossene
   Einträge lassen sich nach Bestätigung transaktional samt GPX löschen; eine
   gerade laufende Fahrt bleibt geschützt. Mehrere ausdrücklich gestoppte
-  Fahrten desselben Tages erhalten getrennte IDs und GPX-Dateien
+  Fahrten desselben Tages erhalten getrennte IDs und GPX-Dateien. Aus beiden
+  Historienlisten öffnet eine Fahrtdetailansicht dieselbe GPX als interaktive
+  Karte und als umschaltbare Zeit-/Distanzdiagramme für Höhe, Tempo, Puls,
+  Trittfrequenz und Leistung; fehlende Sensorreihen werden nicht vorgetäuscht
 - Einstellbare GPS-Auto-Pause: Geschwindigkeit und Verzögerung sind wählbar,
   Wiederanfahren setzt automatisch fort, und eine manuelle Pause kann durch
   Bewegung niemals aufgehoben werden; reale Stop-and-go-Testfahrt steht aus
@@ -195,7 +198,8 @@ Native iPhone- und später Apple-TV-App für Fahrradaufzeichnung und Indoor-Trai
 - Zielnavigation mit Radweg-/Straßenprofilen, Apple-Fahrradrouting und OSM/Valhalla
 - Reale Abnahme der GPS-Aufzeichnung bei gesperrtem Display und nach einem
   erzwungenen App-/Telefonneustart
-- Persistente Fahrtenbibliothek
+- Vollständige benannte Fahrtenbibliothek mit Fotos, Korrektur und Backup; die
+  lokale Historie, Indoor-Kartenbibliothek und erste Diagrammdetails sind vorhanden
 - Benannte, segmentierte Strecken statt der derzeitigen Tagesfahrten sowie
   persistierte Sensorzusammenfassungen für die Indoor-Streckenbibliothek
 - Apple-Watch-Begleit-App, HealthKit-Workout/-Route und Übergabe an Apple Fitness

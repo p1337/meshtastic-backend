@@ -69,6 +69,9 @@ Verbindlicher Gesamtumfang und Abnahmestatus: [TODO.md](TODO.md) · Technische Z
   damit der Countdown keinen festen Synchronisierungsfehler verursacht;
   atomare Notfall-Wiederherstellung, Distanz und Tages-GPX-Export; Planung,
   Import, Teilen und Kamera-Sync liegen außerhalb der störungsfreien Fahrkarte;
+  Fahrtdetails öffnen die gespeicherte GPX mit interaktiver Karte sowie
+  umschaltbaren Zeit-/Distanzdiagrammen für Höhe, Tempo, Puls, Kadenz und
+  Leistung, ohne fehlende Sensorwerte zu erfinden;
   ein ausführliches, versionsbezogenes Changelog ist direkt in den
   Einstellungen lesbar
 - **Indoor:** gleichzeitige BLE-Sensorverbindungen mit Puls, Tempo,

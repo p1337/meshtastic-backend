@@ -1,5 +1,21 @@
 # Streckenschmiede – Changelog
 
+## 2.29.0 – Fahrtdetails mit Karte und Diagrammen
+
+- Historie und Indoor-Streckenbibliothek öffnen jede gespeicherte Fahrt jetzt
+  in einer gemeinsamen Detailansicht. Sie zeigt die lokale GPX als interaktive
+  Karte sowie Distanz, Fahrt/Pause, Durchschnitt, Maximum und Auf-/Abstieg.
+- Höhenprofil, Geschwindigkeit, Herzfrequenz, Trittfrequenz und Leistung
+  erscheinen als eigene Diagramme. Eine gemeinsame Umschaltung wechselt alle
+  X-Achsen zwischen Fahrtzeit und zurückgelegter Distanz; nicht vorhandene
+  Sensorreihen werden nicht als Nullwerte vorgetäuscht.
+- Der reine Auswertungskern verbindet getrennte GPX-Tracksegmente weder durch
+  Distanz noch Tempo, lässt nicht monotone Zeitstempel nicht rückwärts laufen,
+  verwirft unplausible Werte und begrenzt die UI auf 1.800 repräsentative
+  Diagrammpunkte. Referenztests prüfen Ableitung, Grenzen und Reduktion.
+- Echte iPhone-, sehr-große-GPX-, Dynamic-Type- und VoiceOver-Abnahme steht
+  noch aus. Der signierte OTA-Nachweis folgt mit dem Release-Build.
+
 ## 2.28.0 – eigener Dateien-/iCloud-Musikplayer
 
 ### Lokale Musik ohne Konto
