@@ -104,6 +104,10 @@ Native iPhone- und später Apple-TV-App für Fahrradaufzeichnung und Indoor-Trai
   suchen, Apple-Fahrradrouten ab aktueller GPS-Position einschließlich
   verfügbarer Alternativen gemeinsam auf der Karte vergleichen, über große
   nummerierte Kartenpunkte auswählen und die ausgewählte Linie übernehmen
+- Langdruck auf Apple- oder OSM-Karte: Kartenpunkt ausdrücklich als Ziel,
+  Zwischenziel einer aktiven Route oder dauerhaft lokalen Wegpunkt übernehmen;
+  Marker werden validiert und atomar gespeichert, Löschen/Umbenennen sowie
+  mehrere sortierbare Zwischenziele folgen
 - Erste Live-Routenführung für Apple- und GPX-Linien: Fortschritt auf der
   Geometrie, nächstes Apple-Manöver samt Entfernung, Restdistanz, anteilige
   Restzeit und sichtbare Abweichung ab 60 Metern; die aktive Route und ihre

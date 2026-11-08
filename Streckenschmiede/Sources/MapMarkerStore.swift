@@ -1,0 +1,108 @@
+import Foundation
+
+enum SavedMapMarkerKind: String, Codable, CaseIterable, Sendable {
+    case destination
+    case intermediate
+    case waypoint
+}
+
+struct SavedMapMarker: Codable, Equatable, Identifiable, Sendable {
+    let id: UUID
+    var title: String
+    let latitude: Double
+    let longitude: Double
+    let kind: SavedMapMarkerKind
+    let createdAt: Date
+}
+
+private struct StoredMapMarkerEnvelope: Codable {
+    let schemaVersion: Int
+    let markers: [SavedMapMarker]
+}
+
+enum MapMarkerStore {
+    private static let schemaVersion = 1
+    private static let maximumFileBytes = 1 * 1_024 * 1_024
+    private static let maximumMarkers = 500
+
+    static func load(from url: URL = defaultURL()) throws -> [SavedMapMarker] {
+        guard FileManager.default.fileExists(atPath: url.path) else { return [] }
+        let values = try url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
+        guard values.isRegularFile == true,
+              let fileSize = values.fileSize,
+              fileSize > 0,
+              fileSize <= maximumFileBytes else {
+            throw storeError("Ungültige oder zu große Markierungsdatei")
+        }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .millisecondsSince1970
+        let envelope = try decoder.decode(
+            StoredMapMarkerEnvelope.self,
+            from: Data(contentsOf: url, options: [.mappedIfSafe])
+        )
+        guard envelope.schemaVersion == schemaVersion else {
+            throw storeError("Unbekannte Markierungsdatei-Version")
+        }
+        try validate(envelope.markers)
+        return envelope.markers.sorted { $0.createdAt < $1.createdAt }
+    }
+
+    static func save(
+        _ markers: [SavedMapMarker],
+        to url: URL = defaultURL()
+    ) throws {
+        try validate(markers)
+        let envelope = StoredMapMarkerEnvelope(
+            schemaVersion: schemaVersion,
+            markers: markers
+        )
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .millisecondsSince1970
+        encoder.outputFormatting = [.sortedKeys]
+        let data = try encoder.encode(envelope)
+        guard data.count <= maximumFileBytes else {
+            throw storeError("Zu viele Markierungen zum sicheren Speichern")
+        }
+        try FileManager.default.createDirectory(
+            at: url.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        try data.write(to: url, options: .atomic)
+    }
+
+    static func defaultURL() -> URL {
+        let root = FileManager.default.urls(
+            for: .applicationSupportDirectory,
+            in: .userDomainMask
+        ).first ?? FileManager.default.temporaryDirectory
+        return root
+            .appendingPathComponent("Streckenschmiede", isDirectory: true)
+            .appendingPathComponent("map-markers-v1.json", isDirectory: false)
+    }
+
+    private static func validate(_ markers: [SavedMapMarker]) throws {
+        guard markers.count <= maximumMarkers else {
+            throw storeError("Es können höchstens \(maximumMarkers) Markierungen gespeichert werden")
+        }
+        guard Set(markers.map(\.id)).count == markers.count else {
+            throw storeError("Markierungs-IDs müssen eindeutig sein")
+        }
+        for marker in markers {
+            guard marker.title.count <= 200,
+                  marker.latitude.isFinite,
+                  marker.longitude.isFinite,
+                  (-90...90).contains(marker.latitude),
+                  (-180...180).contains(marker.longitude) else {
+                throw storeError("Markierung enthält ungültige Daten")
+            }
+        }
+    }
+
+    private static func storeError(_ message: String) -> NSError {
+        NSError(
+            domain: "Streckenschmiede.MapMarkerStore",
+            code: 1,
+            userInfo: [NSLocalizedDescriptionKey: message]
+        )
+    }
+}

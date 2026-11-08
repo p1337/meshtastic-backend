@@ -417,11 +417,23 @@ voraussichtlich ein angepasstes Provisioning-Profil voraus. Game Center wird
 nicht als Transport missbraucht: `GKMatch` ist für aktive Multiplayer-Spiele,
 nicht für dauerhafte Hintergrund-Ortung vorgesehen.
 
-Ein Karten-Langdruck erzeugt zunächst einen lokalen, persistenten
-`SavedMapMarker`. Die anschließende ausdrückliche Aktion wandelt ihn in Ziel,
-geordnetes Zwischenziel oder unabhängigen Wegpunkt um. Routing besitzt Ziel und
-Zwischenziele; Wegpunkte bleiben lokale Referenzen und verändern eine aktive
-Route nicht ohne weitere Nutzeraktion.
+Der gemeinsame `MKMapView`-Unterbau für Apple- und OSM-Darstellung erkennt
+einen Karten-Langdruck und übergibt nur die validierte Koordinate an SwiftUI.
+Erst eine ausdrückliche Auswahl erzeugt einen `SavedMapMarker`; Abbrechen
+schreibt nichts. `MapMarkerStore` validiert Koordinaten, eindeutige IDs und
+Textgrenzen, begrenzt die Datei auf 500 Einträge beziehungsweise 1 MB und
+ersetzt sie atomar. Dadurch überstehen Ziel-, Zwischenziel- und unabhängige
+Wegpunkt-Marker einen Relaunch, ohne eine zweite Kartenimplementierung.
+
+**Als Ziel** öffnet den vorhandenen Apple-Routenvergleich direkt am gewählten
+Kartenpunkt. **Als Zwischenziel** ist nur mit aktiver Route verfügbar und
+berechnet von der aktuellen GPS-Position zwei Apple-Fahrradabschnitte: zum
+Zwischenziel und von dort zum bisherigen Endziel. Geometrie, Entfernung, Zeit
+und Manöver werden zu einer neuen aktiven Route verbunden und über den
+vorhandenen `RoutePlanStore` gesichert. **Als Wegpunkt** verändert die Route
+nicht. Mehrere geordnete Zwischenziele, Umbenennen, Löschen, Sortieren und
+Backup bleiben getrennte Folgeschritte; der erste Schritt behauptet diese
+Funktionen nicht.
 
 Primärquellen:
 

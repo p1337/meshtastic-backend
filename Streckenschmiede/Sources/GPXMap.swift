@@ -14,10 +14,12 @@ extension UTType {
 struct LiveRideMap: View {
     let coordinates: [CLLocationCoordinate2D]
     let plannedRoute: [CLLocationCoordinate2D]
+    let savedMarkers: [SavedMapMarker]
     let currentCoordinate: CLLocationCoordinate2D?
     let speedKmh: Double
     let courseDegrees: Double?
     let bottomOverlayHeight: CGFloat
+    let onLongPress: (CLLocationCoordinate2D) -> Void
 
     @AppStorage("rideMapZoomMeters") private var rideMapZoomMeters = 1_500.0
     @AppStorage("rideMapAutoZoom") private var rideMapAutoZoom = true
@@ -150,11 +152,13 @@ struct LiveRideMap: View {
                 nativeStyle: .standard,
                 coordinates: coordinates,
                 plannedRoute: plannedRoute,
+                savedMarkers: savedMarkers,
                 currentCoordinate: displayedCoordinate,
                 courseDegrees: courseDegrees,
                 cameraTarget: rasterCameraTarget,
                 cameraRevision: cameraRevision,
                 showsTraffic: showsTrafficOnCurrentLayer,
+                onLongPress: onLongPress,
                 followsPosition: $followsPosition
             )
         case .cycleOSM:
@@ -164,11 +168,13 @@ struct LiveRideMap: View {
                 nativeStyle: .standard,
                 coordinates: coordinates,
                 plannedRoute: plannedRoute,
+                savedMarkers: savedMarkers,
                 currentCoordinate: displayedCoordinate,
                 courseDegrees: courseDegrees,
                 cameraTarget: rasterCameraTarget,
                 cameraRevision: cameraRevision,
                 showsTraffic: showsTrafficOnCurrentLayer,
+                onLongPress: onLongPress,
                 followsPosition: $followsPosition
             )
         case .openCycleMap:
@@ -179,11 +185,13 @@ struct LiveRideMap: View {
                     nativeStyle: .standard,
                     coordinates: coordinates,
                     plannedRoute: plannedRoute,
+                    savedMarkers: savedMarkers,
                     currentCoordinate: displayedCoordinate,
                     courseDegrees: courseDegrees,
                     cameraTarget: rasterCameraTarget,
                     cameraRevision: cameraRevision,
                     showsTraffic: showsTrafficOnCurrentLayer,
+                    onLongPress: onLongPress,
                     followsPosition: $followsPosition
                 )
             } else {
@@ -201,11 +209,13 @@ struct LiveRideMap: View {
             nativeStyle: nativeMapStyle,
             coordinates: coordinates,
             plannedRoute: plannedRoute,
+            savedMarkers: savedMarkers,
             currentCoordinate: displayedCoordinate,
             courseDegrees: courseDegrees,
             cameraTarget: rasterCameraTarget,
             cameraRevision: cameraRevision,
             showsTraffic: showsTrafficOnCurrentLayer,
+            onLongPress: onLongPress,
             followsPosition: $followsPosition
         )
     }

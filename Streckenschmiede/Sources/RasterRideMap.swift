@@ -34,11 +34,13 @@ struct RasterRideMap: UIViewRepresentable {
     let nativeStyle: NativeRideMapStyle
     let coordinates: [CLLocationCoordinate2D]
     let plannedRoute: [CLLocationCoordinate2D]
+    let savedMarkers: [SavedMapMarker]
     let currentCoordinate: CLLocationCoordinate2D?
     let courseDegrees: Double?
     let cameraTarget: RasterCameraTarget?
     let cameraRevision: Int
     let showsTraffic: Bool
+    let onLongPress: (CLLocationCoordinate2D) -> Void
     @Binding var followsPosition: Bool
 
     func makeCoordinator() -> Coordinator {
@@ -53,6 +55,14 @@ struct RasterRideMap: UIViewRepresentable {
         mapView.showsTraffic = showsTraffic
         mapView.isRotateEnabled = true
         mapView.isPitchEnabled = true
+        let longPress = UILongPressGestureRecognizer(
+            target: context.coordinator,
+            action: #selector(Coordinator.handleLongPress(_:))
+        )
+        longPress.minimumPressDuration = 0.65
+        longPress.allowableMovement = 18
+        longPress.cancelsTouchesInView = false
+        mapView.addGestureRecognizer(longPress)
         let compass = MKCompassButton(mapView: mapView)
         compass.compassVisibility = .visible
         compass.translatesAutoresizingMaskIntoConstraints = false
@@ -71,6 +81,7 @@ struct RasterRideMap: UIViewRepresentable {
         context.coordinator.installMapStyle(on: mapView)
         context.coordinator.updatePolylines(on: mapView)
         context.coordinator.updatePosition(on: mapView)
+        context.coordinator.updateSavedMarkers(on: mapView)
         context.coordinator.applyCameraIfNeeded(on: mapView)
     }
 
@@ -81,8 +92,10 @@ struct RasterRideMap: UIViewRepresentable {
         private var routeOverlay: MKPolyline?
         private var trackOverlay: MKPolyline?
         private var positionAnnotation: RidePositionAnnotation?
+        private var markerAnnotations: [MapMarkerAnnotation] = []
         private var lastRouteSignature: Int?
         private var lastTrackCount = -1
+        private var lastMarkerSignature: Int?
         private var lastCameraRevision = -1
 
         init(parent: RasterRideMap) {
@@ -168,6 +181,40 @@ struct RasterRideMap: UIViewRepresentable {
             updatePositionRotation(on: mapView)
         }
 
+        func updateSavedMarkers(on mapView: MKMapView) {
+            var hasher = Hasher()
+            hasher.combine(parent.savedMarkers.count)
+            for marker in parent.savedMarkers {
+                hasher.combine(marker.id)
+                hasher.combine(marker.title)
+                hasher.combine(marker.kind.rawValue)
+                hasher.combine(Int64((marker.latitude * 1_000_000).rounded()))
+                hasher.combine(Int64((marker.longitude * 1_000_000).rounded()))
+            }
+            let signature = hasher.finalize()
+            guard signature != lastMarkerSignature else { return }
+            mapView.removeAnnotations(markerAnnotations)
+            markerAnnotations = parent.savedMarkers.map {
+                MapMarkerAnnotation(marker: $0)
+            }
+            mapView.addAnnotations(markerAnnotations)
+            lastMarkerSignature = signature
+        }
+
+        @objc func handleLongPress(_ recognizer: UILongPressGestureRecognizer) {
+            guard recognizer.state == .began,
+                  let mapView = recognizer.view as? MKMapView else { return }
+            let coordinate = mapView.convert(
+                recognizer.location(in: mapView),
+                toCoordinateFrom: mapView
+            )
+            guard coordinate.latitude.isFinite,
+                  coordinate.longitude.isFinite,
+                  (-90...90).contains(coordinate.latitude),
+                  (-180...180).contains(coordinate.longitude) else { return }
+            parent.onLongPress(coordinate)
+        }
+
         func applyCameraIfNeeded(on mapView: MKMapView) {
             guard lastCameraRevision != parent.cameraRevision,
                   let target = parent.cameraTarget,
@@ -251,6 +298,29 @@ struct RasterRideMap: UIViewRepresentable {
         }
 
         func mapView(_ mapView: MKMapView, viewFor annotation: MKAnnotation) -> MKAnnotationView? {
+            if let mapMarker = annotation as? MapMarkerAnnotation {
+                let identifier = "saved-map-marker"
+                let view = mapView.dequeueReusableAnnotationView(
+                    withIdentifier: identifier
+                ) as? MKMarkerAnnotationView ?? MKMarkerAnnotationView(
+                    annotation: annotation,
+                    reuseIdentifier: identifier
+                )
+                view.annotation = annotation
+                view.canShowCallout = true
+                switch mapMarker.marker.kind {
+                case .destination:
+                    view.markerTintColor = .systemGreen
+                    view.glyphImage = UIImage(systemName: "flag.checkered")
+                case .intermediate:
+                    view.markerTintColor = .systemOrange
+                    view.glyphImage = UIImage(systemName: "signpost.right.fill")
+                case .waypoint:
+                    view.markerTintColor = .systemOrange
+                    view.glyphImage = UIImage(systemName: "mappin")
+                }
+                return view
+            }
             guard annotation is RidePositionAnnotation else { return nil }
             let identifier = "ride-position"
             let view = mapView.dequeueReusableAnnotationView(withIdentifier: identifier)
@@ -289,6 +359,20 @@ struct RasterRideMap: UIViewRepresentable {
             let rotation = (course - mapView.camera.heading) * .pi / 180
             arrow.transform = CGAffineTransform(rotationAngle: rotation)
         }
+    }
+}
+
+private final class MapMarkerAnnotation: NSObject, MKAnnotation {
+    let marker: SavedMapMarker
+    @objc dynamic var coordinate: CLLocationCoordinate2D
+    var title: String? { marker.title }
+
+    init(marker: SavedMapMarker) {
+        self.marker = marker
+        coordinate = CLLocationCoordinate2D(
+            latitude: marker.latitude,
+            longitude: marker.longitude
+        )
     }
 }
 
