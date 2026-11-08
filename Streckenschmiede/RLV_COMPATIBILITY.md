@@ -12,6 +12,12 @@ Die erste herstellerübergreifende Stufe ist ein Video mit einer zeitlich passen
 - Video- und GPX-Start müssen zeitlich zugeordnet sein. Streckenschmiede verwendet zusätzlich seine QR-/Timecode-Anker und darf einen Offset beziehungsweise eine Driftkorrektur speichern.
 - Fehlende Höhe, unplausible Zeitfolgen, GPS-Lücken und Sprünge werden sichtbar gemeldet; sie dürfen nicht stillschweigend zu Trainerkommandos werden.
 
+Der gemeinsame `GPXCodec` deckt inzwischen die Datei-Grundlage dieses
+Korridors ab: GPX 1.0/1.1, Tracksegmente, Zeit und Höhe werden begrenzt und
+referenzgetestet gelesen, GPX 1.1 ebenso geschrieben. Videozuordnung,
+Lücken-/Sprungbewertung für Trainerziele und der eigentliche RLV-Player sind
+damit ausdrücklich noch nicht implementiert.
+
 BigRingVR dokumentiert genau diesen kleinsten gemeinsamen Importumfang: Video und GPX/RLV/PGMF mit gleichem Basisnamen, H.264/H.265 in MP4/AVI, Zeitstempel in jedem GPX-Trackpunkt und synchroner Start. Damit kann Streckenschmiede kompatible, eigene Video-/GPX-Paare erzeugen, ohne ein proprietäres Tacx-Format zu erfinden.
 
 ## Tacx-RLV/PGMF

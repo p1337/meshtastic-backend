@@ -479,21 +479,8 @@ enum RideMapLayer: String, CaseIterable, Identifiable {
     }
 }
 
-final class GPXParser: NSObject, XMLParserDelegate {
-    private(set) var coordinates: [CLLocationCoordinate2D] = []
-    private var lat: Double?
-    private var lon: Double?
-    func parser(_ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?,
-                qualifiedName qName: String?, attributes attributeDict: [String : String] = [:]) {
-        if elementName == "trkpt" || elementName == "rtept" {
-            lat = attributeDict["lat"].flatMap(Double.init)
-            lon = attributeDict["lon"].flatMap(Double.init)
-            if let lat, let lon, (-90...90).contains(lat), (-180...180).contains(lon) {
-                coordinates.append(CLLocationCoordinate2D(latitude: lat, longitude: lon))
-            }
-        }
-    }
-    static func load(_ url: URL) throws -> [CLLocationCoordinate2D] {
+enum GPXParser {
+    static func loadDocument(_ url: URL) throws -> GPXDocument {
         let granted = url.startAccessingSecurityScopedResource()
         defer { if granted { url.stopAccessingSecurityScopedResource() } }
         let values = try url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
@@ -501,19 +488,18 @@ final class GPXParser: NSObject, XMLParserDelegate {
             throw NSError(domain: "Streckenschmiede", code: 2,
                           userInfo: [NSLocalizedDescriptionKey: "Die Auswahl ist keine GPX-Datei"])
         }
-        if let fileSize = values.fileSize, fileSize > 50 * 1_024 * 1_024 {
+        if let fileSize = values.fileSize, fileSize > GPXCodec.maximumByteCount {
             throw NSError(domain: "Streckenschmiede", code: 3,
                           userInfo: [NSLocalizedDescriptionKey: "GPX-Datei ist größer als 50 MB"])
         }
         let data = try Data(contentsOf: url)
-        let delegate = GPXParser()
-        let parser = XMLParser(data: data)
-        parser.delegate = delegate
-        guard parser.parse(), !delegate.coordinates.isEmpty else {
-            throw NSError(domain: "Streckenschmiede", code: 1,
-                          userInfo: [NSLocalizedDescriptionKey: "GPX enthält keine gültigen Streckenpunkte"])
+        return try GPXCodec.parse(data: data)
+    }
+
+    static func load(_ url: URL) throws -> [CLLocationCoordinate2D] {
+        try loadDocument(url).primaryRoutePoints.map {
+            CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude)
         }
-        return delegate.coordinates
     }
 }
 

@@ -8,8 +8,22 @@ Streckenschmiede registriert `com.topografix.gpx` als importierten Dokumenttyp u
 
 - iOS zeigt Streckenschmiede dadurch in „Öffnen mit“ beziehungsweise im Teilen-Menü für GPX an.
 - iOS besitzt für GPX keine vom Nutzer festlegbare systemweite Standard-App-Kategorie wie Browser oder E-Mail. `LSHandlerRank` verbessert die Zuordnung, erzwingt aber keine Auswahl gegen den Willen des Nutzers.
-- Sicherheitsbereich der ersten Stufe: reguläre Datei, maximal 50 MB, valide Track-/Routenpunkte und gültige Koordinaten.
-- Der nächste Parserausbau muss GPX 1.0/1.1, Tracksegmente, Route, Wegpunkte, Zeit, Höhe und bekannte Extensions erhalten, statt nur eine Koordinatenliste zu erzeugen.
+- Sicherheitsbereich: reguläre Datei, maximal 50 MB und 250.000 gültige
+  Punkte; externe Entitäten bleiben aus. Ungültige Koordinaten werden nicht in
+  die Navigation übernommen, Dateien ohne gültigen Track oder gültige Route
+  werden abgelehnt.
+- `GPXCodec` verarbeitet GPX 1.0/1.1 einschließlich Namespace-Präfixen,
+  getrennten Tracksegmenten, Routen, Wegpunkten, Namen, Zeit, Höhe und den
+  bekannten Feldern Herzfrequenz, Kadenz, Temperatur, Leistung und
+  Geschwindigkeit. Der Dokumentkern behält diese Werte; die erste Navigation
+  folgt bevorzugt allen Tracksegmenten und sonst der Route. Unbekannte
+  Extensions werden noch nicht verlustfrei durch einen App-Roundtrip getragen.
+- Derselbe Kern erzeugt den atomaren GPX-1.1-Tagesexport. Er schreibt pro
+  Fahrpunkt UTC-Zeit, nur bei gültiger vertikaler Messung die Höhe und bei
+  vorhandener GPS-Messung die Geschwindigkeit. Import-/Export-Referenztests
+  umfassen beide Versionen, Namespace-Präfixe, mehrere Segmente,
+  XML-Escaping und geschlossene Fehlerfälle; realer WhatsApp-/Komoot-/Dateien-
+  Austausch und Gegenprüfung in unabhängigen Werkzeugen bleiben offen.
 
 Apple beschreibt die Zuordnung über `CFBundleDocumentTypes`/UTI und den SwiftUI-Empfang über `onOpenURL`.
 

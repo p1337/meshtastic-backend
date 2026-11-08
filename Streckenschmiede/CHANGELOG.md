@@ -1,6 +1,29 @@
 # Streckenschmiede – Changelog
 
-## 2.26.0 – aktueller Entwicklungsstand
+## 2.27.0 – aktueller Entwicklungsstand
+
+### GPX 1.0/1.1 mit gemeinsamem Import-/Exportkern
+
+- Dateien, „Öffnen mit“ und Share Sheet verwenden jetzt denselben begrenzten
+  GPX-Kern. Er versteht GPX 1.0 und 1.1 auch mit Namespace-Präfixen, bewahrt
+  getrennte Tracksegmente, Routen, Wegpunkte, Namen, Zeit und Höhe im
+  Dokumentmodell und übernimmt ausschließlich gültige Koordinaten.
+- Bekannte Trackpunktfelder für Herzfrequenz, Kadenz, Temperatur, Leistung und
+  Geschwindigkeit werden gelesen und wieder geschrieben. Für die Navigation
+  gewinnt ein vorhandener Track; fehlt er, wird die GPX-Route verwendet.
+  Unbekannte Extensions werden noch nicht verlustfrei durch einen vollständigen
+  App-Roundtrip getragen.
+- Der Tagesexport nutzt denselben Kern statt handgebauter XML-Zeichenketten und
+  schreibt GPX 1.1 atomar mit UTC-Zeit, nur belastbarer Höhe und vorhandener
+  GPS-Geschwindigkeit. Dateien sind auf 50 MB und 250.000 Punkte begrenzt;
+  externe XML-Entitäten bleiben deaktiviert.
+- Referenztests prüfen GPX 1.0/1.1, Präfixe, mehrere Tracksegmente,
+  Route-/Wegpunkt-Metadaten, bekannte Extensions, ungültige Koordinaten,
+  XML-Escaping, geschlossene Fehlerfälle und Export/Import-Roundtrip. Echter
+  WhatsApp-/Komoot-/Dateien-Austausch sowie unabhängige Werkzeugprüfung bleiben
+  offen.
+
+## 2.26.0
 
 ### Robuste Live-Steigung im Outdoor-Cockpit
 

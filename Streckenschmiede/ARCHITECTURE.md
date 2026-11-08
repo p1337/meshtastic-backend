@@ -290,7 +290,20 @@ abgenommen werden.
 
 Die Provider-URL ist konfigurierbar und nicht fest an einen öffentlichen Demo-Dienst gekoppelt. Produktionsbetrieb benötigt einen verlässlich betriebenen oder beauftragten Valhalla-Dienst.
 
-GPX ist zugleich die erste Interoperabilitätsschicht zu WhatsApp, Dateien und Komoot. Die App registriert einen GPX-Dokumenttyp und verarbeitet externe Dokument-URLs über denselben Parser wie den Dateiauswahldialog. Eine Kontosynchronisation mit Komoot wird nicht aus undokumentierten Web-Endpunkten gebaut; bis zu einer offiziellen Partnervereinbarung bleibt es beim lokalen Dateiaustausch.
+GPX ist zugleich die erste Interoperabilitätsschicht zu WhatsApp, Dateien und
+Komoot. Die App registriert einen GPX-Dokumenttyp und verarbeitet externe
+Dokument-URLs über denselben Parser wie den Dateiauswahldialog. `GPXCodec` ist
+der einzige Import-/Exportkern: Er begrenzt Datei- und Punktzahl, deaktiviert
+externe XML-Entitäten, versteht GPX 1.0/1.1 samt Namespace-Präfixen und hält
+Tracksegmente, Routen, Wegpunkte, Namen, Zeit, Höhe sowie bekannte
+Herzfrequenz-, Kadenz-, Temperatur-, Leistungs- und Geschwindigkeitsfelder in
+einem Foundation-Modell. Die Kartenintegration projiziert daraus bewusst nur
+die bevorzugte Track- beziehungsweise ersatzweise Routengeometrie; sie besitzt
+keinen zweiten XML-Parser. Tagesfahrten werden über denselben Kern atomar als
+GPX 1.1 geschrieben. Unbekannte Extensions bleiben eine spätere verlustfreie
+Roundtrip-Stufe. Eine Kontosynchronisation mit Komoot wird nicht aus
+undokumentierten Web-Endpunkten gebaut; bis zu einer offiziellen
+Partnervereinbarung bleibt es beim lokalen Dateiaustausch.
 
 Kartenanzeige und Routing sind getrennt. Apple MapKit bleibt die sichere Standarddarstellung. Eine OSM-Darstellung benötigt sichtbare Attribution und einen geeigneten Vector-Tile-Anbieter oder eigene Kacheln. Die öffentlichen `tile.openstreetmap.org`-Server erlauben kein Offline-Prefetch und bieten keine Verfügbarkeitsgarantie; deshalb werden sie nicht als Offline-Backend verwendet.
 

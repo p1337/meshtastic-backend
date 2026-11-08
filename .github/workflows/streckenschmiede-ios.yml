@@ -51,6 +51,10 @@ jobs:
         run: |
           xcrun swiftc Streckenschmiede/Sources/RideSessionEngine.swift Streckenschmiede/Sources/RideGradeEstimator.swift Streckenschmiede/Tests/RideGradeEstimatorSelfTest.swift -o "$RUNNER_TEMP/ride-grade-tests"
           "$RUNNER_TEMP/ride-grade-tests"
+      - name: Test robust GPX 1.0 and 1.1 import and export
+        run: |
+          xcrun swiftc Streckenschmiede/Sources/GPXCodec.swift Streckenschmiede/Tests/GPXCodecSelfTest.swift -o "$RUNNER_TEMP/gpx-codec-tests"
+          "$RUNNER_TEMP/gpx-codec-tests"
       - name: Test automatic pause and manual precedence
         run: |
           xcrun swiftc Streckenschmiede/Sources/AutoPauseController.swift Streckenschmiede/Tests/AutoPauseControllerSelfTest.swift -o "$RUNNER_TEMP/auto-pause-tests"

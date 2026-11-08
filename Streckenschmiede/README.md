@@ -51,7 +51,15 @@ Native iPhone- und später Apple-TV-App für Fahrradaufzeichnung und Indoor-Trai
   werden Helligkeit und Sperrverhalten wiederhergestellt. Der QR-Zeitanker
   entsteht erst beim tatsächlichen Belichtungsbeginn; erneutes Filmen erzeugt
   eine neue Sequenz statt einen zeitlich veralteten Code wiederzuverwenden
-- GPX-Import aus Dateien sowie Empfang über „Öffnen mit“/Teilen aus WhatsApp, Komoot und anderen Apps
+- Ein gemeinsamer begrenzter GPX-Kern importiert GPX 1.0 und 1.1 aus Dateien
+  sowie über „Öffnen mit“/Teilen aus WhatsApp, Komoot und anderen Apps. Er
+  erhält Tracksegmente, Routen, Wegpunkte, Namen, Zeit, Höhe und bekannte
+  Garmin-/Leistungsfelder im Dokumentmodell; die Navigation folgt bevorzugt
+  dem Track und sonst der Route. Der Tagesexport schreibt GPX 1.1 mit
+  Zeitstempel, belastbarer Höhe und vorhandener GPS-Geschwindigkeit atomar.
+  Referenztests decken beide GPX-Versionen, Namespaces, mehrere Segmente,
+  ungültige Koordinaten, XML-Escaping und Export/Import-Roundtrip ab; echter
+  App-zu-App-Austausch und unabhängige Werkzeugprüfung stehen aus
 - Karten-Langdruck erzeugt nach ausdrücklicher Wahl Ziel, Zwischenziel oder
   unabhängigen Wegpunkt. „Navigation beenden“ verlangt eine Bestätigung und
   entfernt nur Ziel-/Zwischenzielmarker; Wegpunkte bleiben erhalten. Unter
