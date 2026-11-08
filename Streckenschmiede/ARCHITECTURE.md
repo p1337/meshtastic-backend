@@ -502,6 +502,15 @@ signiert und veröffentlicht. Der öffentliche Wiederabruf bestätigte Version
 2.14.0, Build 117, Bundle `de.p1337.LoRaLab`, eingebettetes Profil,
 ausführbare App und Drittanbieterhinweise, 4.377.927 Byte sowie SHA-256
 `e2b2bc5ca15586284efca99403fd1cf8600cb29176048edd3be9c23400582cff`.
+Der darauf aufbauende SensorHub-BLE-Transport einschließlich später
+Service-Erkennung wurde auf `master` in CI-Lauf 120 erneut vollständig gebaut,
+signiert und über Pages veröffentlicht. Der unabhängige HTTPS-Wiederabruf
+bestätigte Version 2.15.0, Build 120, Bundle `de.p1337.LoRaLab`, Manifest-
+Installationslink, eingebettetes Profil, ausführbare App und
+Drittanbieterhinweise, 4.436.496 Byte sowie SHA-256
+`b6ed65044d8d1e77d89460136719a0a96f1a1f2a20753c7a917e32720b1bf6a8`.
+Dieser Nachweis bestätigt Build, Signatur und Distribution, nicht die noch
+offene physische Click-/D100-Abnahme.
 Der unsigned Geräte-Compile und das anschließende manuell signierte Archiv
 verwenden denselben temporären Derived-Data-Pfad. Dadurch bleibt der getrennte
 Compile-Nachweis erhalten, ohne auf dem langsamen Intel-Runner alle Release-
