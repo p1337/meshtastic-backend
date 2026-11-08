@@ -57,8 +57,8 @@ Stand: 4. November 2026. Dieses Dokument ist die verbindliche Produkt- und Abnah
 
 ## P0 – Routenplaner und Zielnavigation
 
-- [~] Zielwahl über Apple-Adress-/POI-Suche ab aktueller GPS-Position ist implementiert; Favoriten, Kartenpunkt, Zwischenziele und Kontakte nach ausdrücklicher Freigabe fehlen.
-- [ ] Zwischenziele hinzufügen, sortieren und entfernen.
+- [~] Zielwahl über Apple-Adress-/POI-Suche ab aktueller GPS-Position sowie per Langdruck-Kartenpunkt ist implementiert; Favoriten und Kontakte nach ausdrücklicher Freigabe fehlen.
+- [~] Ein Langdruck-Zwischenziel wird bei aktiver Route als zwei parallel berechnete Apple-Fahrradabschnitte von aktueller GPS-Position über den Punkt zum bisherigen Endziel zusammengesetzt; mehrere geordnete Zwischenziele, Sortieren und Entfernen fehlen.
 - [ ] Profile: **Radwege bevorzugt**, **Ausgewogen**, **Straße/schnell**.
 - [~] Versionierte, atomar gespeicherte Fahrradprofile mit aktivem Rad, freiem Namen, 28 Typen und originalen Code-Schattenbildern: Rennrad, Gravel, Cyclocross, Triathlon, Bahn/Fixie, Hardtail/Fully/Enduro/Dirt/Fatbike, Trekking, City, Reise, Hybrid, Lastenrad, Falt-, BMX-, Liege-, Tandem-, Hand-, Cruiser- und Kinderrad sowie E-Rennrad, E-Gravel, E-MTB, E-City/Trekking, E-Lastenrad und Andere. UI-/Roundtrip-Selbsttest folgt im nächsten signierten Build; Gewicht, E-Bike-Konfiguration, Sensorzuordnung und Routingpräferenzen je Profil bleiben offen.
 - [ ] Regler für Straßenanteil, Hügel, schlechte Oberflächen, Hauptstraßen, Fähren, Treppen und unbefestigte Wege.
@@ -168,7 +168,7 @@ Stand: 4. November 2026. Dieses Dokument ist die verbindliche Produkt- und Abnah
 
 ## P2 – optionale Wetter- und Zusatzkarten
 
-- [ ] Gespeicherte Marker per Langdruck auf die Karte: Auswahl **Als Ziel**, **Als Zwischenziel** oder **Als Wegpunkt**; Wegpunkte bleiben unabhängig von der aktiven Navigation lokal erhalten, Ziel/Zwischenziel fließen in die Route ein. Löschen, Umbenennen, Sortieren und iCloud-/Datei-Backup später ergänzen.
+- [~] Gespeicherte Marker per Langdruck auf Apple- und OSM-Karte bieten **Als Ziel**, **Als Zwischenziel** oder **Als Wegpunkt**. Eine validierte, auf 500 Einträge begrenzte und atomare lokale V1-Datei erhält Ziel-, Zwischenziel- und unabhängige Wegpunkt-Marker über Relaunchs; Ziel öffnet den vorhandenen Apple-Routenvergleich am Kartenpunkt, ein Zwischenziel fließt bei aktiver Route in die neu berechnete Route ein. Löschen, Umbenennen, mehrere geordnete Zwischenziele, Sortieren und iCloud-/Datei-Backup fehlen.
 - [?] DWD-Wetter und Regenradar als optionale, niedrige Priorität für eine mögliche Pro-Stufe prüfen. Vor Umsetzung sind ausschließlich offizielle DWD-Daten, Lizenz/Attribution, Aktualisierungsrate, Kachel-/Downloadregeln, Kosten, Offline-Grenzen und Datenschutz festzulegen.
 
 ## P2 – Kamera und Medien
@@ -214,7 +214,7 @@ Stand: 4. November 2026. Dieses Dokument ist die verbindliche Produkt- und Abnah
 
 ## Qualität, Datenschutz und Veröffentlichung
 
-- [~] CI-Selbsttests decken Sitzungszustände, getrennte Zeiten, GPS-Sprungfilter, atomare Relaunch-Wiederherstellung, dauerhafte Vordergrund-Liveposition versus Hintergrund-Aufzeichnung, Auto-Pause einschließlich manuellem Vorrang, Fahrradprofil-Roundtrip/Radumfang, Fahrtenhistorie einschließlich sicherem GPX-Löschen, Cockpit-Feldzahl/-Typografie und Quellenklassen, Routenfortschritt/Restwerte/Manöver/Querabstand, atomaren Roundtrip und Validierung der aktiven Route, ausschließlich sichere vollständig aufgelöste HTTPS-Kachel-URLs, BLE-/FTMS-Paketparser, den defensiven Click-V2-Protokoll-/Sitzungs-/Gangwunsch-Kern sowie Kamera-Sync-Nutzdaten einschließlich Manipulations-/Datenschutzfällen, die garantierte QR-Vorlauf-/Belichtungsdauer und die Zeitanker-Erzeugung exakt am Belichtungsbeginn ab; weitere Dateiformate und Routingprofile fehlen.
+- [~] CI-Selbsttests decken Sitzungszustände, getrennte Zeiten, GPS-Sprungfilter, atomare Relaunch-Wiederherstellung, dauerhafte Vordergrund-Liveposition versus Hintergrund-Aufzeichnung, Auto-Pause einschließlich manuellem Vorrang, Fahrradprofil-Roundtrip/Radumfang, Fahrtenhistorie einschließlich sicherem GPX-Löschen, Cockpit-Feldzahl/-Typografie und Quellenklassen, Routenfortschritt/Restwerte/Manöver/Querabstand, atomaren Roundtrip und Validierung der aktiven Route, validierte und atomar persistierte Kartenmarker, ausschließlich sichere vollständig aufgelöste HTTPS-Kachel-URLs, BLE-/FTMS-Paketparser, den defensiven Click-V2-Protokoll-/Sitzungs-/Gangwunsch-Kern sowie Kamera-Sync-Nutzdaten einschließlich Manipulations-/Datenschutzfällen, die garantierte QR-Vorlauf-/Belichtungsdauer und die Zeitanker-Erzeugung exakt am Belichtungsbeginn ab; weitere Dateiformate und Routingprofile fehlen.
 - [~] Der Apple-Build startet den Outdoor-Hauptreiter auf einem iPhone-Simulator mit gesetzter Testposition, erzeugt einen echten Screenshot und veröffentlicht ihn als Build-Artefakt sowie `ui-outdoor.png` zur visuellen Prüfung. Automatisierte Screenshots für Indoor, Einstellungen, Routenplaner, Navigation und Wiederherstellung fehlen.
 - [x] Der signierte Release-Job besitzt nach dem belegten Timeout von Build 111 eine 60-Minuten-Grenze, verwendet für Geräte-Compile und Archiv denselben Derived-Data-Pfad und behandelt nur die zusätzlichen Diagnose-Uploads fehlertolerant. Build 120 bestand einschließlich Click-Kern und SensorHub-BLE-Transport Syntax, Unit-Tests, Simulator samt Screenshot, unsigned Geräte-Compile, Apple-Signierung, IPA-Export sowie OTA-/Pages-Deployment vollständig; der Signaturpfad bleibt bei einem Fehler zwingend geschlossen.
 - [ ] Reale iPhone-Testfahrten: mindestens 30 und 120 Minuten, Display an/aus, Hintergrund, Telefonat, Bluetooth-Abbruch, GPS-Lücke und Akkumessung.

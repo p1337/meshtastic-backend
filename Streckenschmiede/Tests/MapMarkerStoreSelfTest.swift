@@ -1,0 +1,63 @@
+import Foundation
+
+private func markerStoreExpect(
+    _ condition: @autoclosure () -> Bool,
+    _ message: String
+) {
+    guard condition() else {
+        FileHandle.standardError.write(Data("MapMarkerStore test failed: \(message)\n".utf8))
+        exit(1)
+    }
+}
+
+@main
+enum MapMarkerStoreSelfTest {
+    static func main() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("marker-store-test-\(UUID().uuidString)", isDirectory: true)
+        let url = root.appendingPathComponent("markers.json")
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        markerStoreExpect(try MapMarkerStore.load(from: url).isEmpty, "missing file is empty")
+        let first = SavedMapMarker(
+            id: UUID(),
+            title: "Wegpunkt 1",
+            latitude: 48.8300,
+            longitude: 9.3200,
+            kind: .waypoint,
+            createdAt: Date(timeIntervalSince1970: 2_000_000_000)
+        )
+        let second = SavedMapMarker(
+            id: UUID(),
+            title: "Ziel",
+            latitude: 48.8400,
+            longitude: 9.3300,
+            kind: .destination,
+            createdAt: Date(timeIntervalSince1970: 2_000_000_100)
+        )
+        try MapMarkerStore.save([second, first], to: url)
+        markerStoreExpect(
+            try MapMarkerStore.load(from: url) == [first, second],
+            "atomic roundtrip is chronologically sorted"
+        )
+
+        let invalid = SavedMapMarker(
+            id: UUID(),
+            title: "Ungültig",
+            latitude: 100,
+            longitude: 9,
+            kind: .waypoint,
+            createdAt: Date()
+        )
+        do {
+            try MapMarkerStore.save([invalid], to: url)
+            markerStoreExpect(false, "invalid coordinates must fail")
+        } catch {
+            markerStoreExpect(
+                try MapMarkerStore.load(from: url) == [first, second],
+                "failed save preserves previous data"
+            )
+        }
+        print("MapMarkerStore self-test passed")
+    }
+}

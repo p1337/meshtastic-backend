@@ -628,6 +628,9 @@ struct MainView: View {
     @State private var showingCameraSync = false
     @State private var routePlan: RideRoutePlan?
     @State private var routeMessage: String
+    @State private var mapMarkers: [SavedMapMarker]
+    @State private var plannedMapDestination: CLLocationCoordinate2D?
+    @State private var mapActionError: String?
 
     init() {
         do {
@@ -643,6 +646,16 @@ struct MainView: View {
                 "Gespeicherte Route konnte nicht geladen werden"
             )
         }
+        do {
+            _mapMarkers = State(initialValue: try MapMarkerStore.load())
+            _mapActionError = State(initialValue: nil)
+        } catch {
+            _mapMarkers = State(initialValue: [])
+            _mapActionError = State(initialValue:
+                "Gespeicherte Kartenpunkte konnten nicht geladen werden: \(error.localizedDescription)"
+            )
+        }
+        _plannedMapDestination = State(initialValue: nil)
     }
 
     var body: some View {
@@ -653,7 +666,11 @@ struct MainView: View {
                     ride: ride,
                     sensors: sensors,
                     routePlan: routePlan,
-                    clearRoute: clearRoute
+                    mapMarkers: mapMarkers,
+                    clearRoute: clearRoute,
+                    planRouteAtMapPoint: planRouteAtMapPoint,
+                    addIntermediateMapPoint: addIntermediateMapPoint,
+                    saveWaypoint: saveWaypoint
                 )
                 } else {
                     indoorView
@@ -674,14 +691,31 @@ struct MainView: View {
                 routeMessage = "Import fehlgeschlagen: \(error.localizedDescription)"
             }
         }
-        .sheet(isPresented: $showingRoutePlanner) {
-            RoutePlannerView(origin: ride.currentCoordinate, onSelectRoute: activateRoute)
+        .sheet(isPresented: $showingRoutePlanner, onDismiss: {
+            plannedMapDestination = nil
+        }) {
+            RoutePlannerView(
+                origin: ride.currentCoordinate,
+                initialDestinationCoordinate: plannedMapDestination,
+                onSelectRoute: activateRoute
+            )
         }
         .sheet(isPresented: $showingCameraSync) {
             CameraSyncView(ride: ride)
         }
         .onOpenURL { url in
             importGPX(from: url, source: "Geteilt")
+        }
+        .alert(
+            "Kartenaktion fehlgeschlagen",
+            isPresented: Binding(
+                get: { mapActionError != nil },
+                set: { if !$0 { mapActionError = nil } }
+            )
+        ) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(mapActionError ?? "Unbekannter Fehler")
         }
         .onAppear { ride.activateDailyTracking() }
         .onAppear { applyActiveBikeProfile() }
@@ -717,7 +751,10 @@ struct MainView: View {
                     ride: ride,
                     bikeProfiles: bikeProfiles,
                     hasActiveRoute: routePlan != nil,
-                    planRoute: { showingRoutePlanner = true },
+                    planRoute: {
+                        plannedMapDestination = nil
+                        showingRoutePlanner = true
+                    },
                     importRoute: { importing = true },
                     clearRoute: clearRoute,
                     openCameraSync: { showingCameraSync = true }
@@ -859,6 +896,188 @@ struct MainView: View {
         }
     }
 
+    private func planRouteAtMapPoint(_ coordinate: CLLocationCoordinate2D) {
+        guard appendMapMarker(kind: .destination, coordinate: coordinate) else { return }
+        plannedMapDestination = coordinate
+        showingRoutePlanner = true
+    }
+
+    private func saveWaypoint(_ coordinate: CLLocationCoordinate2D) {
+        _ = appendMapMarker(kind: .waypoint, coordinate: coordinate)
+    }
+
+    private func addIntermediateMapPoint(_ coordinate: CLLocationCoordinate2D) {
+        Task { await calculateRouteThroughMapPoint(coordinate) }
+    }
+
+    @MainActor
+    private func calculateRouteThroughMapPoint(_ coordinate: CLLocationCoordinate2D) async {
+        guard let origin = ride.currentCoordinate,
+              let currentPlan = routePlan,
+              let finalPoint = currentPlan.points.last else {
+            mapActionError = "Ein Zwischenziel benötigt GPS und eine aktive Route."
+            return
+        }
+        do {
+            async let firstLeg = appleCyclingRoute(from: origin, to: coordinate)
+            async let secondLeg = appleCyclingRoute(
+                from: coordinate,
+                to: CLLocationCoordinate2D(
+                    latitude: finalPoint.latitude,
+                    longitude: finalPoint.longitude
+                )
+            )
+            let (first, second) = try await (firstLeg, secondLeg)
+            var routeCoordinates = coordinates(of: first.polyline)
+            let secondCoordinates = coordinates(of: second.polyline)
+            if let firstOfSecond = secondCoordinates.first,
+               let lastOfFirst = routeCoordinates.last,
+               abs(firstOfSecond.latitude - lastOfFirst.latitude) < 0.000_001,
+               abs(firstOfSecond.longitude - lastOfFirst.longitude) < 0.000_001 {
+                routeCoordinates.append(contentsOf: secondCoordinates.dropFirst())
+            } else {
+                routeCoordinates.append(contentsOf: secondCoordinates)
+            }
+            guard routeCoordinates.count > 1 else {
+                throw NSError(
+                    domain: "Streckenschmiede.MapRoute",
+                    code: 1,
+                    userInfo: [NSLocalizedDescriptionKey: "Apple lieferte keine Routengeometrie"]
+                )
+            }
+            let points = routeCoordinates.map {
+                RoutePoint(latitude: $0.latitude, longitude: $0.longitude)
+            }
+            let maneuvers = routeManeuvers(
+                for: [first, second],
+                combinedPoints: points
+            )
+            let distance = first.distance + second.distance
+            let duration = first.expectedTravelTime + second.expectedTravelTime
+            let summary = "\(currentPlan.destinationName) · über Zwischenziel · \(formatMapRouteDistance(distance)) · \(formatMapRouteDuration(duration))"
+            guard appendMapMarker(kind: .intermediate, coordinate: coordinate) else { return }
+            activateRoute(RideRoutePlan(
+                destinationName: currentPlan.destinationName,
+                providerName: "Apple Fahrrad · Zwischenziel",
+                summary: summary,
+                distanceMeters: distance,
+                expectedTravelTime: duration,
+                points: points,
+                maneuvers: maneuvers
+            ))
+        } catch {
+            mapActionError = "Zwischenziel konnte nicht berechnet werden: \(error.localizedDescription)"
+        }
+    }
+
+    private func appleCyclingRoute(
+        from origin: CLLocationCoordinate2D,
+        to destination: CLLocationCoordinate2D
+    ) async throws -> MKRoute {
+        let request = MKDirections.Request()
+        request.source = MKMapItem(placemark: MKPlacemark(coordinate: origin))
+        request.destination = MKMapItem(placemark: MKPlacemark(coordinate: destination))
+        request.transportType = MKDirectionsTransportType(rawValue: 1 << 3)
+        request.requestsAlternateRoutes = false
+        request.departureDate = Date()
+        let response = try await MKDirections(request: request).calculate()
+        guard let route = response.routes.first else {
+            throw NSError(
+                domain: "Streckenschmiede.MapRoute",
+                code: 2,
+                userInfo: [NSLocalizedDescriptionKey: "Keine Apple-Fahrradroute gefunden"]
+            )
+        }
+        return route
+    }
+
+    private func coordinates(of polyline: MKPolyline) -> [CLLocationCoordinate2D] {
+        guard polyline.pointCount > 0 else { return [] }
+        var values = Array(
+            repeating: CLLocationCoordinate2D(),
+            count: polyline.pointCount
+        )
+        polyline.getCoordinates(
+            &values,
+            range: NSRange(location: 0, length: polyline.pointCount)
+        )
+        return values
+    }
+
+    private func routeManeuvers(
+        for routes: [MKRoute],
+        combinedPoints: [RoutePoint]
+    ) -> [RouteManeuver] {
+        var fallbackDistance = 0.0
+        var result: [RouteManeuver] = []
+        for route in routes {
+            for step in route.steps {
+                defer { fallbackDistance += step.distance }
+                let instruction = step.instructions
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !instruction.isEmpty else { continue }
+                let stepStart = coordinates(of: step.polyline).first.map {
+                    RoutePoint(latitude: $0.latitude, longitude: $0.longitude)
+                }
+                let distanceAlong = stepStart.flatMap {
+                    NavigationProgressEngine.distanceAlongRoute(
+                        to: $0,
+                        route: combinedPoints
+                    )
+                } ?? fallbackDistance
+                result.append(RouteManeuver(
+                    instruction: instruction,
+                    distanceAlongRouteMeters: distanceAlong
+                ))
+            }
+        }
+        return result
+    }
+
+    @discardableResult
+    private func appendMapMarker(
+        kind: SavedMapMarkerKind,
+        coordinate: CLLocationCoordinate2D
+    ) -> Bool {
+        let number = mapMarkers.filter { $0.kind == kind }.count + 1
+        let title: String
+        switch kind {
+        case .destination: title = number == 1 ? "Ziel" : "Ziel \(number)"
+        case .intermediate: title = "Zwischenziel \(number)"
+        case .waypoint: title = "Wegpunkt \(number)"
+        }
+        let marker = SavedMapMarker(
+            id: UUID(),
+            title: title,
+            latitude: coordinate.latitude,
+            longitude: coordinate.longitude,
+            kind: kind,
+            createdAt: Date()
+        )
+        let updated = mapMarkers + [marker]
+        do {
+            try MapMarkerStore.save(updated)
+            mapMarkers = updated
+            return true
+        } catch {
+            mapActionError = "Kartenpunkt konnte nicht gespeichert werden: \(error.localizedDescription)"
+            return false
+        }
+    }
+
+    private func formatMapRouteDistance(_ meters: CLLocationDistance) -> String {
+        meters >= 1_000
+            ? String(format: "%.1f km", meters / 1_000)
+            : String(format: "%.0f m", meters)
+    }
+
+    private func formatMapRouteDuration(_ seconds: TimeInterval) -> String {
+        let minutes = max(1, Int((seconds / 60).rounded()))
+        return minutes >= 60
+            ? "\(minutes / 60):\(String(format: "%02d", minutes % 60)) Std"
+            : "\(minutes) Min"
+    }
+
     private func clearRoute() {
         routePlan = nil
         routeMessage = "Keine aktive Route"
@@ -874,10 +1093,16 @@ private struct RideDashboard: View {
     @ObservedObject var ride: RideTracker
     @ObservedObject var sensors: SensorHub
     let routePlan: RideRoutePlan?
+    let mapMarkers: [SavedMapMarker]
     let clearRoute: () -> Void
+    let planRouteAtMapPoint: (CLLocationCoordinate2D) -> Void
+    let addIntermediateMapPoint: (CLLocationCoordinate2D) -> Void
+    let saveWaypoint: (CLLocationCoordinate2D) -> Void
     @State private var showingMusicControls = false
     @State private var showingMusicLibrary = false
     @State private var confirmingRideReset = false
+    @State private var pendingMapCoordinate: CLLocationCoordinate2D?
+    @State private var showingMapActionDialog = false
     @AppStorage("rideMusicControlsEnabled") private var rideMusicControlsEnabled = false
     @AppStorage("rideCockpitFieldCount") private var rideCockpitFieldCount = 6
     @AppStorage("rideCockpitTextSize") private var rideCockpitTextSizeRaw = "suggested"
@@ -895,10 +1120,12 @@ private struct RideDashboard: View {
             LiveRideMap(
                 coordinates: ride.trackCoordinates,
                 plannedRoute: routeCoordinates,
+                savedMarkers: mapMarkers,
                 currentCoordinate: ride.currentCoordinate,
                 speedKmh: ride.speedKmh,
                 courseDegrees: ride.courseDegrees,
-                bottomOverlayHeight: navigationProgress == nil ? 0 : 82
+                bottomOverlayHeight: navigationProgress == nil ? 0 : 82,
+                onLongPress: presentMapActions
             )
             .ignoresSafeArea()
 
@@ -949,6 +1176,21 @@ private struct RideDashboard: View {
             Button("Abbrechen", role: .cancel) {}
         } message: {
             Text("Die aktuelle Route, ihre Zeiten und Messwerte werden gelöscht. Danach beginnt eine leere neue Fahrt.")
+        }
+        .confirmationDialog(
+            "Kartenpunkt verwenden",
+            isPresented: $showingMapActionDialog,
+            titleVisibility: .visible
+        ) {
+            Button("Als Ziel") { usePendingMapCoordinate(planRouteAtMapPoint) }
+            Button("Als Zwischenziel") { usePendingMapCoordinate(addIntermediateMapPoint) }
+                .disabled(routePlan == nil)
+            Button("Als Wegpunkt speichern") { usePendingMapCoordinate(saveWaypoint) }
+            Button("Abbrechen", role: .cancel) { pendingMapCoordinate = nil }
+        } message: {
+            Text(routePlan == nil
+                 ? "Für ein Zwischenziel zuerst eine Route aktivieren."
+                 : "Ziel und Zwischenziel werden geroutet; ein Wegpunkt bleibt lokal gespeichert.")
         }
         .onAppear { ride.activateDailyTracking() }
         .onChange(of: rideMusicControlsEnabled) { _, enabled in
@@ -1053,6 +1295,19 @@ private struct RideDashboard: View {
         } else {
             ride.activateDailyTracking()
         }
+    }
+
+    private func presentMapActions(_ coordinate: CLLocationCoordinate2D) {
+        pendingMapCoordinate = coordinate
+        showingMapActionDialog = true
+    }
+
+    private func usePendingMapCoordinate(
+        _ action: (CLLocationCoordinate2D) -> Void
+    ) {
+        guard let pendingMapCoordinate else { return }
+        self.pendingMapCoordinate = nil
+        action(pendingMapCoordinate)
     }
 
     private var cockpitOverlay: some View {

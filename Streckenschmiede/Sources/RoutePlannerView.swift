@@ -4,6 +4,7 @@ import SwiftUI
 
 struct RoutePlannerView: View {
     let origin: CLLocationCoordinate2D?
+    var initialDestinationCoordinate: CLLocationCoordinate2D? = nil
     let onSelectRoute: (RideRoutePlan) -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -15,6 +16,7 @@ struct RoutePlannerView: View {
     @State private var isSearching = false
     @State private var isRouting = false
     @State private var errorMessage: String?
+    @State private var didLoadInitialDestination = false
 
     var body: some View {
         NavigationStack {
@@ -178,6 +180,7 @@ struct RoutePlannerView: View {
             }
         }
         .preferredColorScheme(.dark)
+        .onAppear { loadInitialDestinationIfNeeded() }
     }
 
     private var searchText: String {
@@ -187,6 +190,18 @@ struct RoutePlannerView: View {
     private func startSearch() {
         guard !searchText.isEmpty else { return }
         Task { await search() }
+    }
+
+    private func loadInitialDestinationIfNeeded() {
+        guard !didLoadInitialDestination,
+              let initialDestinationCoordinate else { return }
+        didLoadInitialDestination = true
+        let item = MKMapItem(placemark: MKPlacemark(
+            coordinate: initialDestinationCoordinate
+        ))
+        item.name = "Kartenpunkt"
+        query = "Kartenpunkt"
+        calculateRoutes(to: item)
     }
 
     @MainActor
