@@ -1687,9 +1687,9 @@ private struct RideDashboard: View {
         if field == .grade, ride.gradePercent == nil { return .unavailable }
         switch field.sourceKind {
         case .bluetooth, .ftms:
-            sensors.source(for: field)
+            return sensors.source(for: field)
         default:
-            .builtIn(field.sourceKind)
+            return .builtIn(field.sourceKind)
         }
     }
 
