@@ -135,6 +135,99 @@ enum NavigationCoreSelfTest {
             "fresh consecutive samples can warn after a long gap"
         )
 
+        let crossingRoute = [
+            RoutePoint(latitude: 48, longitude: 9),
+            RoutePoint(latitude: 48, longitude: 9.001),
+            RoutePoint(latitude: 48.001, longitude: 9.001),
+            RoutePoint(latitude: 48.001, longitude: 9),
+            RoutePoint(latitude: 48, longitude: 9),
+            RoutePoint(latitude: 48, longitude: 8.999)
+        ]
+        let crossingPlan = RideRoutePlan(
+            destinationName: "Kreuzungsziel",
+            providerName: "Test",
+            summary: "Route mit Rückkehr zum Startpunkt",
+            distanceMeters: NavigationProgressEngine.routeLengthMeters(crossingRoute),
+            expectedTravelTime: 300,
+            points: crossingRoute,
+            maneuvers: []
+        )
+        var routeTracker = RouteProgressTracker()
+        let trackerStart = start.addingTimeInterval(100)
+        let earlyProgress = routeTracker.observe(
+            position: RoutePoint(latitude: 48, longitude: 9.0005),
+            plan: crossingPlan,
+            at: trackerStart
+        )
+        navigationExpect(earlyProgress != nil, "stateful route progress starts")
+
+        let ambiguousPosition = RoutePoint(latitude: 47.99999, longitude: 8.99995)
+        let globalAmbiguousProgress = NavigationProgressEngine.progress(
+            position: ambiguousPosition,
+            plan: crossingPlan
+        )
+        let guardedAmbiguousProgress = routeTracker.observe(
+            position: ambiguousPosition,
+            plan: crossingPlan,
+            at: trackerStart.addingTimeInterval(1)
+        )
+        navigationExpect(
+            (globalAmbiguousProgress?.distanceAlongRouteMeters ?? 0)
+                > (guardedAmbiguousProgress?.distanceAlongRouteMeters ?? .infinity) + 100,
+            "a globally nearer later crossing would jump forward"
+        )
+        navigationExpect(
+            abs((guardedAmbiguousProgress?.distanceAlongRouteMeters ?? 0)
+                - (earlyProgress?.distanceAlongRouteMeters ?? 0)) < 1,
+            "stateful matching rejects an implausible crossing jump"
+        )
+
+        let orderedSamples = Array(crossingRoute.dropFirst())
+        var lastOrderedDistance = guardedAmbiguousProgress?.distanceAlongRouteMeters ?? 0
+        for (index, point) in orderedSamples.enumerated() {
+            let orderedProgress = routeTracker.observe(
+                position: point,
+                plan: crossingPlan,
+                at: trackerStart.addingTimeInterval(Double(index + 2) * 5)
+            )
+            navigationExpect(
+                (orderedProgress?.distanceAlongRouteMeters ?? -1) >= lastOrderedDistance,
+                "normal traversal remains monotone through a later crossing"
+            )
+            lastOrderedDistance = orderedProgress?.distanceAlongRouteMeters ?? lastOrderedDistance
+        }
+        navigationExpect(
+            lastOrderedDistance > crossingPlan.distanceMeters - 1,
+            "stateful matching can still reach the route end"
+        )
+
+        let progressBeforeOldSample = routeTracker.progress
+        _ = routeTracker.observe(
+            position: crossingRoute[0],
+            plan: crossingPlan,
+            at: trackerStart
+        )
+        navigationExpect(
+            routeTracker.progress == progressBeforeOldSample,
+            "non-monotone GPS timestamps cannot rewind route progress"
+        )
+
+        var gapTracker = RouteProgressTracker()
+        _ = gapTracker.observe(
+            position: crossingRoute[0],
+            plan: crossingPlan,
+            at: trackerStart
+        )
+        let reacquiredProgress = gapTracker.observe(
+            position: RoutePoint(latitude: 48, longitude: 8.9995),
+            plan: crossingPlan,
+            at: trackerStart.addingTimeInterval(31)
+        )
+        navigationExpect(
+            (reacquiredProgress?.distanceAlongRouteMeters ?? 0) > 300,
+            "a genuine GPS gap deliberately permits global reacquisition"
+        )
+
         let firstIntermediate = RoutePoint(latitude: 48.001, longitude: 9.001)
         let secondIntermediate = RoutePoint(latitude: 48.002, longitude: 9.002)
         let destination = RoutePoint(latitude: 48.003, longitude: 9.003)

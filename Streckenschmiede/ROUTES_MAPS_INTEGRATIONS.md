@@ -76,6 +76,11 @@ Kostenentscheidung:
   umgewandelt. Ein lokaler Geometriepfad berechnet daraus während der Fahrt
   nächste Anweisung, Entfernung, Reststrecke, anteilige Restzeit und
   Querabstand; GPX ohne Manöver erhält weiterhin Fortschritt und Reststrecke.
+- Der Geometriepfad ist während einer Fahrt zustandsbehaftet: Normale
+  GPS-Folgemessungen werden nur in einem plausiblen Korridor um den zuletzt
+  bestätigten Längsfortschritt zugeordnet. Das verhindert Vorwärtssprünge auf
+  spätere, räumlich nahe Linien an Kreuzungen und Schleifen. Erst eine GPS-
+  Lücke über 30 Sekunden löst eine globale Wiederaufnahme aus.
 - Bis zu zwölf per Karten-Langdruck ergänzte Zwischenziele werden in
   Einfügereihenfolge im aktiven providerneutralen Routenplan gespeichert. Beim
   nächsten Punkt berechnet MapKit alle Abschnitte ab der aktuellen Position
