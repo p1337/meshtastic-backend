@@ -18,6 +18,10 @@
   nicht monotone Messungen, Rückkehr, erneute Abweichung und den
   Nutzerschalter. Die physische Haptik auf dem echten iPhone, Sprachansagen
   und Apple-Watch-Haptik bleiben offen.
+- Öffentlicher signierter Referenzstand: Version 2.24.0, Build 134 aus
+  [CI-Lauf 134](https://github.com/p1337/meshtastic-backend/actions/runs/42494171973),
+  4.552.024 Byte, SHA-256
+  `f772ef7f50441628b503999b9fa95fd4813238a46d5bda0f7be98bdd0372b048`.
 
 ## 2.23.0
 
