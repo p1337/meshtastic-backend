@@ -584,6 +584,14 @@ SHA-256
 `65de8084214506e43dc25c5f734760fedacf109568a3b69d35cafec01cecbdab`.
 Dieser Nachweis bestätigt Build, Signatur und Distribution, nicht die noch
 offene physische iPhone-/Click-/D100-/Kamera-Abnahme.
+Die konservative deutsche/englische Manöversymbolklassifizierung wurde in
+CI-Lauf 132 zusätzlich durch Referenzfälle, Simulatorstart, Geräte-Compile,
+Archiv, Apple-Signatur und OTA-/Pages-Deployment geprüft. Der unabhängige
+Wiederabruf bestätigte Version 2.22.0, Build 132, Bundle `de.p1337.LoRaLab`,
+eingebettetes Profil, Mach-O-Programm, Changelog und Drittanbieterhinweise,
+4.539.399 Byte sowie SHA-256
+`d15f9bde1e8db463779cfa2a068b49899f44e72bc5dacd7ae460177751a7df8e`.
+Regionale Apple-Anweisungstexte bleiben auf einer echten Fahrt zu prüfen.
 Der unsigned Geräte-Compile und das anschließende manuell signierte Archiv
 verwenden denselben temporären Derived-Data-Pfad. Dadurch bleibt der getrennte
 Compile-Nachweis erhalten, ohne auf dem langsamen Intel-Runner alle Release-

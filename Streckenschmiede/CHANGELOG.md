@@ -16,6 +16,10 @@
   Kreisverkehr und ausdrücklich genannte Abbiegerichtungen. Eine echte
   Fahrtabnahme mit den auf dem Gerät gelieferten, regionalen Apple-Texten
   bleibt offen.
+- Öffentlicher signierter Referenzstand: Version 2.22.0, Build 132 aus
+  [CI-Lauf 132](https://github.com/p1337/meshtastic-backend/actions/runs/42484463501),
+  4.539.399 Byte, SHA-256
+  `d15f9bde1e8db463779cfa2a068b49899f44e72bc5dacd7ae460177751a7df8e`.
 
 ## 2.21.0
 
