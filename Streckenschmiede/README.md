@@ -129,7 +129,10 @@ Native iPhone- und später Apple-TV-App für Fahrradaufzeichnung und Indoor-Trai
   Wire-Decoder, Batterie, zwei festen Controller-Zuordnungen, Entprellung,
   Langdruck, begrenztem Reconnect und bestätigungspflichtigen virtuellen
   2–64-Gangwünschen; Lizenztexte liegen in
-  [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), BLE-/UI-/Hardwareabnahme fehlt
+  [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Der bestehende `SensorHub`
+  erkennt Click V2, abonniert Notify und Indicate, sendet ausschließlich die
+  belegten Initialisierungs-/Info-Schreibwerte, speichert Links/Rechts und zeigt
+  Sitzung, Taste, Akku sowie Firmware/Hardware; reale Hardwareabnahme fehlt
 - Dunkles Design mit orangefarbenem Akzent
 
 ## Noch nicht implementiert
@@ -145,9 +148,9 @@ Native iPhone- und später Apple-TV-App für Fahrradaufzeichnung und Indoor-Trai
   für standardisierte BLE-Sensoren
 - Reale D100-Abnahme, Neutralstellung nach Fehlerfällen und Langzeittest der
   FTMS-Steuerung; der standardkonforme erste Steuerpfad ist vorhanden
-- Zwift Click V2 BLE-Transport, SensorHub-/UI-Anbindung, FTMS-Übersetzung und
-  reale Hardwareabnahme; der wiederverwendete reine Protokoll-/Gangwunsch-Kern
-  ist vorhanden
+- Zwift Click V2: reale Zwei-Controller-/Reconnect-/60-Minuten-Abnahme sowie
+  Übersetzung bestätigter Gangwünsche durch den alleinigen FTMS-Besitzer;
+  Protokollkern, begrenzter SensorHub-BLE-Transport und Diagnose-UI sind vorhanden
 - DJI Osmo Action 5 Pro Videoimport, QR-/Timecode-/FIT-Synchronisierung und
   optionale Kamerasteuerung; das QR-Nutzdatenformat ist getestet, Videoimport,
   Vision-Erkennung, Driftkorrektur und FIT fehlen noch

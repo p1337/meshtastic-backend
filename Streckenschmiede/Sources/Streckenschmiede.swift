@@ -786,6 +786,9 @@ struct MainView: View {
             Section("Fahrradsensoren und Trainer") {
                 Text(sensors.status)
                     .foregroundStyle(.secondary)
+                Text(sensors.clickStatus)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 Button {
                     sensors.scan()
                 } label: {
@@ -796,7 +799,8 @@ struct MainView: View {
                         device: device,
                         isSelectedTrainer: sensors.trainerDeviceID == device.id,
                         toggleConnection: { sensors.toggleConnection(device.id) },
-                        selectTrainer: { sensors.selectTrainer(device.id) }
+                        selectTrainer: { sensors.selectTrainer(device.id) },
+                        assignClick: { sensors.assignClick(device.id, to: $0) }
                     )
                 }
             }
@@ -1556,6 +1560,7 @@ private struct SensorDeviceRow: View {
     let isSelectedTrainer: Bool
     let toggleConnection: () -> Void
     let selectTrainer: () -> Void
+    let assignClick: (ClickControllerSide) -> Void
 
     private var values: String {
         var parts: [String] = []
@@ -1566,6 +1571,8 @@ private struct SensorDeviceRow: View {
         if let speed = device.speedKmh { parts.append(String(format: "%.1f km/h", speed)) }
         if let temperature = device.temperatureCelsius { parts.append(String(format: "%.1f °C", temperature)) }
         if let battery = device.batteryPercent { parts.append("Akku \(battery)%") }
+        if let firmware = device.firmware { parts.append("FW \(firmware)") }
+        if let hardware = device.hardware { parts.append("HW \(hardware)") }
         return parts.isEmpty ? "Noch keine Messwerte" : parts.joined(separator: " · ")
     }
 
@@ -1586,6 +1593,28 @@ private struct SensorDeviceRow: View {
             }
             Text(values)
                 .font(.caption.monospacedDigit())
+            if device.isClick {
+                HStack(spacing: 8) {
+                    Text("Click \(device.clickSide ?? "ohne Seite") · \(device.clickPhase ?? "Gefunden")")
+                        .font(.caption.weight(.semibold))
+                    Spacer()
+                    Button("Links") { assignClick(.left) }
+                        .buttonStyle(.bordered)
+                        .tint(device.clickSide == ClickControllerSide.left.label ? .orange : .gray)
+                    Button("Rechts") { assignClick(.right) }
+                        .buttonStyle(.bordered)
+                        .tint(device.clickSide == ClickControllerSide.right.label ? .orange : .gray)
+                }
+                if let lastButton = device.clickLastButton {
+                    Text("Letzte Eingabe: \(lastButton)")
+                        .font(.caption.monospaced())
+                }
+                if let issue = device.clickIssue {
+                    Text(issue)
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                }
+            }
             if device.canControlFTMS {
                 Button(isSelectedTrainer ? "Aktiver Trainer" : "Als Trainer steuern", action: selectTrainer)
                     .buttonStyle(.borderedProminent)

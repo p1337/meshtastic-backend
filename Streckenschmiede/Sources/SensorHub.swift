@@ -18,6 +18,13 @@ struct SensorDeviceSnapshot: Identifiable, Equatable {
     var manufacturer: String?
     var model: String?
     var canControlFTMS: Bool
+    var isClick: Bool
+    var clickSide: String?
+    var clickPhase: String?
+    var clickLastButton: String?
+    var clickIssue: String?
+    var firmware: String?
+    var hardware: String?
 
     var isConnected: Bool { connectionState == "Verbunden" }
 }
@@ -46,6 +53,7 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
     @Published private(set) var trainerTargetResistance: Double?
     @Published private(set) var trainerTargetPower: Int?
     @Published private(set) var trainerTargetGrade: Double?
+    @Published private(set) var clickStatus = "Keine Click-Controller verbunden"
 
     var wheelCircumferenceMeters = 2.105
 
@@ -69,6 +77,24 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
     private var ftmsPowerRanges: [UUID: FTMSValueRange] = [:]
     private var trainerPendingCommand: FTMSControlCommand?
     private var trainerCommandTimeout: DispatchWorkItem?
+    private var clickRegistry = ClickControllerRegistry()
+    private var clickSuggestedSides: [UUID: ClickControllerSide] = [:]
+    private var clickSessions: [UUID: ClickSessionMachine] = [:]
+    private var clickTrackers: [UUID: ClickButtonTracker] = [:]
+    private var clickReconnectPolicies: [UUID: ClickReconnectPolicy] = [:]
+    private var clickWriteCharacteristics: [UUID: CBCharacteristic] = [:]
+    private var clickSubscribedUUIDs: [UUID: Set<String>] = [:]
+    private var clickWriteQueues: [UUID: [Data]] = [:]
+    private var clickDeadlines: [UUID: DispatchWorkItem] = [:]
+    private var clickReconnectTasks: [UUID: DispatchWorkItem] = [:]
+
+    private static let clickServices = [
+        CBUUID(string: ClickGATT.service), CBUUID(string: ClickGATT.legacyService)
+    ]
+    private static let clickNotificationUUIDs = Set([
+        ClickGATT.notify.uppercased(), ClickGATT.indicate.uppercased()
+    ])
+    private static let clickRegistryDefaultsKey = "streckenschmiede.click-controller-registry.v1"
 
     private static let supportedServices: [CBUUID] = [
         CBUUID(string: "180D"), CBUUID(string: "1816"), CBUUID(string: "1818"),
@@ -78,6 +104,7 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
 
     override init() {
         super.init()
+        restoreClickRegistry()
         manager = CBCentralManager(
             delegate: self,
             queue: .main,
@@ -113,6 +140,27 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
         revolutionStates.removeAll()
     }
 
+    func assignClick(_ id: UUID, to side: ClickControllerSide) {
+        guard records[id]?.isClick == true else { return }
+        if let current = clickRegistry.side(for: id), current != side {
+            clickRegistry.remove(current)
+        }
+        if let occupied = clickRegistry.id(for: side), occupied != id {
+            records[occupied]?.clickSide = nil
+            clickRegistry.remove(side)
+        }
+        do {
+            try clickRegistry.assign(id, to: side)
+            records[id]?.clickSide = side.label
+            records[id]?.clickIssue = nil
+            persistClickRegistry()
+            publishDevices()
+        } catch {
+            records[id]?.clickIssue = "Click-Seite konnte nicht gespeichert werden"
+            publishDevices()
+        }
+    }
+
     func centralManagerDidUpdateState(_ central: CBCentralManager) {
         switch central.state {
         case .poweredOn: status = "Bluetooth bereit"
@@ -134,9 +182,10 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
             peripherals[peripheral.identifier] = peripheral
             desiredConnections.insert(peripheral.identifier)
             ensureRecord(for: peripheral, name: peripheral.name, rssi: 0)
+            if isClickName(peripheral.name) { markClick(peripheral.identifier, suggestedSide: nil) }
             updateConnectionState(for: peripheral)
             if peripheral.state == .connected {
-                peripheral.discoverServices(Self.supportedServices)
+                peripheral.discoverServices(Self.supportedServices + Self.clickServices)
             }
         }
         status = "Sensorverbindungen wiederhergestellt"
@@ -172,10 +221,18 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
                 return
             }
             desiredConnections.remove(id)
+            clickReconnectTasks.removeValue(forKey: id)?.cancel()
             manager.cancelPeripheralConnection(peripheral)
         } else {
             desiredConnections.insert(id)
             records[id]?.connectionState = "Verbindet"
+            if records[id]?.isClick == true {
+                clickReconnectPolicies[id] = ClickReconnectPolicy()
+                var session = clickSessions[id] ?? ClickSessionMachine()
+                _ = session.advance(to: .connecting)
+                clickSessions[id] = session
+                updateClickSnapshot(id)
+            }
             publishDevices()
             manager.connect(peripheral)
         }
@@ -232,8 +289,15 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
     ) {
         let advertisedName = advertisementData[CBAdvertisementDataLocalNameKey] as? String
         ensureRecord(for: peripheral, name: peripheral.name ?? advertisedName, rssi: RSSI.intValue)
-        if let serviceUUIDs = advertisementData[CBAdvertisementDataServiceUUIDsKey] as? [CBUUID] {
+        let serviceUUIDs = advertisementData[CBAdvertisementDataServiceUUIDsKey] as? [CBUUID] ?? []
+        if !serviceUUIDs.isEmpty {
             addServiceNames(serviceUUIDs, to: peripheral.identifier)
+        }
+        let manufacturerData = advertisementData[CBAdvertisementDataManufacturerDataKey] as? Data
+        let identity = manufacturerData.flatMap(ClickManufacturerIdentity.init(data:))
+        let advertisesClick = serviceUUIDs.contains { Self.clickServices.contains($0) }
+        if identity != nil || advertisesClick || isClickName(peripheral.name ?? advertisedName) {
+            markClick(peripheral.identifier, suggestedSide: identity?.side)
         }
         peripherals[peripheral.identifier] = peripheral
         peripheral.delegate = self
@@ -243,7 +307,17 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
     func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
         updateConnectionState(for: peripheral)
         status = "\(displayName(for: peripheral)) verbunden"
-        peripheral.discoverServices(Self.supportedServices)
+        if records[peripheral.identifier]?.isClick == true {
+            var session = clickSessions[peripheral.identifier] ?? ClickSessionMachine()
+            if session.phase == .discovered || session.phase == .disconnected || session.phase == .attention {
+                _ = session.advance(to: .connecting)
+            }
+            _ = session.advance(to: .discovering)
+            clickSessions[peripheral.identifier] = session
+            updateClickSnapshot(peripheral.identifier)
+            scheduleClickDeadline(peripheral, seconds: 20, message: "Click-GATT nicht vollständig gefunden")
+        }
+        peripheral.discoverServices(Self.supportedServices + Self.clickServices)
     }
 
     func centralManager(
@@ -251,6 +325,14 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
         didFailToConnect peripheral: CBPeripheral,
         error: Error?
     ) {
+        if records[peripheral.identifier]?.isClick == true,
+           desiredConnections.contains(peripheral.identifier) {
+            records[peripheral.identifier]?.connectionState = "Fehler"
+            failClick(peripheral.identifier, error?.localizedDescription ?? "Click-Verbindung fehlgeschlagen")
+            publishDevices()
+            scheduleClickReconnect(peripheral)
+            return
+        }
         desiredConnections.remove(peripheral.identifier)
         records[peripheral.identifier]?.connectionState = "Fehler"
         publishDevices()
@@ -271,11 +353,26 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
         ftmsResistanceRanges.removeValue(forKey: peripheral.identifier)
         ftmsInclinationRanges.removeValue(forKey: peripheral.identifier)
         ftmsPowerRanges.removeValue(forKey: peripheral.identifier)
+        cancelClickDeadline(peripheral.identifier)
+        clickWriteCharacteristics.removeValue(forKey: peripheral.identifier)
+        clickSubscribedUUIDs.removeValue(forKey: peripheral.identifier)
+        clickWriteQueues.removeValue(forKey: peripheral.identifier)
+        clickTrackers[peripheral.identifier]?.reset()
+        if records[peripheral.identifier]?.isClick == true {
+            var session = clickSessions[peripheral.identifier] ?? ClickSessionMachine()
+            _ = session.advance(to: .disconnected)
+            clickSessions[peripheral.identifier] = session
+            updateClickSnapshot(peripheral.identifier)
+        }
         publishDevices()
         if desiredConnections.contains(peripheral.identifier), central.state == .poweredOn {
-            records[peripheral.identifier]?.connectionState = "Verbindet"
-            publishDevices()
-            central.connect(peripheral)
+            if records[peripheral.identifier]?.isClick == true {
+                scheduleClickReconnect(peripheral)
+            } else {
+                records[peripheral.identifier]?.connectionState = "Verbindet"
+                publishDevices()
+                central.connect(peripheral)
+            }
         } else if let error {
             status = "Sensor getrennt: \(error.localizedDescription)"
         } else {
@@ -290,6 +387,15 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
         }
         let services = peripheral.services ?? []
         addServiceNames(services.map(\.uuid), to: peripheral.identifier)
+        if services.contains(where: { Self.clickServices.contains($0.uuid) }) {
+            markClick(peripheral.identifier, suggestedSide: clickSuggestedSides[peripheral.identifier])
+        }
+        if records[peripheral.identifier]?.isClick == true,
+           !services.contains(where: { Self.clickServices.contains($0.uuid) }) {
+            failClick(peripheral.identifier, "Click-Dienst wurde nicht angeboten")
+            manager.cancelPeripheralConnection(peripheral)
+            return
+        }
         for service in services {
             peripheral.discoverCharacteristics(nil, for: service)
         }
@@ -304,10 +410,22 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
             status = "Sensordaten nicht lesbar: \(error.localizedDescription)"
             return
         }
+        let id = peripheral.identifier
+        let isClickService = Self.clickServices.contains(service.uuid)
+        if isClickService {
+            var session = clickSessions[id] ?? ClickSessionMachine()
+            _ = session.advance(to: .subscribing)
+            clickSessions[id] = session
+        }
         for characteristic in service.characteristics ?? [] {
-            if characteristic.uuid.uuidString.uppercased() == "2AD9",
+            let uuid = characteristic.uuid.uuidString.uppercased()
+            if uuid == "2AD9",
                characteristic.properties.contains(.write) {
-                ftmsControlPoints[peripheral.identifier] = characteristic
+                ftmsControlPoints[id] = characteristic
+            }
+            if records[id]?.isClick == true, uuid == ClickGATT.write.uppercased(),
+               characteristic.properties.contains(.write) || characteristic.properties.contains(.writeWithoutResponse) {
+                clickWriteCharacteristics[id] = characteristic
             }
             if characteristic.properties.contains(.notify) || characteristic.properties.contains(.indicate) {
                 peripheral.setNotifyValue(true, for: characteristic)
@@ -316,6 +434,7 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
                 peripheral.readValue(for: characteristic)
             }
         }
+        if isClickService { maybeInitializeClick(peripheral) }
     }
 
     func peripheral(
@@ -323,8 +442,23 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
         didUpdateNotificationStateFor characteristic: CBCharacteristic,
         error: Error?
     ) {
-        guard characteristic.uuid.uuidString.uppercased() == "2AD9" else { return }
+        let uuid = characteristic.uuid.uuidString.uppercased()
         let id = peripheral.identifier
+        if Self.clickNotificationUUIDs.contains(uuid), records[id]?.isClick == true {
+            if let error {
+                failClick(id, "Click-Benachrichtigung fehlt: \(error.localizedDescription)")
+                manager.cancelPeripheralConnection(peripheral)
+                return
+            }
+            if characteristic.isNotifying {
+                clickSubscribedUUIDs[id, default: []].insert(uuid)
+            } else {
+                clickSubscribedUUIDs[id]?.remove(uuid)
+            }
+            maybeInitializeClick(peripheral)
+            return
+        }
+        guard uuid == "2AD9" else { return }
         if let error {
             records[id]?.canControlFTMS = false
             publishDevices()
@@ -400,6 +534,8 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
                 temperatureSource = id
             case "2A29": records[id]?.manufacturer = decodedString(data)
             case "2A24": records[id]?.model = decodedString(data)
+            case "2A26": records[id]?.firmware = decodedString(data)
+            case "2A27": records[id]?.hardware = decodedString(data)
             case "2ACC":
                 ftmsCapabilities[id] = try FTMSControlCodec.targetCapabilities(data)
                 if trainerDeviceID == id { publishTrainerMetadata(for: id) }
@@ -416,9 +552,17 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
                 handleTrainerResponse(try FTMSControlCodec.response(data), deviceID: id)
             case "2ADA":
                 handleTrainerStatus(try FTMSControlCodec.machineStatus(data), deviceID: id)
+            case ClickGATT.notify.uppercased(), ClickGATT.indicate.uppercased():
+                try handleClickPacket(data, peripheral: peripheral)
             default: break
             }
             publishDevices()
+        } catch is ClickPacketError {
+            if Self.clickNotificationUUIDs.contains(characteristic.uuid.uuidString.uppercased()) {
+                records[id]?.clickIssue = "Ungültiges Click-Paket verworfen"
+                status = "Click-Paket von \(displayName(for: peripheral)) war ungültig"
+                publishDevices()
+            }
         } catch SensorParseError.truncated {
             status = "Unvollständiges Sensorpaket von \(displayName(for: peripheral))"
         } catch {
@@ -431,11 +575,283 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
         didWriteValueFor characteristic: CBCharacteristic,
         error: Error?
     ) {
-        guard characteristic.uuid.uuidString.uppercased() == "2AD9",
+        let uuid = characteristic.uuid.uuidString.uppercased()
+        if uuid == ClickGATT.write.uppercased(), records[peripheral.identifier]?.isClick == true {
+            if let error {
+                failClick(peripheral.identifier, "Click-Schreibfehler: \(error.localizedDescription)")
+                manager.cancelPeripheralConnection(peripheral)
+            }
+            return
+        }
+        guard uuid == "2AD9",
               trainerDeviceID == peripheral.identifier,
               trainerPendingCommand != nil else { return }
         if let error {
             failTrainerCommand("Trainerbefehl konnte nicht gesendet werden: \(error.localizedDescription)")
+        }
+    }
+
+    func peripheralIsReady(toSendWriteWithoutResponse peripheral: CBPeripheral) {
+        flushClickWriteQueue(peripheral)
+    }
+
+    private func markClick(_ id: UUID, suggestedSide: ClickControllerSide?) {
+        records[id]?.isClick = true
+        if let suggestedSide { clickSuggestedSides[id] = suggestedSide }
+        if clickSessions[id] == nil { clickSessions[id] = ClickSessionMachine() }
+        if clickTrackers[id] == nil {
+            var tracker = ClickButtonTracker()
+            tracker.debounce = ClickGearConfiguration.standard.debounce
+            tracker.longPress = ClickGearConfiguration.standard.longPress
+            clickTrackers[id] = tracker
+        }
+        if let assigned = clickRegistry.side(for: id) {
+            records[id]?.clickSide = assigned.label
+        } else if let suggestedSide {
+            if clickRegistry.id(for: suggestedSide) == nil {
+                try? clickRegistry.assign(id, to: suggestedSide)
+                records[id]?.clickSide = suggestedSide.label
+                persistClickRegistry()
+            } else {
+                records[id]?.clickIssue = "\(suggestedSide.label) ist bereits einem Click zugeordnet"
+            }
+        }
+        updateClickSnapshot(id)
+    }
+
+    private func maybeInitializeClick(_ peripheral: CBPeripheral) {
+        let id = peripheral.identifier
+        guard records[id]?.isClick == true,
+              let write = clickWriteCharacteristics[id],
+              Self.clickNotificationUUIDs.isSubset(of: clickSubscribedUUIDs[id] ?? []) else { return }
+        var session = clickSessions[id] ?? ClickSessionMachine()
+        guard session.phase == .subscribing else { return }
+        guard session.advance(to: .initializing) else { return }
+        clickSessions[id] = session
+        updateClickSnapshot(id)
+        guard sendClickPayload(ClickGATT.initialize, to: peripheral, characteristic: write) else {
+            failClick(id, "Click-Initialisierung konnte nicht gesendet werden")
+            manager.cancelPeripheralConnection(peripheral)
+            return
+        }
+        _ = session.advance(to: .awaitingInput)
+        clickSessions[id] = session
+        updateClickSnapshot(id)
+        scheduleClickDeadline(peripheral, seconds: 10, message: "Click antwortet nicht auf RideOn")
+    }
+
+    @discardableResult
+    private func sendClickPayload(
+        _ payload: Data,
+        to peripheral: CBPeripheral,
+        characteristic: CBCharacteristic
+    ) -> Bool {
+        guard payload == ClickGATT.initialize || payload == ClickGATT.readDeviceInfo else { return false }
+        if characteristic.properties.contains(.write) {
+            guard payload.count <= peripheral.maximumWriteValueLength(for: .withResponse) else { return false }
+            peripheral.writeValue(payload, for: characteristic, type: .withResponse)
+            return true
+        }
+        guard characteristic.properties.contains(.writeWithoutResponse),
+              payload.count <= peripheral.maximumWriteValueLength(for: .withoutResponse) else { return false }
+        if peripheral.canSendWriteWithoutResponse {
+            peripheral.writeValue(payload, for: characteristic, type: .withoutResponse)
+        } else {
+            var queue = clickWriteQueues[peripheral.identifier] ?? []
+            guard queue.count < 4 else { return false }
+            queue.append(payload)
+            clickWriteQueues[peripheral.identifier] = queue
+        }
+        return true
+    }
+
+    private func flushClickWriteQueue(_ peripheral: CBPeripheral) {
+        let id = peripheral.identifier
+        guard let characteristic = clickWriteCharacteristics[id],
+              characteristic.properties.contains(.writeWithoutResponse) else { return }
+        var queue = clickWriteQueues[id] ?? []
+        while peripheral.canSendWriteWithoutResponse, let payload = queue.first {
+            queue.removeFirst()
+            peripheral.writeValue(payload, for: characteristic, type: .withoutResponse)
+        }
+        clickWriteQueues[id] = queue
+    }
+
+    private func handleClickPacket(_ data: Data, peripheral: CBPeripheral) throws {
+        let id = peripheral.identifier
+        let packet = try ClickPacketDecoder.decode(data)
+        switch packet {
+        case .handshake:
+            cancelClickDeadline(id)
+            var session = clickSessions[id] ?? ClickSessionMachine()
+            guard session.phase == .awaitingInput, session.advance(to: .receiving) else { return }
+            clickSessions[id] = session
+            clickReconnectPolicies[id, default: ClickReconnectPolicy()].succeeded()
+            records[id]?.clickIssue = nil
+            if let write = clickWriteCharacteristics[id] {
+                _ = sendClickPayload(ClickGATT.readDeviceInfo, to: peripheral, characteristic: write)
+            }
+        case .encryptionRequired:
+            failClick(id, "Click verlangt eine nicht dokumentierte Verschlüsselung")
+            manager.cancelPeripheralConnection(peripheral)
+        case let .buttons(pressed, _):
+            guard clickSessions[id]?.phase == .receiving else { return }
+            let assignedSide = clickRegistry.side(for: id) ?? clickSuggestedSides[id]
+            let accepted: Set<ClickButton>
+            if let assignedSide {
+                accepted = Set(pressed.filter { $0.side == assignedSide })
+            } else {
+                accepted = pressed
+            }
+            var tracker = clickTrackers[id] ?? ClickButtonTracker()
+            let events = tracker.update(accepted, at: ProcessInfo.processInfo.systemUptime)
+            clickTrackers[id] = tracker
+            if let event = events.last {
+                records[id]?.clickLastButton = "\(clickButtonName(event.button)) \(clickPhaseName(event.phase))"
+                records[id]?.clickIssue = nil
+                clickStatus = "Click \(records[id]?.clickSide ?? "ohne Seite"): \(records[id]?.clickLastButton ?? "Eingabe")"
+            }
+            var session = clickSessions[id] ?? ClickSessionMachine()
+            _ = session.advance(to: .receiving)
+            clickSessions[id] = session
+        case let .battery(percent):
+            records[id]?.batteryPercent = percent
+        case .idle:
+            break
+        case .stopped:
+            failClick(id, "Click hat die Übertragung beendet")
+        case .lostControl:
+            failClick(id, "Click-Steuerung wurde von einem anderen Gerät übernommen")
+            manager.cancelPeripheralConnection(peripheral)
+        case .unknown:
+            break
+        }
+        updateClickSnapshot(id)
+        publishDevices()
+    }
+
+    private func scheduleClickDeadline(_ peripheral: CBPeripheral, seconds: TimeInterval, message: String) {
+        let id = peripheral.identifier
+        cancelClickDeadline(id)
+        let task = DispatchWorkItem { [weak self, weak peripheral] in
+            guard let self, let peripheral,
+                  self.desiredConnections.contains(id),
+                  self.clickSessions[id]?.phase != .receiving else { return }
+            self.failClick(id, message)
+            self.manager.cancelPeripheralConnection(peripheral)
+        }
+        clickDeadlines[id] = task
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: task)
+    }
+
+    private func cancelClickDeadline(_ id: UUID) {
+        clickDeadlines.removeValue(forKey: id)?.cancel()
+    }
+
+    private func scheduleClickReconnect(_ peripheral: CBPeripheral) {
+        let id = peripheral.identifier
+        clickReconnectTasks.removeValue(forKey: id)?.cancel()
+        var policy = clickReconnectPolicies[id] ?? ClickReconnectPolicy()
+        guard let delay = policy.nextDelay() else {
+            clickReconnectPolicies[id] = policy
+            desiredConnections.remove(id)
+            failClick(id, "Automatische Click-Wiederverbindung beendet – erneut verbinden")
+            return
+        }
+        clickReconnectPolicies[id] = policy
+        records[id]?.connectionState = "Wartet \(Int(delay)) s"
+        publishDevices()
+        let task = DispatchWorkItem { [weak self, weak peripheral] in
+            guard let self, let peripheral,
+                  self.desiredConnections.contains(id),
+                  self.manager.state == .poweredOn,
+                  peripheral.state == .disconnected else { return }
+            var session = self.clickSessions[id] ?? ClickSessionMachine()
+            _ = session.advance(to: .connecting)
+            self.clickSessions[id] = session
+            self.records[id]?.connectionState = "Verbindet"
+            self.updateClickSnapshot(id)
+            self.publishDevices()
+            self.manager.connect(peripheral)
+        }
+        clickReconnectTasks[id] = task
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: task)
+    }
+
+    private func failClick(_ id: UUID, _ message: String) {
+        var session = clickSessions[id] ?? ClickSessionMachine()
+        session.fail(message)
+        clickSessions[id] = session
+        records[id]?.clickIssue = message
+        updateClickSnapshot(id)
+        publishDevices()
+    }
+
+    private func updateClickSnapshot(_ id: UUID) {
+        guard records[id]?.isClick == true else { return }
+        if let phase = clickSessions[id]?.phase {
+            records[id]?.clickPhase = clickPhaseName(phase)
+        }
+        if let assigned = clickRegistry.side(for: id) {
+            records[id]?.clickSide = assigned.label
+        }
+        let receiving = records.values.filter { $0.isClick && $0.clickPhase == "Empfängt" }.count
+        if receiving > 0 {
+            clickStatus = "\(receiving) Click-Controller empfangen Eingaben"
+        } else {
+            clickStatus = "Keine Click-Controller empfangen Eingaben"
+        }
+    }
+
+    private func restoreClickRegistry() {
+        guard let data = UserDefaults.standard.data(forKey: Self.clickRegistryDefaultsKey),
+              let registry = try? JSONDecoder().decode(ClickControllerRegistry.self, from: data) else { return }
+        clickRegistry = registry
+    }
+
+    private func persistClickRegistry() {
+        guard let data = try? JSONEncoder().encode(clickRegistry) else { return }
+        UserDefaults.standard.set(data, forKey: Self.clickRegistryDefaultsKey)
+    }
+
+    private func isClickName(_ name: String?) -> Bool {
+        name?.localizedCaseInsensitiveContains("zwift click") == true
+    }
+
+    private func clickButtonName(_ button: ClickButton) -> String {
+        switch button {
+        case .left: return "Links"
+        case .up: return "Hoch"
+        case .right: return "Rechts"
+        case .down: return "Runter"
+        case .a: return "A"
+        case .b: return "B"
+        case .y: return "Y"
+        case .z: return "Z"
+        case .minus: return "Minus"
+        case .plus: return "Plus"
+        }
+    }
+
+    private func clickPhaseName(_ phase: ClickButtonPhase) -> String {
+        switch phase {
+        case .down: return "gedrückt"
+        case .up: return "losgelassen"
+        case .longPress: return "lange gedrückt"
+        }
+    }
+
+    private func clickPhaseName(_ phase: ClickSessionPhase) -> String {
+        switch phase {
+        case .discovered: return "Gefunden"
+        case .connecting: return "Verbindet"
+        case .discovering: return "Liest Dienste"
+        case .subscribing: return "Abonniert Eingaben"
+        case .initializing: return "Initialisiert"
+        case .awaitingInput: return "Wartet auf Click"
+        case .receiving: return "Empfängt"
+        case .attention: return "Prüfen"
+        case .disconnected: return "Getrennt"
         }
     }
 
@@ -644,7 +1060,14 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
                 batteryPercent: nil,
                 manufacturer: nil,
                 model: nil,
-                canControlFTMS: false
+                canControlFTMS: false,
+                isClick: false,
+                clickSide: nil,
+                clickPhase: nil,
+                clickLastButton: nil,
+                clickIssue: nil,
+                firmware: nil,
+                hardware: nil
             )
         } else {
             if let name, !name.isEmpty { records[id]?.name = name }
@@ -715,6 +1138,7 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
         case "180A": return "Geräteinfo"
         case "181A": return "Umgebung"
         case "1819": return "Navigation"
+        case ClickGATT.service.uppercased(), ClickGATT.legacyService.uppercased(): return "Click V2"
         default: return nil
         }
     }
