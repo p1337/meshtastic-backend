@@ -175,13 +175,15 @@ Screenshot ausschließlich beim Upload ausfiel. Die lokale Screenshot-Datei
 wird weiterhin in das abschließende Pages-Paket aufgenommen; dessen Upload und
 die Signatur-/OTA-Prüfung bleiben releasekritisch.
 
-Version 2.13.2, Build 115 ist der aktuelle signierte Referenzstand. Der
-[Workflow](https://github.com/p1337/meshtastic-backend/actions/runs/42420659942)
+Version 2.14.0, Build 117 ist der aktuelle signierte Referenzstand. Der
+[Workflow](https://github.com/p1337/meshtastic-backend/actions/runs/42427923301)
 bestand einschließlich Simulator, Geräte-Compile, Archiv, Apple-Signatur,
 Export und Pages-Deployment. Der öffentliche Wiederabruf bestätigte Bundle
 `de.p1337.LoRaLab`, Version/Build, eingebettetes Profil, ausführbare App, die
-Größe 4.376.642 Byte und SHA-256
-`29fb4d42a39c60873ae1c5b4ae18b1f0b5209b39da8c32c4a4d0b0030b433f88`.
+Größe 4.377.927 Byte und SHA-256
+`e2b2bc5ca15586284efca99403fd1cf8600cb29176048edd3be9c23400582cff`.
+Die IPA enthält außerdem die eingebetteten Drittanbieterhinweise des
+wiederverwendeten Click-Kerns.
 Der veröffentlichte Outdoor-Screenshot wurde zusätzlich visuell geprüft:
 Kompass und Moduswahl stehen getrennt oben, das Quellen-Cockpit liegt frei,
 der Positionspfeil bleibt oberhalb der unteren Kartenknöpfe. Echte Fahrt- und
