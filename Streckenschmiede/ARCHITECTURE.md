@@ -652,6 +652,16 @@ Der unabhängige HTTPS-Wiederabruf bestätigte Version 2.24.0, Build 134, Bundle
 4.552.024 Byte sowie SHA-256
 `f772ef7f50441628b503999b9fa95fd4813238a46d5bda0f7be98bdd0372b048`.
 Die physische Haptik auf dem echten iPhone bleibt zwingend offen.
+Die begrenzte iPhone-Sprachführung wurde in CI-Lauf 135 zusätzlich mit
+Distanzschwellen-, Rundungs-, Einmaligkeits-, Manöverwechsel-, Abweichungs-,
+nicht monotonen Zeitstempel- und Deaktivierungsfällen sowie Simulatorstart,
+Geräte-Compile, Archiv, Apple-Signierung und OTA-/Pages-Deployment geprüft.
+Der unabhängige HTTPS-Wiederabruf bestätigte Version 2.25.0, Build 135, Bundle
+`de.p1337.LoRaLab`, eingebettetes Profil, Mach-O-Programm und Changelog,
+4.561.440 Byte sowie SHA-256
+`defeec961168dafafebcd9a385b5cf76537c962d8ce6212456539d6a97ac4054`.
+Aussprache, Bluetooth-Audio, Musikabsenkung und Fahrbetrieb müssen auf dem
+echten iPhone geprüft werden.
 Der unsigned Geräte-Compile und das anschließende manuell signierte Archiv
 verwenden denselben temporären Derived-Data-Pfad. Dadurch bleibt der getrennte
 Compile-Nachweis erhalten, ohne auf dem langsamen Intel-Runner alle Release-
