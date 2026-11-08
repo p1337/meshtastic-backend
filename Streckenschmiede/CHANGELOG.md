@@ -15,6 +15,10 @@
 - Referenztests prüfen Sortieren, einzelnes Entfernen, ungültige Indizes,
   Markeridentität und den Erhalt unabhängiger Wegpunkte sowie des Zielmarkers.
   Eine echte Mehrpunkt-Fahrabnahme auf dem iPhone bleibt offen.
+- Öffentlicher signierter Referenzstand: Version 2.20.0, Build 129 aus
+  [CI-Lauf 129](https://github.com/p1337/meshtastic-backend/actions/runs/42475284341),
+  4.525.693 Byte, SHA-256
+  `78fedc59a4c8f94ff0ca421064819ec05a48af0b7b1357c54ba5a74b66929dd7`.
 
 ## 2.19.0
 
