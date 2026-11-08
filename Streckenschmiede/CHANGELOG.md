@@ -1,6 +1,26 @@
 # Streckenschmiede – Changelog
 
-## 2.24.0 – aktueller Entwicklungsstand
+## 2.25.0 – aktueller Entwicklungsstand
+
+### Abschaltbare Sprachführung
+
+- **Einstellungen > Fahrtkarte > Sprachansagen** aktiviert die neue
+  iPhone-Sprachführung ausdrücklich; voreingestellt bleibt sie aus.
+- Jedes MapKit-Manöver wird höchstens einmal beim Unterschreiten von 250 Metern
+  und einmal unmittelbar vor dem Manöver bei 60 Metern angesagt. Ein später
+  eintreffender oder unveränderter GPS-Punkt kann keine Ansagewarteschlange
+  aufbauen; eine bestätigte Routenabweichung wird einmal bis zur Rückkehr auf
+  die Route gesprochen.
+- Die Lautstärke ist von 10 bis 100 Prozent einstellbar. Andere Musik oder
+  Audiowiedergabe wird standardmäßig nicht abgesenkt; erst der getrennte
+  Nutzerschalter aktiviert für die kurze Ansage das zeitlich begrenzte iOS-
+  Audio-Ducking und gibt die fremde Audioquelle danach wieder frei.
+- Der reine Referenztest prüft Distanzschwellen, Rundung, Einmaligkeit,
+  Manöverwechsel, Abweichung, nicht monotone Zeitstempel und Deaktivierung.
+  Aussprache, Bluetooth-Audio, Musikabsenkung und Fahrbetrieb müssen auf dem
+  echten iPhone geprüft werden; Apple-Watch-Haptik bleibt offen.
+
+## 2.24.0
 
 ### Begrenzte haptische Routenwarnung
 

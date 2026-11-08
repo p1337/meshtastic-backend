@@ -35,6 +35,10 @@ Verbindlicher Gesamtumfang und Abnahmestatus: [TODO.md](TODO.md) · Technische Z
   bleibt über einen App-Neustart erhalten und kann nach ausdrücklicher
   Bestätigung beendet werden. Ziel- und Zwischenzielmarker verschwinden
   dabei, unabhängige Wegpunkte bleiben gespeichert;
+  optional ausdrücklich aktivierbare iPhone-Sprachführung mit genau einer
+  Annäherungs- und einer unmittelbaren Ansage je MapKit-Manöver sowie einer
+  einmaligen akustischen Abweichungswarnung. Ansagelautstärke und das nur
+  vorübergehende Absenken anderer Musik sind getrennt einstellbar;
   einstellbare GPS-Auto-Pause mit Verzögerung, Hysterese und sicherem Vorrang
   der manuellen Pause;
   optional ausschließlich in den Einstellungen aktivierbare Apple-Music-
