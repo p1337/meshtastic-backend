@@ -8,6 +8,111 @@ struct RoutePoint: Codable, Equatable, Sendable {
 struct RouteManeuver: Codable, Equatable, Sendable {
     let instruction: String
     let distanceAlongRouteMeters: Double
+
+    var kind: RouteManeuverKind {
+        RouteManeuverClassifier.classify(instruction)
+    }
+}
+
+enum RouteManeuverKind: String, Equatable, Sendable {
+    case straight
+    case slightLeft
+    case left
+    case sharpLeft
+    case uTurnLeft
+    case slightRight
+    case right
+    case sharpRight
+    case uTurnRight
+    case roundabout
+    case merge
+    case arrive
+    case unknown
+
+    var systemImageName: String {
+        switch self {
+        case .straight: "arrow.up"
+        case .slightLeft: "arrow.up.left"
+        case .left: "arrow.turn.up.left"
+        case .sharpLeft: "arrow.turn.down.left"
+        case .uTurnLeft: "arrow.uturn.left"
+        case .slightRight: "arrow.up.right"
+        case .right: "arrow.turn.up.right"
+        case .sharpRight: "arrow.turn.down.right"
+        case .uTurnRight: "arrow.uturn.right"
+        case .roundabout: "arrow.clockwise.circle"
+        case .merge: "arrow.merge"
+        case .arrive: "flag.checkered"
+        case .unknown: "location.north.fill"
+        }
+    }
+}
+
+/// Converts MapKit's localized instruction text into a conservative visual
+/// direction. MapKit exposes no public maneuver enum, so unknown wording must
+/// keep a neutral navigation arrow instead of guessing a turn.
+enum RouteManeuverClassifier {
+    static func classify(_ instruction: String) -> RouteManeuverKind {
+        let normalized = instruction
+            .folding(
+                options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive],
+                locale: Locale(identifier: "de_DE")
+            )
+            .lowercased()
+            .replacingOccurrences(of: "-", with: " ")
+
+        if containsAny(normalized, [
+            "kreisverkehr", "verkehrskreisel", "roundabout", "traffic circle", "rotary"
+        ]) {
+            return .roundabout
+        }
+        if containsAny(normalized, [
+            "am ziel", "das ziel", "ziel erreicht", "ankunft", "destination",
+            "arrive", "arrival"
+        ]) {
+            return .arrive
+        }
+
+        let turnsLeft = containsAny(normalized, [" links", "links ", "left"])
+        let turnsRight = containsAny(normalized, [" rechts", "rechts ", "right"])
+        if containsAny(normalized, ["wenden", "kehrtwende", "umkehren", "u turn"]) {
+            return turnsRight ? .uTurnRight : .uTurnLeft
+        }
+        if containsAny(normalized, ["scharf links", "sharp left", "hard left"]) {
+            return .sharpLeft
+        }
+        if containsAny(normalized, ["scharf rechts", "sharp right", "hard right"]) {
+            return .sharpRight
+        }
+        if containsAny(normalized, [
+            "leicht links", "halb links", "links halten", "slight left", "bear left", "keep left"
+        ]) {
+            return .slightLeft
+        }
+        if containsAny(normalized, [
+            "leicht rechts", "halb rechts", "rechts halten", "slight right", "bear right", "keep right"
+        ]) {
+            return .slightRight
+        }
+        if turnsLeft { return .left }
+        if turnsRight { return .right }
+        if containsAny(normalized, [
+            "einfadeln", "einfaedeln", "auffadeln", "auffahren",
+            "zusammenfuhr", "zusammenfuehr", "merge", "join"
+        ]) {
+            return .merge
+        }
+        if containsAny(normalized, [
+            "geradeaus", "weiter", "folgen", "straight", "continue", "follow", "stay on"
+        ]) {
+            return .straight
+        }
+        return .unknown
+    }
+
+    private static func containsAny(_ value: String, _ needles: [String]) -> Bool {
+        needles.contains { value.contains($0) }
+    }
 }
 
 struct RideRoutePlan: Codable, Equatable, Sendable {

@@ -201,6 +201,44 @@ enum NavigationCoreSelfTest {
             "stateful matching can still reach the route end"
         )
 
+        let maneuverCases: [(String, RouteManeuverKind, String)] = [
+            ("Geradeaus auf der Hauptstraße", .straight, "arrow.up"),
+            ("Leicht links abbiegen", .slightLeft, "arrow.up.left"),
+            ("Links abbiegen", .left, "arrow.turn.up.left"),
+            ("Scharf links abbiegen", .sharpLeft, "arrow.turn.down.left"),
+            ("Wenden und rechts halten", .uTurnRight, "arrow.uturn.right"),
+            ("Bear right onto Oak Road", .slightRight, "arrow.up.right"),
+            ("Turn right", .right, "arrow.turn.up.right"),
+            ("Sharp right", .sharpRight, "arrow.turn.down.right"),
+            ("Wenden", .uTurnLeft, "arrow.uturn.left"),
+            ("Im Kreisverkehr die zweite Ausfahrt nehmen", .roundabout, "arrow.clockwise.circle"),
+            ("Auf die B14 auffädeln", .merge, "arrow.merge"),
+            ("Sie haben das Ziel erreicht", .arrive, "flag.checkered"),
+            ("Unbekannte Anweisung", .unknown, "location.north.fill")
+        ]
+        for (instruction, expectedKind, expectedSymbol) in maneuverCases {
+            let maneuver = RouteManeuver(
+                instruction: instruction,
+                distanceAlongRouteMeters: 0
+            )
+            navigationExpect(
+                maneuver.kind == expectedKind,
+                "maneuver classification for \(instruction)"
+            )
+            navigationExpect(
+                maneuver.kind.systemImageName == expectedSymbol,
+                "maneuver symbol for \(instruction)"
+            )
+        }
+        navigationExpect(
+            RouteManeuverClassifier.classify("Im Kreisverkehr rechts halten") == .roundabout,
+            "roundabout takes precedence over a contained turn direction"
+        )
+        navigationExpect(
+            RouteManeuverClassifier.classify("Dem Straßenverlauf links folgen") == .left,
+            "explicit direction takes precedence over follow wording"
+        )
+
         let progressBeforeOldSample = routeTracker.progress
         _ = routeTracker.observe(
             position: crossingRoute[0],

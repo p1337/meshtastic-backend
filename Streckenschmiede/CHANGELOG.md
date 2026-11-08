@@ -1,6 +1,23 @@
 # Streckenschmiede – Changelog
 
-## 2.21.0 – aktueller Entwicklungsstand
+## 2.22.0 – aktueller Entwicklungsstand
+
+### Passende Symbole für Abbiegehinweise
+
+- Der Manöverbalken zeigt nicht mehr für jede Anweisung denselben
+  Rechtsabbiegepfeil. Geradeaus, leicht/normal/scharf links oder rechts,
+  Wenden, Kreisverkehr, Einfädeln und Ankunft erhalten eigenständige,
+  gut unterscheidbare SF-Symbole.
+- Weil MapKit keine öffentliche Manöverart liefert, ordnet ein konservativer,
+  separat getesteter Kern häufige deutsche und englische Anweisungen zu.
+  Unbekannte Formulierungen behalten einen neutralen Navigationspfeil, statt
+  eine falsche Richtung vorzutäuschen.
+- Referenztests prüfen 13 Richtungs-/Symbolpaare sowie Vorrangregeln für
+  Kreisverkehr und ausdrücklich genannte Abbiegerichtungen. Eine echte
+  Fahrtabnahme mit den auf dem Gerät gelieferten, regionalen Apple-Texten
+  bleibt offen.
+
+## 2.21.0
 
 ### Stabiler Routenfortschritt an Kreuzungen
 

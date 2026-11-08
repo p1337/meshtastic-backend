@@ -442,6 +442,16 @@ Textgrenzen, begrenzt die Datei auf 500 Einträge beziehungsweise 1 MB und
 ersetzt sie atomar. Dadurch überstehen Ziel-, Zwischenziel- und unabhängige
 Wegpunkt-Marker einen Relaunch, ohne eine zweite Kartenimplementierung.
 
+MapKit liefert für `MKRoute.Step` nur lokalisierten Anweisungstext und keine
+öffentliche, sprachunabhängige Manöverart. `RouteManeuverClassifier` bildet
+deshalb ausschließlich bekannte deutsche und englische Formulierungen auf
+Geradeaus-, Links-/Rechts-, Wende-, Kreisverkehr-, Einfädel- und Zielsymbole
+ab. Spezifische Richtungen und Kreisverkehr haben Vorrang vor allgemeineren
+Wörtern wie „folgen“. Unbekannte oder neue Apple-Formulierungen bleiben bei
+einem neutralen Navigationspfeil; die App darf aus nicht erkanntem Text keine
+Abbiegung erfinden. Die Klassifizierung verändert weder gespeicherte Route
+noch Fortschritt und kann um weitere getestete Lokalisierungen ergänzt werden.
+
 **Als Ziel** öffnet den vorhandenen Apple-Routenvergleich direkt am gewählten
 Kartenpunkt. **Als Zwischenziel** ist nur mit aktiver Route verfügbar und
 ergänzt den Punkt am Ende der bestehenden Zwischenzielreihenfolge. Bis zu zwölf
