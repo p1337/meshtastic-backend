@@ -564,13 +564,14 @@ ausführbare App und Drittanbieterhinweise, 4.377.927 Byte sowie SHA-256
 Der darauf aufbauende Stand einschließlich Marker-Lebenszyklus,
 Wegpunktverwaltung, geordneten, sortier- und einzeln entfernbaren
 Mehrfach-Zwischenzielen, bestätigtem Routenabbruch, entprellter
-Abweichungswarnung, Kamera-Uhr-Alignment und eingebettetem Changelog wurde in
-CI-Lauf 129 erneut vollständig gebaut, signiert und über Pages veröffentlicht.
-Der unabhängige HTTPS-Wiederabruf bestätigte Version 2.20.0, Build 129, Bundle
+Abweichungswarnung, Kamera-Uhr-Alignment, eingebettetem Changelog und dem
+zustandsbehafteten Vorwärtsfortschritt wurde in CI-Lauf 131 erneut vollständig
+gebaut, signiert und über Pages veröffentlicht. Der unabhängige HTTPS-
+Wiederabruf bestätigte Version 2.21.0, Build 131, Bundle
 `de.p1337.LoRaLab`, Manifest-Installationslink, eingebettetes Profil,
-ausführbare App, Changelog und Drittanbieterhinweise, 4.525.693 Byte sowie
+ausführbare App, Changelog und Drittanbieterhinweise, 4.536.521 Byte sowie
 SHA-256
-`78fedc59a4c8f94ff0ca421064819ec05a48af0b7b1357c54ba5a74b66929dd7`.
+`65de8084214506e43dc25c5f734760fedacf109568a3b69d35cafec01cecbdab`.
 Dieser Nachweis bestätigt Build, Signatur und Distribution, nicht die noch
 offene physische iPhone-/Click-/D100-/Kamera-Abnahme.
 Der unsigned Geräte-Compile und das anschließende manuell signierte Archiv
