@@ -441,8 +441,10 @@ Weitere Dienste bleiben getrennte Adapter mit ehrlichen Fähigkeiten:
   undokumentierte Fernsteuerung.
 - Lokale Musik aus Dateien/iCloud Drive spielt ein eigener
   `LocalAudioController`. Der Nutzer wählt genau einen Ordner mit dem
-  Dokumentenpicker; die App speichert nur ein lesendes Security-Scoped
-  Bookmark, hält dessen Zugriff während Index und Wiedergabe ausgewogen und
+  Dokumentenpicker; die App speichert die vom iOS-Picker gelieferte Security-
+  Scoped-URL als Bookmark ohne die auf iOS nicht verfügbaren macOS-Bookmark-
+  Optionen, verwendet sie ausschließlich lesend, hält deren Zugriff während
+  Index und Wiedergabe ausgewogen und
   behandelt widerrufenen Zugriff sichtbar. `NSFileCoordinator` schützt die
   rekursive Bestandsaufnahme; ein reiner Kern akzeptiert ausschließlich
   MP3/AAC/M4A/M4B/ALAC/CAF/WAV/AIFF, verwirft Traversal und Duplikate und

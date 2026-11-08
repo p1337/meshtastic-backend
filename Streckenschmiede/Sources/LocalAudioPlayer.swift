@@ -104,7 +104,7 @@ final class LocalAudioController: NSObject, ObservableObject {
                 if temporaryAccess { selectedURL.stopAccessingSecurityScopedResource() }
             }
             let bookmark = try selectedURL.bookmarkData(
-                options: [.withSecurityScope, .securityScopeAllowOnlyReadAccess],
+                options: [],
                 includingResourceValuesForKeys: nil,
                 relativeTo: nil
             )
@@ -242,7 +242,7 @@ final class LocalAudioController: NSObject, ObservableObject {
         do {
             resolvedURL = try URL(
                 resolvingBookmarkData: bookmark,
-                options: [.withSecurityScope, .withoutUI],
+                options: [],
                 relativeTo: nil,
                 bookmarkDataIsStale: &stale
             )
@@ -272,7 +272,7 @@ final class LocalAudioController: NSObject, ObservableObject {
         if stale {
             do {
                 let refreshedBookmark = try resolvedURL.bookmarkData(
-                    options: [.withSecurityScope, .securityScopeAllowOnlyReadAccess],
+                    options: [],
                     includingResourceValuesForKeys: nil,
                     relativeTo: nil
                 )

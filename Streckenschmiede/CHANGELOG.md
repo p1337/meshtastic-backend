@@ -6,8 +6,8 @@
 
 - Unter **Einstellungen > Musik** kann genau ein Ordner aus Dateien, iCloud
   Drive oder einem kompatiblen Dateianbieter gewählt werden. Streckenschmiede
-  speichert ausschließlich dessen lesende Security-Scoped-Freigabe; „Zugriff
-  entfernen“ löscht keine Musikdateien.
+  speichert dessen Security-Scoped-Freigabe und verwendet sie ausschließlich
+  lesend; „Zugriff entfernen“ löscht keine Musikdateien.
 - Der Player indexiert MP3, AAC, M4A/M4B, ALAC, CAF, WAV und AIFF rekursiv,
   begrenzt die Bibliothek auf 5.000 Titel und zeigt sie als eigene
   Wiedergabeliste. Apple Music und Dateien/iCloud sind im bestehenden Blatt

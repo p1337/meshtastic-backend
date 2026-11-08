@@ -110,8 +110,9 @@ Native iPhone- und später Apple-TV-App für Fahrradaufzeichnung und Indoor-Trai
   Playlists erscheinen als wegwischbares Blatt von unten. Apple-Music-
   Playlists werden nach ausdrücklicher Freigabe direkt gelesen und gestartet.
   Als zweite Quelle wählt der Nutzer genau einen Ordner aus Dateien oder
-  iCloud Drive. Ein eigener Player bewahrt dessen nur lesbare Security-Scoped-
-  Freigabe, indexiert MP3/AAC/M4A/ALAC/WAV/AIFF rekursiv und bietet
+  iCloud Drive. Ein eigener Player bewahrt dessen Security-Scoped-Freigabe,
+  verwendet sie ausschließlich lesend, indexiert MP3/AAC/M4A/ALAC/WAV/AIFF
+  rekursiv und bietet
   Wiedergabeliste, Fortschritt, Hintergrundaudio sowie Sperrbildschirm-/
   Headsetsteuerung; die Freigabe lässt sich entfernen, ohne Dateien zu löschen.
   Spotify und Amazon Music bleiben getrennte, noch nicht verfügbare Adapter
