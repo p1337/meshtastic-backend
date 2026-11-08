@@ -117,8 +117,11 @@ Native iPhone- und später Apple-TV-App für Fahrradaufzeichnung und Indoor-Trai
   nummerierte Kartenpunkte auswählen und die ausgewählte Linie übernehmen
 - Langdruck auf Apple- oder OSM-Karte: Kartenpunkt ausdrücklich als Ziel,
   Zwischenziel einer aktiven Route oder dauerhaft lokalen Wegpunkt übernehmen;
-  Marker werden validiert und atomar gespeichert, Löschen/Umbenennen sowie
-  mehrere sortierbare Zwischenziele folgen
+  Marker werden validiert und atomar gespeichert. Bis zu zwölf Zwischenziele
+  werden in Einfügereihenfolge im aktiven Routenplan gespeichert; ein weiterer
+  Punkt berechnet alle Abschnitte vom aktuellen Standort über jeden bisherigen
+  Punkt bis zum Ziel neu, statt das vorige Zwischenziel zu ersetzen. Sortieren
+  und einzelnes Entfernen folgen
 - Erste Live-Routenführung für Apple- und GPX-Linien: Fortschritt auf der
   Geometrie, nächstes Apple-Manöver samt Entfernung, Restdistanz, anteilige
   Restzeit und entprellte Abweichung. Die Warnung verlangt mindestens zehn

@@ -53,7 +53,7 @@ Kostenentscheidung:
   Wiederverwendung unter der allgemeinen OSM-Tile-Policy. Streckenschmiede
   behandelt diese Ebene daher wie OSM Carto: nur sichtbare interaktive
   Kacheln, identifizierter Client, HTTP-Cache, Attribution und kein Prefetch.
-- Jeder Download zeigt Gebiet, Zoomspanne, geschätzte Größe, Stand, Attribution und Löschen-Schaltfläche. Die ausgewählte Apple- oder importierte GPX-Route wird einschließlich Manövern unabhängig von der Kartenoptik atomar lokal gespeichert, nach einem App-Neustart wiederhergestellt und erst nach der Bestätigung „Route abbrechen“ entfernt. Dabei verschwinden Ziel- und Zwischenzielmarker; unabhängige Wegpunkte bleiben erhalten. Das ist noch keine benannte Routenbibliothek.
+- Jeder Download zeigt Gebiet, Zoomspanne, geschätzte Größe, Stand, Attribution und Löschen-Schaltfläche. Die ausgewählte Apple- oder importierte GPX-Route wird einschließlich Manövern und geordneten Zwischenzielen unabhängig von der Kartenoptik atomar lokal gespeichert, nach einem App-Neustart wiederhergestellt und erst nach der Bestätigung „Route abbrechen“ entfernt. Dabei verschwinden Ziel- und Zwischenzielmarker; unabhängige Wegpunkte bleiben erhalten. Das ist noch keine benannte Routenbibliothek.
 
 ## Erste Apple-Fahrradplanung
 
@@ -76,6 +76,12 @@ Kostenentscheidung:
   umgewandelt. Ein lokaler Geometriepfad berechnet daraus während der Fahrt
   nächste Anweisung, Entfernung, Reststrecke, anteilige Restzeit und
   Querabstand; GPX ohne Manöver erhält weiterhin Fortschritt und Reststrecke.
+- Bis zu zwölf per Karten-Langdruck ergänzte Zwischenziele werden in
+  Einfügereihenfolge im aktiven providerneutralen Routenplan gespeichert. Beim
+  nächsten Punkt berechnet MapKit alle Abschnitte ab der aktuellen Position
+  über jedes vorhandene und das neue Zwischenziel bis zum bisherigen Endziel.
+  Alte V1-Routen ohne dieses Feld werden weiterhin gelesen; vorhandene
+  Zwischenzielmarker dienen beim ersten Ergänzen als geordnete Migration.
 - Die sichtbare Abweichungswarnung verlangt mindestens zehn Sekunden mit
   mehreren monotonen GPS-Messungen außerhalb 60 Metern. Innerhalb 40 Metern
   wird sie gelöscht; diese Hysterese verhindert Flackern. Eine GPS-Lücke über

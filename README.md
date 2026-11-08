@@ -24,7 +24,9 @@ Verbindlicher Gesamtumfang und Abnahmestatus: [TODO.md](TODO.md) · Technische Z
   Online-OSM und die offene Fahrradkarte CyclOSM, ohne zusätzlichen
   Ebenenknopf über der Fahrkarte; Apple-Verkehr und eine 0–30-Grad-
   3D-Neigung sind separat einstellbar;
-  erster Zielplaner mit Adress-/POI-Suche, Apple-Fahrradrouten und Alternativen;
+  erster Zielplaner mit Adress-/POI-Suche, Apple-Fahrradrouten, Alternativen
+  und bis zu zwölf geordneten Zwischenzielen, die beim Ergänzen weiterer
+  Punkte vollständig erhalten und gemeinsam neu berechnet werden;
   kompakte Live-Führung mit nächstem Apple-Manöver, Entfernung, Reststrecke,
   Restzeit und zeitlich entprellter Routenabweichung: Erst zehn Sekunden
   außerhalb 60 Metern warnen, innerhalb 40 Metern wird die Warnung wieder

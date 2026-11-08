@@ -940,25 +940,53 @@ struct MainView: View {
             mapActionError = "Ein Zwischenziel benötigt GPS und eine aktive Route."
             return
         }
+        let persistedIntermediates = mapMarkers
+            .filter { $0.kind == .intermediate }
+            .sorted { $0.createdAt < $1.createdAt }
+            .map { RoutePoint(latitude: $0.latitude, longitude: $0.longitude) }
+        let existingIntermediates = currentPlan.intermediatePoints.isEmpty
+            ? persistedIntermediates
+            : currentPlan.intermediatePoints
+        let newIntermediate = RoutePoint(
+            latitude: coordinate.latitude,
+            longitude: coordinate.longitude
+        )
+        guard let orderedStops = RouteIntermediatePlanner.orderedStops(
+            origin: RoutePoint(latitude: origin.latitude, longitude: origin.longitude),
+            existingIntermediates: existingIntermediates,
+            appending: newIntermediate,
+            destination: finalPoint
+        ) else {
+            mapActionError = "Es können höchstens \(RideRoutePlan.maximumIntermediatePoints) Zwischenziele aktiv sein."
+            return
+        }
         do {
-            async let firstLeg = appleCyclingRoute(from: origin, to: coordinate)
-            async let secondLeg = appleCyclingRoute(
-                from: coordinate,
-                to: CLLocationCoordinate2D(
-                    latitude: finalPoint.latitude,
-                    longitude: finalPoint.longitude
-                )
-            )
-            let (first, second) = try await (firstLeg, secondLeg)
-            var routeCoordinates = coordinates(of: first.polyline)
-            let secondCoordinates = coordinates(of: second.polyline)
-            if let firstOfSecond = secondCoordinates.first,
-               let lastOfFirst = routeCoordinates.last,
-               abs(firstOfSecond.latitude - lastOfFirst.latitude) < 0.000_001,
-               abs(firstOfSecond.longitude - lastOfFirst.longitude) < 0.000_001 {
-                routeCoordinates.append(contentsOf: secondCoordinates.dropFirst())
-            } else {
-                routeCoordinates.append(contentsOf: secondCoordinates)
+            var routes: [MKRoute] = []
+            for index in 0..<(orderedStops.count - 1) {
+                let start = orderedStops[index]
+                let end = orderedStops[index + 1]
+                routes.append(try await appleCyclingRoute(
+                    from: CLLocationCoordinate2D(
+                        latitude: start.latitude,
+                        longitude: start.longitude
+                    ),
+                    to: CLLocationCoordinate2D(
+                        latitude: end.latitude,
+                        longitude: end.longitude
+                    )
+                ))
+            }
+            var routeCoordinates: [CLLocationCoordinate2D] = []
+            for route in routes {
+                let legCoordinates = coordinates(of: route.polyline)
+                if let firstOfLeg = legCoordinates.first,
+                   let lastOfRoute = routeCoordinates.last,
+                   abs(firstOfLeg.latitude - lastOfRoute.latitude) < 0.000_001,
+                   abs(firstOfLeg.longitude - lastOfRoute.longitude) < 0.000_001 {
+                    routeCoordinates.append(contentsOf: legCoordinates.dropFirst())
+                } else {
+                    routeCoordinates.append(contentsOf: legCoordinates)
+                }
             }
             guard routeCoordinates.count > 1 else {
                 throw NSError(
@@ -971,21 +999,25 @@ struct MainView: View {
                 RoutePoint(latitude: $0.latitude, longitude: $0.longitude)
             }
             let maneuvers = routeManeuvers(
-                for: [first, second],
+                for: routes,
                 combinedPoints: points
             )
-            let distance = first.distance + second.distance
-            let duration = first.expectedTravelTime + second.expectedTravelTime
-            let summary = "\(currentPlan.destinationName) · über Zwischenziel · \(formatMapRouteDistance(distance)) · \(formatMapRouteDuration(duration))"
+            let distance = routes.reduce(0) { $0 + $1.distance }
+            let duration = routes.reduce(0) { $0 + $1.expectedTravelTime }
+            let intermediates = Array(orderedStops.dropFirst().dropLast())
+            let count = intermediates.count
+            let waypointText = count == 1 ? "1 Zwischenziel" : "\(count) Zwischenziele"
+            let summary = "\(currentPlan.destinationName) · über \(waypointText) · \(formatMapRouteDistance(distance)) · \(formatMapRouteDuration(duration))"
             guard appendMapMarker(kind: .intermediate, coordinate: coordinate) else { return }
             activateRoute(RideRoutePlan(
                 destinationName: currentPlan.destinationName,
-                providerName: "Apple Fahrrad · Zwischenziel",
+                providerName: "Apple Fahrrad · \(waypointText)",
                 summary: summary,
                 distanceMeters: distance,
                 expectedTravelTime: duration,
                 points: points,
-                maneuvers: maneuvers
+                maneuvers: maneuvers,
+                intermediatePoints: intermediates
             ))
         } catch {
             mapActionError = "Zwischenziel konnte nicht berechnet werden: \(error.localizedDescription)"

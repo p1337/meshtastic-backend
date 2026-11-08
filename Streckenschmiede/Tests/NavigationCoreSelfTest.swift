@@ -134,6 +134,33 @@ enum NavigationCoreSelfTest {
             ),
             "fresh consecutive samples can warn after a long gap"
         )
+
+        let firstIntermediate = RoutePoint(latitude: 48.001, longitude: 9.001)
+        let secondIntermediate = RoutePoint(latitude: 48.002, longitude: 9.002)
+        let destination = RoutePoint(latitude: 48.003, longitude: 9.003)
+        let orderedStops = RouteIntermediatePlanner.orderedStops(
+            origin: route[0],
+            existingIntermediates: [firstIntermediate],
+            appending: secondIntermediate,
+            destination: destination
+        )
+        navigationExpect(
+            orderedStops == [route[0], firstIntermediate, secondIntermediate, destination],
+            "appending a waypoint preserves every earlier waypoint in order"
+        )
+        let maximumIntermediates = Array(
+            repeating: firstIntermediate,
+            count: RideRoutePlan.maximumIntermediatePoints
+        )
+        navigationExpect(
+            RouteIntermediatePlanner.orderedStops(
+                origin: route[0],
+                existingIntermediates: maximumIntermediates,
+                appending: secondIntermediate,
+                destination: destination
+            ) == nil,
+            "intermediate waypoint count is bounded"
+        )
         print("NavigationCore self-test passed")
     }
 }

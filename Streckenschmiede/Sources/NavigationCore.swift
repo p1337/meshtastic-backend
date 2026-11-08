@@ -11,6 +11,8 @@ struct RouteManeuver: Codable, Equatable, Sendable {
 }
 
 struct RideRoutePlan: Codable, Equatable, Sendable {
+    static let maximumIntermediatePoints = 12
+
     let destinationName: String
     let providerName: String
     let summary: String
@@ -18,6 +20,56 @@ struct RideRoutePlan: Codable, Equatable, Sendable {
     let expectedTravelTime: TimeInterval
     let points: [RoutePoint]
     let maneuvers: [RouteManeuver]
+    let intermediatePoints: [RoutePoint]
+
+    init(
+        destinationName: String,
+        providerName: String,
+        summary: String,
+        distanceMeters: Double,
+        expectedTravelTime: TimeInterval,
+        points: [RoutePoint],
+        maneuvers: [RouteManeuver],
+        intermediatePoints: [RoutePoint] = []
+    ) {
+        self.destinationName = destinationName
+        self.providerName = providerName
+        self.summary = summary
+        self.distanceMeters = distanceMeters
+        self.expectedTravelTime = expectedTravelTime
+        self.points = points
+        self.maneuvers = maneuvers
+        self.intermediatePoints = intermediatePoints
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case destinationName
+        case providerName
+        case summary
+        case distanceMeters
+        case expectedTravelTime
+        case points
+        case maneuvers
+        case intermediatePoints
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        destinationName = try container.decode(String.self, forKey: .destinationName)
+        providerName = try container.decode(String.self, forKey: .providerName)
+        summary = try container.decode(String.self, forKey: .summary)
+        distanceMeters = try container.decode(Double.self, forKey: .distanceMeters)
+        expectedTravelTime = try container.decode(
+            TimeInterval.self,
+            forKey: .expectedTravelTime
+        )
+        points = try container.decode([RoutePoint].self, forKey: .points)
+        maneuvers = try container.decode([RouteManeuver].self, forKey: .maneuvers)
+        intermediatePoints = try container.decodeIfPresent(
+            [RoutePoint].self,
+            forKey: .intermediatePoints
+        ) ?? []
+    }
 }
 
 struct NavigationProgress: Equatable, Sendable {
@@ -100,6 +152,20 @@ struct RouteDeviationMonitor: Equatable, Sendable {
         pendingSince = nil
         lastSampleAt = nil
         isWarningActive = false
+    }
+}
+
+enum RouteIntermediatePlanner {
+    static func orderedStops(
+        origin: RoutePoint,
+        existingIntermediates: [RoutePoint],
+        appending newIntermediate: RoutePoint,
+        destination: RoutePoint
+    ) -> [RoutePoint]? {
+        guard existingIntermediates.count < RideRoutePlan.maximumIntermediatePoints else {
+            return nil
+        }
+        return [origin] + existingIntermediates + [newIntermediate, destination]
     }
 }
 

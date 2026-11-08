@@ -93,6 +93,10 @@ werden als versionierter, größen- und punktbegrenzter JSON-Umschlag atomar in
 App-Start wird ausschließlich ein validierter Plan wiederhergestellt. Das
 sichtbare X beendet die Navigation und entfernt diese Sicherung; sie ist noch
 keine benannte Routenbibliothek und ersetzt nicht die spätere SwiftData-Struktur.
+`RideRoutePlan.intermediatePoints` hält bis zu zwölf Zwischenziele geordnet.
+Das optionale Feld bleibt innerhalb des V1-Umschlags abwärtskompatibel: Fehlt
+es in einem alten Plan, wird eine leere Liste geladen und beim ersten Ergänzen
+aus den vorhandenen geordneten Zwischenzielmarkern migriert.
 
 ## Metrik- und Quellenpriorität
 
@@ -431,11 +435,13 @@ Wegpunkt-Marker einen Relaunch, ohne eine zweite Kartenimplementierung.
 
 **Als Ziel** öffnet den vorhandenen Apple-Routenvergleich direkt am gewählten
 Kartenpunkt. **Als Zwischenziel** ist nur mit aktiver Route verfügbar und
-berechnet von der aktuellen GPS-Position zwei Apple-Fahrradabschnitte: zum
-Zwischenziel und von dort zum bisherigen Endziel. Geometrie, Entfernung, Zeit
-und Manöver werden zu einer neuen aktiven Route verbunden und über den
-vorhandenen `RoutePlanStore` gesichert. **Als Wegpunkt** verändert die Route
-nicht. Das Beenden einer Navigation verlangt eine ausdrückliche Bestätigung;
+ergänzt den Punkt am Ende der bestehenden Zwischenzielreihenfolge. Bis zu zwölf
+Punkte werden im `RideRoutePlan` selbst gesichert. MapKit berechnet von der
+aktuellen GPS-Position für jedes aufeinanderfolgende Punktepaar einen
+Fahrradabschnitt bis zum bisherigen Endziel; Geometrie, Entfernung, Zeit und
+Manöver aller Abschnitte werden in Reihenfolge zu einer neuen aktiven Route
+verbunden. Ein neuer Punkt ersetzt deshalb keinen früheren. **Als Wegpunkt**
+verändert die Route nicht. Das Beenden einer Navigation verlangt eine ausdrückliche Bestätigung;
 anschließend werden alle routengebundenen Ziel-/Zwischenzielmarker atomar aus
 `MapMarkerStore` entfernt, während unabhängige Wegpunkte erhalten bleiben. Ein
 Fehler lässt die aktive Route bestehen und versucht den vorherigen Markerstand
@@ -443,9 +449,8 @@ wiederherzustellen. Unabhängige Wegpunkte werden in einer eigenen
 Einstellungsansicht aus demselben `MapMarkerStore` gelesen. Umbenennen
 normalisiert Namen auf 1 bis 80 Zeichen; Umbenennen und bestätigtes Löschen
 akzeptieren ausschließlich Marker vom Typ `waypoint`, speichern atomar und
-lassen Ziel, Zwischenziele sowie `RoutePlanStore` unangetastet. Mehrere
-geordnete Zwischenziele, deren Sortieren/Einzellöschen und Backup bleiben
-getrennte Folgeschritte.
+lassen Ziel, Zwischenziele sowie `RoutePlanStore` unangetastet. Sortieren und
+Einzellöschen der Zwischenziele sowie Backup bleiben getrennte Folgeschritte.
 
 Primärquellen:
 

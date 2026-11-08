@@ -1,6 +1,20 @@
 # Streckenschmiede – Changelog
 
-## 2.18.1 – aktueller Entwicklungsstand
+## 2.19.0 – aktueller Entwicklungsstand
+
+### Mehrere Zwischenziele ohne Verlust
+
+- Ein zweites oder weiteres Zwischenziel ersetzt den ersten Punkt nicht mehr.
+  Die App berechnet die Route ab der aktuellen Position über alle bisherigen
+  Zwischenziele in Einfügereihenfolge, anschließend über den neuen Punkt und
+  schließlich zum bisherigen Ziel.
+- Bis zu zwölf Zwischenziele werden zusammen mit der aktiven Route atomar
+  gespeichert und nach einem Neustart wiederhergestellt. Alte aktive Routen
+  ohne das neue Feld übernehmen beim ersten Ergänzen ihre vorhandenen Marker.
+- Referenztests prüfen Reihenfolge, Obergrenze, Persistenz und das Lesen des
+  bisherigen Routenformats. Sortieren und einzelnes Entfernen folgen später.
+
+## 2.18.1
 
 ### Ruhige Routenabweichungswarnung
 
