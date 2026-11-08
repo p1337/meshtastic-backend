@@ -457,6 +457,82 @@ enum NavigationCoreSelfTest {
             !plan.supportsAutomaticRerouting,
             "other providers fail closed"
         )
+
+        var hapticPolicy = RouteWarningHapticPolicy(configuration:
+            RouteWarningHapticConfiguration(reminderIntervalSeconds: 30)
+        )
+        navigationExpect(
+            !hapticPolicy.observe(
+                warningActive: false,
+                enabled: true,
+                at: start
+            ),
+            "an inactive route warning never vibrates"
+        )
+        navigationExpect(
+            hapticPolicy.observe(
+                warningActive: true,
+                enabled: true,
+                at: start.addingTimeInterval(1)
+            ),
+            "the first confirmed route warning emits an immediate haptic"
+        )
+        navigationExpect(
+            !hapticPolicy.observe(
+                warningActive: true,
+                enabled: true,
+                at: start.addingTimeInterval(20)
+            ),
+            "GPS updates cannot cause a haptic storm"
+        )
+        navigationExpect(
+            hapticPolicy.observe(
+                warningActive: true,
+                enabled: true,
+                at: start.addingTimeInterval(31)
+            ),
+            "a sustained warning may remind after the bounded interval"
+        )
+        navigationExpect(
+            !hapticPolicy.observe(
+                warningActive: true,
+                enabled: true,
+                at: start.addingTimeInterval(30)
+            ),
+            "non-monotone samples cannot retrigger feedback"
+        )
+        navigationExpect(
+            !hapticPolicy.observe(
+                warningActive: false,
+                enabled: true,
+                at: start.addingTimeInterval(32)
+            ),
+            "returning to the route clears the reminder cadence"
+        )
+        navigationExpect(
+            hapticPolicy.observe(
+                warningActive: true,
+                enabled: true,
+                at: start.addingTimeInterval(33)
+            ),
+            "a later distinct deviation warns immediately again"
+        )
+        navigationExpect(
+            !hapticPolicy.observe(
+                warningActive: true,
+                enabled: false,
+                at: start.addingTimeInterval(34)
+            ),
+            "the explicit user setting disables route-warning haptics"
+        )
+        navigationExpect(
+            hapticPolicy.observe(
+                warningActive: true,
+                enabled: true,
+                at: start.addingTimeInterval(35)
+            ),
+            "re-enabling during a warning emits one bounded cue"
+        )
         print("NavigationCore self-test passed")
     }
 }

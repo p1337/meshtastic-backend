@@ -1,6 +1,25 @@
 # Streckenschmiede – Changelog
 
-## 2.23.0 – aktueller Entwicklungsstand
+## 2.24.0 – aktueller Entwicklungsstand
+
+### Begrenzte haptische Routenwarnung
+
+- **Einstellungen > Fahrtkarte > Haptische Abweichungswarnung** schaltet die
+  neue iPhone-Haptik ausdrücklich ein oder aus; voreingestellt ist sie aktiv.
+- Erst wenn die bereits entprellte Abweichungswarnung tatsächlich sichtbar
+  wird, gibt das iPhone einen Warnimpuls. Einzelne ungenaue GPS-Punkte können
+  deshalb weiterhin weder Anzeige noch Haptik auslösen.
+- Bleibt die Abweichung bestehen, folgt höchstens alle 30 Sekunden ein
+  weiterer Impuls. Jede GPS-Messung vibrieren zu lassen ist ausgeschlossen;
+  zeitlich rückwärts eintreffende Messungen werden ignoriert. Nach Rückkehr
+  zur Route beginnt eine spätere neue Abweichung wieder mit genau einem
+  unmittelbaren Warnimpuls.
+- Der reine Referenztest prüft Eintritt, 30-Sekunden-Begrenzung,
+  nicht monotone Messungen, Rückkehr, erneute Abweichung und den
+  Nutzerschalter. Die physische Haptik auf dem echten iPhone, Sprachansagen
+  und Apple-Watch-Haptik bleiben offen.
+
+## 2.23.0
 
 ### Kontrollierte automatische Neuberechnung
 

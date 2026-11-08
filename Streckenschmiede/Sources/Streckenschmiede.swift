@@ -1315,8 +1315,11 @@ private struct RideDashboard: View {
     @State private var routeRerouteInFlight = false
     @State private var routeRerouteFailed = false
     @State private var routeRerouteRequestID: UUID?
+    @State private var routeWarningHapticPolicy = RouteWarningHapticPolicy()
+    @State private var routeWarningHapticTrigger = 0
     @AppStorage("rideMusicControlsEnabled") private var rideMusicControlsEnabled = false
     @AppStorage("navigationAutomaticReroutingEnabled") private var automaticReroutingEnabled = true
+    @AppStorage("navigationDeviationHapticsEnabled") private var deviationHapticsEnabled = true
     @AppStorage("rideCockpitFieldCount") private var rideCockpitFieldCount = 6
     @AppStorage("rideCockpitTextSize") private var rideCockpitTextSizeRaw = "suggested"
     @AppStorage("rideCockpitField0") private var rideCockpitField0 = RideDataField.speed.rawValue
@@ -1375,6 +1378,7 @@ private struct RideDashboard: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
         }
         .background(Color.black)
+        .sensoryFeedback(.warning, trigger: routeWarningHapticTrigger)
         .sheet(isPresented: $showingMusicLibrary) {
             AppleMusicPlayerSheet()
         }
@@ -1713,6 +1717,16 @@ private struct RideDashboard: View {
             at: timestamp
         )
         routeDeviationMonitor = monitor
+        var hapticPolicy = routeWarningHapticPolicy
+        let shouldPlayWarningHaptic = hapticPolicy.observe(
+            warningActive: routeDeviationWarningActive,
+            enabled: deviationHapticsEnabled,
+            at: timestamp
+        )
+        routeWarningHapticPolicy = hapticPolicy
+        if shouldPlayWarningHaptic {
+            routeWarningHapticTrigger &+= 1
+        }
         if !routeDeviationWarningActive {
             routeRerouteFailed = false
         }
@@ -1763,6 +1777,9 @@ private struct RideDashboard: View {
         routeRerouteRequestID = nil
         routeRerouteInFlight = false
         routeRerouteFailed = false
+        var hapticPolicy = routeWarningHapticPolicy
+        hapticPolicy.reset()
+        routeWarningHapticPolicy = hapticPolicy
         resetRouteDeviation()
     }
 
@@ -2235,6 +2252,7 @@ struct SettingsView: View {
     @AppStorage("rideMapTrafficEnabled") private var rideMapTrafficEnabled = false
     @AppStorage("rideMapStickToRoute") private var rideMapStickToRoute = false
     @AppStorage("navigationAutomaticReroutingEnabled") private var automaticReroutingEnabled = true
+    @AppStorage("navigationDeviationHapticsEnabled") private var deviationHapticsEnabled = true
     @AppStorage("rideAutoPauseEnabled") private var rideAutoPauseEnabled = true
     @AppStorage("rideAutoPauseSpeedKmh") private var rideAutoPauseSpeedKmh = 2.5
     @AppStorage("rideAutoPauseDelaySeconds") private var rideAutoPauseDelaySeconds = 8.0
@@ -2391,6 +2409,10 @@ struct SettingsView: View {
                     .foregroundStyle(.secondary)
                 Toggle("Bei Abweichung neu berechnen", isOn: $automaticReroutingEnabled)
                 Text("Nach anhaltender Abweichung berechnet MapKit eine neue Apple-Fahrradroute ab der aktuellen Position. Noch nicht erreichte Zwischenziele bleiben erhalten; importierte GPX-Routen und die bisherige Route bei einem Fehler bleiben unverändert.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Toggle("Haptische Abweichungswarnung", isOn: $deviationHapticsEnabled)
+                Text("Das iPhone warnt beim Beginn einer bestätigten Routenabweichung und danach höchstens alle 30 Sekunden erneut. Einzelne ungenaue GPS-Punkte lösen weiterhin keine Warnung aus.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 ScrollView(.horizontal, showsIndicators: false) {

@@ -456,6 +456,61 @@ struct RouteReroutePolicy: Equatable, Sendable {
     }
 }
 
+struct RouteWarningHapticConfiguration: Equatable, Sendable {
+    let reminderIntervalSeconds: TimeInterval
+
+    static let rideDefault = RouteWarningHapticConfiguration(
+        reminderIntervalSeconds: 30
+    )
+}
+
+/// Emits a bounded haptic cue for a visible route-deviation warning.
+///
+/// The UI owns the actual sensory feedback. Keeping the cadence here prevents
+/// every GPS update from vibrating and makes reminders deterministic despite
+/// delayed or non-monotone location samples.
+struct RouteWarningHapticPolicy: Equatable, Sendable {
+    private let configuration: RouteWarningHapticConfiguration
+    private var lastSampleAt: Date?
+    private var lastCueAt: Date?
+
+    init(configuration: RouteWarningHapticConfiguration = .rideDefault) {
+        precondition(configuration.reminderIntervalSeconds > 0)
+        self.configuration = configuration
+    }
+
+    mutating func observe(
+        warningActive: Bool,
+        enabled: Bool,
+        at timestamp: Date
+    ) -> Bool {
+        if let lastSampleAt, timestamp <= lastSampleAt {
+            return false
+        }
+        lastSampleAt = timestamp
+
+        guard enabled, warningActive else {
+            lastCueAt = nil
+            return false
+        }
+        guard let lastCueAt else {
+            self.lastCueAt = timestamp
+            return true
+        }
+        guard timestamp.timeIntervalSince(lastCueAt)
+                >= configuration.reminderIntervalSeconds else {
+            return false
+        }
+        self.lastCueAt = timestamp
+        return true
+    }
+
+    mutating func reset() {
+        lastSampleAt = nil
+        lastCueAt = nil
+    }
+}
+
 enum RouteIntermediatePlanner {
     static func orderedStops(
         origin: RoutePoint,
