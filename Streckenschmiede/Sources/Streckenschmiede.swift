@@ -1691,7 +1691,7 @@ private struct RideDashboard: View {
         return HStack(spacing: 10) {
             Image(systemName: isOffRoute
                   ? "exclamationmark.triangle.fill"
-                  : "arrow.triangle.turn.up.right.diamond.fill")
+                  : (progress.nextManeuver?.kind.systemImageName ?? "flag.checkered"))
                 .font(.title2.weight(.bold))
                 .foregroundStyle(isOffRoute ? .red : .orange)
                 .frame(width: 34)
