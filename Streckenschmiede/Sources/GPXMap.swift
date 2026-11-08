@@ -36,7 +36,7 @@ struct LiveRideMap: View {
     private let mapControlVisualSize: CGFloat = 58
 
     private let mapControlsBottomPadding: CGFloat = 34
-    private let attributionBottomPadding: CGFloat = 116
+    private let attributionBottomPadding: CGFloat = 4
 
     private var effectiveZoomMeters: Double {
         guard rideMapAutoZoom else { return rideMapZoomMeters }
@@ -58,7 +58,7 @@ struct LiveRideMap: View {
                         .padding(.vertical, 5)
                         .background(.black.opacity(0.78), in: Capsule())
                 }
-                .padding(.trailing, 12)
+                .padding(.trailing, 4)
                 .padding(.bottom, attributionBottomPadding)
             }
         }

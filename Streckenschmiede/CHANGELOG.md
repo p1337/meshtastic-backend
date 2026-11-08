@@ -10,6 +10,8 @@
 - Die Karte bleibt bis hinter die iOS-Statusleiste bildschirmfüllend. Der
   vollbreite graue Balken wurde entfernt; nur unter der Uhr bleibt ein kleiner
   dunkler Materialschleier für Lesbarkeit.
+- Der vorgeschriebene OSM-/CyclOSM-Quellenhinweis sitzt platzsparend ganz unten
+  rechts und bleibt von den darüberliegenden Kartenknöpfen getrennt.
 - Ein ausführliches Changelog ist direkt in Einstellungen erreichbar und zeigt
   die tatsächliche App-Version sowie den Build.
 - Der reine Kamera-Sync-Kern berechnet Offset und Drift aus mindestens zwei

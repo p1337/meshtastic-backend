@@ -82,7 +82,9 @@ Native iPhone- und später Apple-TV-App für Fahrradaufzeichnung und Indoor-Trai
   Apple Karte, Apple Satellit, Apple Hybrid, interaktives OpenStreetMap und
   CyclOSM sind aktiv. OpenCycleMap erscheint nur mit gültigem
   Thunderforest-Key; auf der Fahrtkarte verdeckt kein Ebenenknopf die Route.
-  Apple-Verkehr ist für die nativen Apple-Kartenstile separat zuschaltbar
+  Apple-Verkehr ist für die nativen Apple-Kartenstile separat zuschaltbar. Der
+  erforderliche OSM-/CyclOSM-Quellenhinweis sitzt platzsparend ganz unten
+  rechts, unterhalb der Kartenknöpfe
 - Ein ausführliches Changelog mit Funktionsumfang, Referenzständen und ehrlich
   abgegrenzten offenen Hardware-/HealthKit-Aufgaben liegt in Einstellungen
 - Optionale, standardmäßig ausgeschaltete Musiksteuerung. Sie kann nur in den
