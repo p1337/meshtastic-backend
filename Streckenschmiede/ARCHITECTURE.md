@@ -372,7 +372,15 @@ Zoom wird als sichtbare Breite/Höhe in Metern statt als anbieterspezifische Kac
 
 - Pinch/Scroll setzt `manualOverride` und pausiert automatisches Follow.
 - Zentrieren aktiviert Follow erneut.
-- Auto-Zoom darf Geschwindigkeit, Distanz zum nächsten Manöver und Routenkrümmung verwenden, bleibt abschaltbar.
+- Auto-Zoom bleibt abschaltbar und verwendet dieselbe gespeicherte
+  Meterbreite wie der manuelle Zoom. `MapCameraPolicy` erweitert bei 15 km/h
+  den Ausschnitt auf mindestens 1.500 Meter und bei 30 km/h auf mindestens
+  2.500 Meter. Liefert der bestätigte `NavigationProgress` ein nächstes
+  Manöver, begrenzen feste, referenzgetestete Schwellen den Ausschnitt bei
+  1.000/500/200/80 Metern auf höchstens 1.800/1.200/750/500 Meter. Dadurch
+  bleibt das Verhalten ohne Navigation unverändert und ungültige oder
+  negative Manöverdistanzen beeinflussen die Kamera nicht. Routenkrümmung und
+  eine echte Fahrabnahme der Übergänge bleiben spätere Stufen.
 - Fahrtrichtung oben nutzt geglätteten Kurs; bei Stillstand wird nicht unruhig gedreht.
 - Die Fahrtkarte füllt die verfügbare Aufzeichnungsfläche bis an den oberen Bildschirmrand. Messwerte und Fahrtaktionen liegen als kompakte kontrastreiche Overlays darauf; es gibt keine separate dauerhaft sichtbare „Bereit“- oder GPS-Punkt-Zeile.
 - Die Karte behält ihre bildschirmfüllende Geometrie und wird für die Statusleiste niemals nach unten verschoben. Es gibt keinen vollbreiten Statusleistenbalken; ein kleiner, ohne eigene Layoutfläche unter der Uhr liegender Material-Schleier lässt die Karte sichtbar weiterlaufen. Der native MapKit-Kompass wird als eigener `MKCompassButton` links verankert; Outdoor, Indoor und Einstellungen liegen rechts in derselben Zeile. Diese Zeile wird höher und vertikal zwischen Dynamic Island/Statusbereich und dem direkt anschließenden Cockpit ausgemittelt. Die textliche Meldung „Karte verschoben“ entfällt, der orange/weiße Zustand des Zentrieren-Knopfs genügt.

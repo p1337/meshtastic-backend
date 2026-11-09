@@ -14,6 +14,54 @@ private func mapCameraApproximatelyEqual(_ left: Double, _ right: Double) -> Boo
 @main
 enum MapCameraPolicySelfTest {
     static func main() {
+        mapCameraExpect(
+            MapCameraPolicy.automaticZoomMeters(
+                savedZoomMeters: 500,
+                speedKmh: 32,
+                distanceToNextManeuverMeters: nil
+            ) == 2_500,
+            "high speed must preserve useful route context without a maneuver"
+        )
+        mapCameraExpect(
+            MapCameraPolicy.automaticZoomMeters(
+                savedZoomMeters: 3_000,
+                speedKmh: 32,
+                distanceToNextManeuverMeters: 950
+            ) == 1_800,
+            "an upcoming maneuver must override a wide speed zoom"
+        )
+        mapCameraExpect(
+            MapCameraPolicy.automaticZoomMeters(
+                savedZoomMeters: 3_000,
+                speedKmh: 32,
+                distanceToNextManeuverMeters: 180
+            ) == 750,
+            "the camera must close in progressively before the maneuver"
+        )
+        mapCameraExpect(
+            MapCameraPolicy.automaticZoomMeters(
+                savedZoomMeters: 250,
+                speedKmh: 18,
+                distanceToNextManeuverMeters: 50
+            ) == 500,
+            "the closest maneuver band must remain readable at riding speed"
+        )
+        mapCameraExpect(
+            MapCameraPolicy.automaticZoomMeters(
+                savedZoomMeters: 400,
+                speedKmh: 5,
+                distanceToNextManeuverMeters: 50
+            ) == 400,
+            "auto zoom must never widen an already closer user preference"
+        )
+        mapCameraExpect(
+            MapCameraPolicy.automaticZoomMeters(
+                savedZoomMeters: .nan,
+                speedKmh: .infinity,
+                distanceToNextManeuverMeters: -1
+            ) == MapCameraPolicy.minimumZoomMeters,
+            "invalid stored or live values must fail to bounded defaults"
+        )
         let flat = MapCameraPolicy.lookAheadDistance(zoomMeters: 1_500, is3D: false)
         let pitched = MapCameraPolicy.lookAheadDistance(zoomMeters: 1_500, is3D: true)
         mapCameraExpect(

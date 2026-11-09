@@ -20,6 +20,7 @@ struct LiveRideMap: View {
     let allowsRouteEditing: Bool
     let currentCoordinate: CLLocationCoordinate2D?
     let speedKmh: Double
+    let distanceToNextManeuverMeters: Double?
     let courseDegrees: Double?
     let bottomOverlayHeight: CGFloat
     let onLongPress: (CLLocationCoordinate2D) -> Void
@@ -45,9 +46,11 @@ struct LiveRideMap: View {
 
     private var effectiveZoomMeters: Double {
         guard rideMapAutoZoom else { return rideMapZoomMeters }
-        if speedKmh >= 30 { return max(rideMapZoomMeters, 2_500) }
-        if speedKmh >= 15 { return max(rideMapZoomMeters, 1_500) }
-        return rideMapZoomMeters
+        return MapCameraPolicy.automaticZoomMeters(
+            savedZoomMeters: rideMapZoomMeters,
+            speedKmh: speedKmh,
+            distanceToNextManeuverMeters: distanceToNextManeuverMeters
+        )
     }
 
     var body: some View {
@@ -133,6 +136,9 @@ struct LiveRideMap: View {
             if followsPosition { recenter() }
         }
         .onChange(of: speedKmh) { _, _ in
+            if followsPosition, rideMapAutoZoom { recenter() }
+        }
+        .onChange(of: distanceToNextManeuverMeters) { _, _ in
             if followsPosition, rideMapAutoZoom { recenter() }
         }
         .onChange(of: courseDegrees) { _, _ in

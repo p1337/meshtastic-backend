@@ -1594,6 +1594,7 @@ private struct RideDashboard: View {
                 allowsRouteEditing: routePlan?.supportsAutomaticRerouting == true,
                 currentCoordinate: ride.currentCoordinate,
                 speedKmh: ride.speedKmh,
+                distanceToNextManeuverMeters: navigationProgress?.distanceToNextManeuverMeters,
                 courseDegrees: ride.courseDegrees,
                 bottomOverlayHeight: navigationProgress == nil ? 0 : 82,
                 onLongPress: presentMapActions,
@@ -2758,6 +2759,9 @@ struct SettingsView: View {
                     }
                 }
                 Toggle("Automatischer Zoom", isOn: $rideMapAutoZoom)
+                Text("Passt den Ausschnitt an das Tempo an und zoomt vor dem nächsten bestätigten Abbiegehinweis stufenweise näher heran.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 Toggle("Fahrtrichtung oben und Vorausblick", isOn: $rideMapHeadingUp)
                 Toggle("Geneigte 3D-Ansicht", isOn: $rideMap3DEnabled)
                 if rideMap3DEnabled {

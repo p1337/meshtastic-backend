@@ -1,5 +1,19 @@
 # Streckenschmiede – Changelog
 
+## 2.39.0 – Auto-Zoom vor Abbiegehinweisen
+
+- Der abschaltbare Karten-Auto-Zoom reagiert jetzt nicht nur auf das Tempo,
+  sondern auch auf die bestätigte Entfernung zum nächsten Manöver. Ab 1.000 m
+  vor dem Hinweis wird der Ausschnitt in vier ruhigen Stufen enger; bis 80 m
+  vor der Abbiegung beträgt er höchstens 500 m.
+- Ohne aktive Route oder bei ungültiger Manöverdistance bleibt das bisherige
+  geschwindigkeitsabhängige Verhalten erhalten. Der gespeicherte Standard-Zoom
+  wird durch die temporäre Anpassung nicht überschrieben.
+- Die reine Kamera-Policy prüft hohe und niedrige Geschwindigkeiten, alle
+  relevanten Nahbereiche, eine bereits engere Nutzerwahl sowie ungültige
+  Eingaben. Simulator-, Signatur-, OTA- und echte Navigationsfahrt-Abnahme
+  stehen für diesen Stand noch aus.
+
 ## 2.38.0 – Display während einer Fahrt optional wachhalten
 
 - Unter **Einstellungen > Cockpit > Display** kann ausdrücklich aktiviert

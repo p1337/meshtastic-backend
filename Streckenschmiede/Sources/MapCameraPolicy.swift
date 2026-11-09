@@ -12,6 +12,49 @@ enum MapCameraPolicy {
     static let preferredRiderScreenFraction = (2.0 / 3.0) + 0.15
     static let minimumRiderControlGap = 15.0
 
+    /// Keeps enough context at speed, but deliberately closes in before the
+    /// next confirmed maneuver. The saved zoom remains the user's normal
+    /// preference. Maneuver caps only narrow the view chosen by the existing
+    /// speed policy.
+    static func automaticZoomMeters(
+        savedZoomMeters: Double,
+        speedKmh: Double,
+        distanceToNextManeuverMeters: Double?
+    ) -> Double {
+        let saved = min(max(
+            savedZoomMeters.isFinite ? savedZoomMeters : minimumZoomMeters,
+            minimumZoomMeters
+        ), maximumZoomMeters)
+        let safeSpeed = speedKmh.isFinite ? max(0, speedKmh) : 0
+        var zoom = saved
+        if safeSpeed >= 30 {
+            zoom = max(zoom, 2_500)
+        } else if safeSpeed >= 15 {
+            zoom = max(zoom, 1_500)
+        }
+
+        guard let rawDistance = distanceToNextManeuverMeters,
+              rawDistance.isFinite,
+              rawDistance >= 0 else {
+            return zoom
+        }
+        let maneuverCap: Double?
+        switch rawDistance {
+        case ...80:
+            maneuverCap = 500
+        case ...200:
+            maneuverCap = 750
+        case ...500:
+            maneuverCap = 1_200
+        case ...1_000:
+            maneuverCap = 1_800
+        default:
+            maneuverCap = nil
+        }
+        guard let maneuverCap else { return zoom }
+        return max(minimumZoomMeters, min(zoom, maneuverCap))
+    }
+
     static func lookAheadDistance(zoomMeters: Double, is3D: Bool) -> Double {
         let safeZoom = min(max(zoomMeters, minimumZoomMeters), maximumZoomMeters)
         let safeFraction = 0.22
