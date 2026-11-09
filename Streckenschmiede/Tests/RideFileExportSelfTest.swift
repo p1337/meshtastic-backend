@@ -44,7 +44,7 @@ enum RideFileExportSelfTest {
     private static func testCSVStableColumnsAndMissingValues() throws {
         let data = try RideFileExporter.encode(sampleDocument(), as: .csv)
         let csv = String(decoding: data, as: UTF8.self)
-        let rows = csv.split(separator: "\n", omittingEmptySubsequences: true)
+        let rows = csv.components(separatedBy: "\r\n").filter { !$0.isEmpty }
         exportExpect(rows.count == 4, "header plus three points")
         exportExpect(rows[0].hasPrefix("segment_index,point_index,time_utc,latitude,longitude"), "stable header")
         exportExpect(rows[1].contains(",142,87,236,8.5"), "known sensor values")
