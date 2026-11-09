@@ -1,5 +1,22 @@
 # Streckenschmiede – Changelog
 
+## 2.36.0 – eigene Indoor-Trainingspläne
+
+- In der Indoor-Trainingsbibliothek lassen sich eigene Zeitpläne anlegen,
+  bearbeiten, duplizieren und nach Bestätigung löschen. Jeder geordnete
+  Abschnitt hat eine Dauer und wahlweise FTP-, Kadenz- und Pulsziel.
+- Vorlagen bleiben unveränderbar, können aber mit neuen Plan- und Abschnitts-
+  IDs als eigener Plan kopiert werden. Aus jedem gültigen eigenen Plan startet
+  dieselbe getestete Intervall- und sichere FTMS-/ERG-Ausführung wie aus einer
+  integrierten Vorlage.
+- Der lokale, schema-versionierte Store schreibt höchstens 50 Pläne und 1 MiB
+  atomar in Application Support. Ungültige Ziele, doppelte IDs,
+  Vorlagen-ID-Kollisionen, beschädigte oder übergroße Dateien schlagen
+  geschlossen fehl. Ein Referenztest prüft Roundtrip, Bearbeitung,
+  Duplizierung, Löschung und Fehlerfälle.
+- Release-Kandidat; signierter OTA-Nachweis und reale iPhone-/D100-Abnahme
+  stehen noch aus.
+
 ## 2.35.0 – erste strukturierte Indoor-Trainings
 
 - Indoor bietet drei direkt fahrbare Vorlagen: Grundlage 45, Sweet Spot 3 × 8

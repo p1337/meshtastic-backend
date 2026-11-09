@@ -439,7 +439,21 @@ Die SwiftUI-Ausführung sendet ein FTP-basiertes ERG-Ziel nur nach bewusst
 erteilter FTMS-Kontrolle, gemeldeter Power-Fähigkeit, freiem Befehls-Slot und
 geklammert auf den vom Trainer gemeldeten Bereich. Ohne diese Voraussetzungen
 bleibt es eine Zielanzeige; kein zweiter Codepfad umgeht `SensorHub` und
-`FTMSControlCodec`. Eigene/persistierte Pläne, Wiederherstellung nach Relaunch,
+`FTMSControlCodec`.
+
+Eigene Trainingspläne verwenden dieselben validierten Kernmodelle und liegen
+als schema-versionierter JSON-Umschlag atomar in
+`Application Support/Streckenschmiede/indoor-workout-plans-v1.json`. Der Store
+akzeptiert höchstens 50 Pläne beziehungsweise 1 MiB, verlangt eindeutige Plan-
+und Abschnitts-IDs und sperrt die stabilen IDs der integrierten Vorlagen gegen
+Überschreiben. Beschädigte, zu große, unbekannt versionierte oder semantisch
+ungültige Daten schlagen geschlossen fehl; sie werden nicht stillschweigend
+überschrieben. Duplizieren vergibt neue Plan- und Abschnitts-IDs. Die UI
+schreibt erst eine vollständig validierte Kandidatenbibliothek atomar und
+übernimmt sie danach in den sichtbaren Zustand. Eine Planlöschung benötigt
+eine Bestätigung und löscht keine aufgezeichnete Fahrt.
+
+Wiederherstellung einer laufenden Einheit, Distanzabschnitte,
 Kalenderfortschritt und reale D100-Abnahme bleiben offen.
 
 Eine Geistfahrt referenziert eine eigene gespeicherte Fahrt und vergleicht

@@ -902,23 +902,15 @@ struct MainView: View {
                 }
             }
             Section("Trainingsprogramme") {
-                ForEach(IndoorWorkoutPlan.builtIn) { plan in
-                    NavigationLink {
-                        IndoorWorkoutSessionView(plan: plan, sensors: sensors)
-                    } label: {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(plan.name)
-                                .font(.headline)
-                            Text("\(formatDuration(plan.durationSeconds)) · \(plan.detail)")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
+                NavigationLink {
+                    IndoorWorkoutPlanLibraryView(sensors: sensors)
+                } label: {
+                    Label("Vorlagen und eigene Pläne", systemImage: "list.bullet.rectangle.portrait")
                 }
                 Text("FTP wird je Gerät lokal eingestellt. ERG-Ziele werden nur nach ausdrücklich angeforderter FTMS-Steuerung gesendet.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                Text("Eigene Pläne, Kalenderfortschritt, Geistfahrt und RLV folgen in getrennten, getesteten Stufen.")
+                Text("Eigene Pläne werden lokal gespeichert. Kalenderfortschritt, Geistfahrt und RLV folgen in getrennten, getesteten Stufen.")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
