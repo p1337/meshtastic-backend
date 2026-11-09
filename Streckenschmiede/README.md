@@ -106,6 +106,11 @@ Native iPhone- und später Apple-TV-App für Fahrradaufzeichnung und Indoor-Trai
   ganz links, Zentrieren mittig, Plus ganz rechts; separate Aktions- und
   Tab-Leisten, „Bereit“- und GPS-Punkt-Zeilen sowie die untere Sensorleiste
   wurden zugunsten der Karte entfernt
+- Der abschaltbare Auto-Zoom berücksichtigt neben dem Fahrttempo auch die
+  bestätigte Entfernung zum nächsten Navigationsmanöver. Ab 1.000 Metern wird
+  der Ausschnitt stufenweise enger und erreicht unmittelbar vor der Abbiegung
+  höchstens 500 Meter; ohne aktive Führung bleibt das bisherige
+  geschwindigkeitsabhängige Verhalten erhalten
 - Zentrieren stellt den sicheren Vorausblick statt einer Bildschirmmitte wieder
   her; ein gemeinsamer MapKit-Kamerapfad verankert den Fahrer auf Apple- und
   OSM-Karten gegenüber dem früheren unteren-Drittel-Anker um 15 Prozent der
