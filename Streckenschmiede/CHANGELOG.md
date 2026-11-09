@@ -1,5 +1,22 @@
 # Streckenschmiede – Changelog
 
+## 2.31.0 – TCX- und CSV-Fahrtexport
+
+- In den Fahrtdetails öffnet der Teilen-Knopf jetzt ein kompaktes Formatmenü:
+  Die originale GPX bleibt unverändert teilbar, zusätzlich entstehen TCX und
+  CSV aus genau derselben lokalen Rohdatei.
+- TCX bewahrt getrennte Tracksegmente, Position, Zeit, Höhe, kumulierte
+  Distanz, Herzfrequenz, Kadenz, Geschwindigkeit und Leistung. Fehlt ein
+  Zeitstempel oder läuft die Fahrtzeit rückwärts, wird kein scheinbar gültiges
+  TCX erzeugt.
+- CSV schreibt stabile, dokumentierte Spalten für Segment/Punkt, UTC,
+  Koordinate, Höhe, Tempo, Puls, Kadenz, Leistung und Temperatur. Fehlende
+  Werte bleiben leer und werden nicht als Nullmessung erfunden.
+- Der reine Exportkern begrenzt Dateigröße und Punktzahl, validiert
+  Koordinaten, normalisiert Dateinamen und wird mit Segment-, Sensor-,
+  Fehler- und Schreibreferenzfällen geprüft. TCX-/CSV-Import, FIT und echte
+  Prüfung in Drittanbieter-Apps bleiben offen.
+
 ## 2.30.0 – lokale Statistik und persönliche Rekorde
 
 - Unter **Einstellungen > Historie** und direkt aus der Indoor-

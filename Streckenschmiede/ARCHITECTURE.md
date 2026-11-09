@@ -305,6 +305,18 @@ Roundtrip-Stufe. Eine Kontosynchronisation mit Komoot wird nicht aus
 undokumentierten Web-Endpunkten gebaut; bis zu einer offiziellen
 Partnervereinbarung bleibt es beim lokalen Dateiaustausch.
 
+`RideFileExporter` ergänzt denselben `GPXDocument`-Rohdatenpfad für
+abgeschlossene Fahrten, statt GPX ein zweites Mal zu parsen. TCX bildet eine
+Fahrradaktivität mit je einem `Track` pro GPX-Segment, monotoner UTC-Zeit,
+Position, Höhe, kumulierter Distanz sowie vorhandenen Puls-, Kadenz-, Tempo-
+und Leistungswerten ab. Da TCX eine Zeitreihe behauptet, schlagen fehlende
+oder rückwärts laufende Punktzeiten geschlossen fehl. CSV erhält stabile
+Spalten für Segment/Punkt, UTC, Position, Höhe und alle bekannten
+Sensorfelder; fehlende Messungen bleiben leer. Beide Formate begrenzen
+Punktzahl und Größe, validieren Koordinaten und schreiben ausschließlich in
+einen normalisierten temporären Exportnamen. Sie verändern weder GPX noch
+Archiv. Import und FIT bleiben getrennte Folgestufen im `ImportExport`-Modul.
+
 Kartenanzeige und Routing sind getrennt. Apple MapKit bleibt die sichere Standarddarstellung. Eine OSM-Darstellung benötigt sichtbare Attribution und einen geeigneten Vector-Tile-Anbieter oder eigene Kacheln. Die öffentlichen `tile.openstreetmap.org`-Server erlauben kein Offline-Prefetch und bieten keine Verfügbarkeitsgarantie; deshalb werden sie nicht als Offline-Backend verwendet.
 
 Die erste Online-Ebenenstufe verwendet einen ausschließlich in den Einstellungen
