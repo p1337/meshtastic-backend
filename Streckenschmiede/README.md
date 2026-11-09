@@ -34,8 +34,10 @@ Native iPhone- und später Apple-TV-App für Fahrradaufzeichnung und Indoor-Trai
   demselben begrenzten Dokumentmodell. TCX erhält getrennte Tracksegmente,
   Zeit, Position, Höhe, Distanz, Puls, Kadenz, Tempo und Leistung und schlägt
   ohne belastbare monotone Zeitstempel geschlossen fehl. CSV schreibt stabile
-  Spalten einschließlich Temperatur und erfindet keine Nullwerte. Import
-  dieser Formate, FIT und echte Drittanbieterprüfung bleiben offen
+  Spalten einschließlich Temperatur und erfindet keine Nullwerte. Der
+  gemeinsame Datei-/Share-Sheet-Import liest GPX, TCX-Activities/Courses und
+  genau dieses stabile CSV-Schema wieder in dasselbe Dokumentmodell ein;
+  FIT, unbekannte Fremdfelder und echte Drittanbieterprüfung bleiben offen
 - Einstellbare GPS-Auto-Pause: Geschwindigkeit und Verzögerung sind wählbar,
   Wiederanfahren setzt automatisch fort, und eine manuelle Pause kann durch
   Bewegung niemals aufgehoben werden; reale Stop-and-go-Testfahrt steht aus
@@ -259,6 +261,10 @@ Größe 4.728.633 Byte und SHA-256
 `c632a3cf1a9503b3655fe46de9e95ff3e53c9c8d5af69d500218aa0a88f45cc9`.
 Die IPA enthält außerdem Changelog und Drittanbieterhinweise des
 wiederverwendeten Click-Kerns.
+Der Quellstand 2.32.0 ergänzt den begrenzten TCX-/CSV-Routenimport samt
+Segment-, Namespace-, Sensor-, Roundtrip- und Fehlerreferenzfällen. Solange
+sein vollständiger Apple-Signatur- und OTA-Lauf nicht erfolgreich ist, bleibt
+2.31.0 Build 146 ausdrücklich die installierbare Referenz.
 Der veröffentlichte Outdoor-Screenshot wurde zusätzlich visuell geprüft:
 Kompass und Moduswahl stehen getrennt oben, das Quellen-Cockpit liegt frei,
 der Positionspfeil bleibt oberhalb der unteren Kartenknöpfe. Build 146 enthält

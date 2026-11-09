@@ -59,6 +59,10 @@ jobs:
         run: |
           xcrun swiftc Streckenschmiede/Sources/GPXCodec.swift Streckenschmiede/Sources/RideFileExport.swift Streckenschmiede/Tests/RideFileExportSelfTest.swift -o "$RUNNER_TEMP/ride-file-export-tests"
           "$RUNNER_TEMP/ride-file-export-tests"
+      - name: Test GPX TCX and CSV route import
+        run: |
+          xcrun swiftc Streckenschmiede/Sources/GPXCodec.swift Streckenschmiede/Sources/RideFileExport.swift Streckenschmiede/Sources/RideFileImport.swift Streckenschmiede/Tests/RideFileImportSelfTest.swift -o "$RUNNER_TEMP/ride-file-import-tests"
+          "$RUNNER_TEMP/ride-file-import-tests"
       - name: Test ride detail chart series and segment boundaries
         run: |
           xcrun swiftc Streckenschmiede/Sources/GPXCodec.swift Streckenschmiede/Sources/RideDetailSeries.swift Streckenschmiede/Tests/RideDetailSeriesSelfTest.swift -o "$RUNNER_TEMP/ride-detail-series-tests"
