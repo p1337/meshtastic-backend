@@ -902,7 +902,25 @@ struct MainView: View {
                 }
             }
             Section("Trainingsprogramme") {
-                Text("ERG, Intervalle, Geistfahrt und RLV werden vorbereitet")
+                ForEach(IndoorWorkoutPlan.builtIn) { plan in
+                    NavigationLink {
+                        IndoorWorkoutSessionView(plan: plan, sensors: sensors)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(plan.name)
+                                .font(.headline)
+                            Text("\(formatDuration(plan.durationSeconds)) · \(plan.detail)")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                Text("FTP wird je Gerät lokal eingestellt. ERG-Ziele werden nur nach ausdrücklich angeforderter FTMS-Steuerung gesendet.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Text("Eigene Pläne, Kalenderfortschritt, Geistfahrt und RLV folgen in getrennten, getesteten Stufen.")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
             }
         }
         .safeAreaInset(edge: .top) {

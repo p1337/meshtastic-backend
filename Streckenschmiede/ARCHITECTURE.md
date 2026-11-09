@@ -427,6 +427,21 @@ Zielbereichen und Übergangsregeln. Die Ausführung erzeugt nur deklarative
 Trainerziele; ausschließlich `TrainerCore` prüft FTMS-Fähigkeiten, Grenzen,
 Control-Point-Eigentum und Not-Stopp.
 
+Die erste ausführbare Stufe bildet das als reine Foundation-Typen
+`IndoorWorkoutPlan`, `IndoorWorkoutStep` und `IndoorWorkoutSession` ab. Drei
+stabile integrierte Vorlagen decken Grundlage, Sweet Spot und VO₂max ab. Jeder
+Schritt besitzt eine begrenzte Dauer und optionale FTP-, Kadenz- und Pulsziele;
+ungültige Pläne starten nicht. Die Sitzung unterscheidet Leerlauf, Lauf,
+manuelle Pause, manuellen Stopp und regulären Abschluss. Zeitrücksprünge dürfen
+keinen negativen Fortschritt erzeugen, große Ticks können mehrere Schritte
+sicher durchlaufen und Restzeit bleibt über Pause/Fortsetzung erhalten.
+Die SwiftUI-Ausführung sendet ein FTP-basiertes ERG-Ziel nur nach bewusst
+erteilter FTMS-Kontrolle, gemeldeter Power-Fähigkeit, freiem Befehls-Slot und
+geklammert auf den vom Trainer gemeldeten Bereich. Ohne diese Voraussetzungen
+bleibt es eine Zielanzeige; kein zweiter Codepfad umgeht `SensorHub` und
+`FTMSControlCodec`. Eigene/persistierte Pläne, Wiederherstellung nach Relaunch,
+Kalenderfortschritt und reale D100-Abnahme bleiben offen.
+
 Eine Geistfahrt referenziert eine eigene gespeicherte Fahrt und vergleicht
 Fortschritt auf derselben Distanzbasis. Angezeigt werden Zeitabstand und
 tatsächlich vorhandene Leistung, Kadenz und Puls beider Fahrten. Die

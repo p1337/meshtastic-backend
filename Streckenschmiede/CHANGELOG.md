@@ -1,5 +1,21 @@
 # Streckenschmiede – Changelog
 
+## 2.35.0 – erste strukturierte Indoor-Trainings (Release-Kandidat)
+
+- Indoor bietet drei direkt fahrbare Vorlagen: Grundlage 45, Sweet Spot 3 × 8
+  und VO₂max 4 × 4 mit Einrollen, Belastung/Erholung und Ausrollen.
+- Eine große Intervallansicht zeigt Restzeit, Gesamtfortschritt, Schrittfolge,
+  FTP-basierte Leistung, Kadenz und optional Puls. Start, sichere Pause,
+  Fortsetzen, Überspringen und bestätigter Stopp unterscheiden abgebrochene
+  von vollständig absolvierten Einheiten.
+- ERG-Ziele werden nur nach einer ausdrücklich erteilten FTMS-Steuerung, nur
+  bei gemeldeter Leistungsfähigkeit und innerhalb des Trainerbereichs gesendet.
+  Ohne steuerbaren Trainer bleibt das Programm eine ehrliche Zielanzeige.
+- Ein deterministischer Referenztest prüft Vorlagen, Zielskalierung,
+  Intervallübergänge, große Zeitsprünge, Pause/Fortsetzung, Stopp und
+  geschlossene Validierungsgrenzen. Signierter Build und reale D100-Abnahme
+  stehen noch aus.
+
 ## 2.34.0 – FIT-Fahrtenimport
 
 - Der gemeinsame Dateien-/Share-Sheet-Pfad akzeptiert nun auch `.fit`-
