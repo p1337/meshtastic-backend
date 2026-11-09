@@ -324,8 +324,8 @@ gemeinsame Dokumentmodell. TCX-/CSV-Dateien bleiben auf 50 MB und 250.000
 Punkte begrenzt, XML-Entitäten deaktiviert und unbekannte oder unplausible
 CSV-Schemata schlagen geschlossen fehl.
 
-FIT bleibt ein Exportformat auf demselben `GPXDocument`, kein zweiter
-Fahrtspeicher. `FITActivityEncoder` schreibt ausschließlich öffentlich
+FIT bleibt auf demselben `GPXDocument`, kein zweiter Fahrtspeicher.
+`FITActivityEncoder` schreibt ausschließlich öffentlich
 dokumentierte Standardnachrichten: `file_id`, Timer-Start/-Stop, einen
 `record` je Streckenpunkt, ein `lap` je GPX-Segment sowie genau eine
 Cycling-`session` und `activity`. Distanzen springen nicht über Segmentlücken;
@@ -340,8 +340,16 @@ Sensorrohwerte. Der Release-Workflow erzeugt zusätzlich eine echte
 Referenzdatei und dekodiert sie unabhängig mit Garmins offiziellem FIT
 JavaScript SDK 21.217.0. Das SDK ist ausschließlich ein temporäres CI-
 Prüfwerkzeug und wird nicht in die iPhone-App eingebunden oder ausgeliefert.
-Realer Import in DJI Mimo und andere Drittanbieter-Apps bleibt ein separater
-Abnahmefall.
+`FITActivityDecoder` liest Activity-Records aus kleinen und großen Byte-
+Reihenfolgen, lokale Neudefinitionen, komprimierte Zeitstempel und verkettete
+FIT-Dateien. Signatur, Größen und CRCs werden vor der Datennutzung geprüft.
+Unbekannte Nachrichten und Developer-Felder werden ausschließlich mit ihrer
+deklarierten Größe übersprungen; ohne öffentliches Profil erhalten sie keine
+erfundene Bedeutung. Standard-Records liefern Position, UTC, Höhe,
+Geschwindigkeit, Puls, Kadenz, Leistung und Temperatur; Lap-Grenzen werden zu
+GPX-Segmenten. Unvollständige oder ungültige Positionspaare werden nicht als
+Route ausgegeben. Reale Garmin-/Wahoo-/DJI-Dateien, der Import des eigenen FIT
+in DJI Mimo und andere Drittanbieter-Apps bleiben separate Abnahmefälle.
 
 Kartenanzeige und Routing sind getrennt. Apple MapKit bleibt die sichere Standarddarstellung. Eine OSM-Darstellung benötigt sichtbare Attribution und einen geeigneten Vector-Tile-Anbieter oder eigene Kacheln. Die öffentlichen `tile.openstreetmap.org`-Server erlauben kein Offline-Prefetch und bieten keine Verfügbarkeitsgarantie; deshalb werden sie nicht als Offline-Backend verwendet.
 

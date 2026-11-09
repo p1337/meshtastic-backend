@@ -151,15 +151,21 @@ Stand: 4. November 2026. Dieses Dokument ist die verbindliche Produkt- und Abnah
   Höhe, Tempo, Puls, Kadenz, Leistung und Temperatur werden nur bei vorhandenen
   Werten geschrieben. Der reine Kern ist einschließlich CSV-Roundtrip und
   FIT-Struktur/CRC referenzgetestet; die CI dekodiert die FIT-Referenz zusätzlich
-  mit Garmins offiziellem JavaScript SDK. FIT-Import, unbekannte Fremdfelder,
-  realer DJI-Mimo-/Drittanbieter-Austausch bleiben offen.
+  mit Garmins offiziellem JavaScript SDK. Der Import liest FIT-Activity-Records
+  mit beiden Byte-Reihenfolgen, lokalen Neudefinitionen, komprimierten
+  Zeitstempeln, Laps, CRC-Prüfung und bekannten Positions-/Zeit-/Höhen-/Tempo-/
+  Puls-/Kadenz-/Leistungs-/Temperaturfeldern. Unbekannte Nachrichten und
+  Developer-Felder werden größengetreu übersprungen. Reale Garmin-/Wahoo-/DJI-
+  Dateien, unbekannte Fremdfeldbedeutungen und DJI-Mimo-/Drittanbieter-
+  Austausch bleiben offen.
 - [ ] Teilen als Datei und als datenschutzbewusste Karte/Bildzusammenfassung ohne Zwangskonto.
 - [~] GPX besitzt einen internen Export/Import-Roundtrip. TCX-/CSV-/FIT-Export
   besitzt Segment-, Sensor-, Fehler-, XML- und atomare Dateischreibtests;
   TCX-Activity/Course, Namespace-Präfixe, Sensorfelder und CSV-Export/Import-
   Roundtrip sind referenzgetestet. FIT wird zusätzlich durch den offiziellen
-  Garmin-Decoder auf Integrität, Nachrichten, Runden und Sensorwerte geprüft.
-  Echter App-zu-App-Austausch fehlt.
+  Garmin-Decoder auf Integrität, Nachrichten, Runden und Sensorwerte geprüft;
+  der eigene FIT-Export/Import-Roundtrip prüft Segmente und Sensorwerte sowie
+  geschlossene CRC-/Strukturfehler. Echter App-zu-App-Austausch fehlt.
 - [x] Komoot-, Offlinekarten-, GPX-Dateihandler- und Standortfreigabegrenzen in `Streckenschmiede/ROUTES_MAPS_INTEGRATIONS.md` dokumentiert.
 - [~] Komoot-Austausch bleibt ausschließlich offizieller GPX-Import/-Export über iOS-Dateien/Share Sheet; der gemeinsame GPX-Kern und Tagesexport sind implementiert. Echter Komoot-App-zu-App-Test fehlt; Kontosync bleibt einer offiziell vereinbarten Partner-API vorbehalten.
 

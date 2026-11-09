@@ -39,11 +39,13 @@ Native iPhone- und später Apple-TV-App für Fahrradaufzeichnung und Indoor-Trai
   Fahrtzeit, Distanz, Höhe, Tempo, Puls, Kadenz, Leistung und Temperatur,
   soweit vorhanden. Struktur und Prüfsummen werden intern und jede CI-
   Referenzdatei zusätzlich mit Garmins offiziellem FIT JavaScript SDK geprüft.
-  Der
-  gemeinsame Datei-/Share-Sheet-Import liest GPX, TCX-Activities/Courses und
-  genau dieses stabile CSV-Schema wieder in dasselbe Dokumentmodell ein;
-  FIT-Import, unbekannte Fremdfelder und echte DJI-Mimo-/Drittanbieterprüfung
-  bleiben offen
+  Der gemeinsame Datei-/Share-Sheet-Import liest GPX, TCX-Activities/Courses,
+  genau dieses stabile CSV-Schema und FIT-Activities wieder in dasselbe
+  Dokumentmodell ein. FIT prüft beide CRCs, Byte-Reihenfolge, komprimierte
+  Zeitstempel und Developer-Feldgrenzen; bekannte Standard-Records erhalten
+  Position, Zeit, Höhe, Tempo, Puls, Kadenz, Leistung und Temperatur. Reale
+  Garmin-/Wahoo-/DJI-Dateien, unbekannte Fremdfeldbedeutungen und echte DJI-
+  Mimo-/Drittanbieterprüfung bleiben offen
 - Einstellbare GPS-Auto-Pause: Geschwindigkeit und Verzögerung sind wählbar,
   Wiederanfahren setzt automatisch fort, und eine manuelle Pause kann durch
   Bewegung niemals aufgehoben werden; reale Stop-and-go-Testfahrt steht aus
