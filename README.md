@@ -71,7 +71,8 @@ Verbindlicher Gesamtumfang und Abnahmestatus: [TODO.md](TODO.md) · Technische Z
   Import, Teilen und Kamera-Sync liegen außerhalb der störungsfreien Fahrkarte;
   Fahrtdetails öffnen die gespeicherte GPX mit interaktiver Karte sowie
   umschaltbaren Zeit-/Distanzdiagrammen für Höhe, Tempo, Puls, Kadenz und
-  Leistung, ohne fehlende Sensorwerte zu erfinden;
+  Leistung, ohne fehlende Sensorwerte zu erfinden; ihr kompaktes Teilen-Menü
+  exportiert dieselbe Rohdatei zusätzlich als begrenztes TCX oder CSV;
   Statistik und persönliche Rekorde werten dieselbe lokale Historie für
   Woche, Monat, Jahr oder einen frei gewählten inklusiven Datumsbereich aus;
   Distanz, Fahrzeit, gewichtetes Durchschnittstempo, Maximum und Höhenmeter
@@ -128,14 +129,14 @@ GitHub-Artefaktdienstes beim zusätzlichen Screenshot-Upload abgebrochen. Diese
 beiden Diagnose-Uploads dürfen den signierten Pfad deshalb nicht mehr stoppen.
 Das abschließende signierte OTA-/Pages-Paket bleibt weiterhin zwingend.
 
-Der aktuelle verifizierte Stand ist **Version 2.30.0, Build 143** aus
-[CI-Lauf 143](https://github.com/p1337/meshtastic-backend/actions/runs/42590426765).
+Der aktuelle verifizierte Stand ist **Version 2.31.0, Build 146** aus
+[CI-Lauf 146](https://github.com/p1337/meshtastic-backend/actions/runs/42598924740).
 Alle Syntax-, Unit-, Simulator-, unsigned Geräte-, Signatur-, Export-, OTA- und
 Pages-Schritte waren erfolgreich. Die danach erneut über HTTPS abgerufene IPA
-ist 4.713.930 Byte groß, enthält Bundle `de.p1337.LoRaLab`, Version `2.30.0`,
-Build `143`, eingebettetes Profil, ausführbare App, das Changelog und die
+ist 4.728.633 Byte groß, enthält Bundle `de.p1337.LoRaLab`, Version `2.31.0`,
+Build `146`, eingebettetes Profil, ausführbare App, das Changelog und die
 mitgelieferten Drittanbieterhinweise; ihr SHA-256
-`398bf9b4d5577cc75d2f077b8b355f65e6c1d001d8ffd4b710a3a6935cfcf990`
+`c632a3cf1a9503b3655fe46de9e95ff3e53c9c8d5af69d500218aa0a88f45cc9`
 stimmt mit `release.json` überein. Manifest und dynamischer `itms-services`-
 Installationslink wurden ebenfalls erneut geprüft. Das ist ein Release- und
 Simulatornachweis einschließlich geordneter Zwischenziele, des Click-BLE-
@@ -146,9 +147,10 @@ abschaltbarer, nicht wiederholender iPhone-Sprachführung und robust gefilterter
 GPS-Steigung, des referenzgetesteten GPX-1.0/1.1-Import-/Exportkerns, der
 lokalen Dateien-/iCloud-Musikbibliothek mit Background-Audio-Konfiguration und
 der Fahrtdetailreihen mit Karten-/Zeit-/Distanzdiagrammen sowie der
-referenzgetesteten Zeitraumstatistik und persönlichen Rekorde,
-noch keine reale iPhone-/GPX-App-zu-App-/Steigungs-/Abweichungs-/Haptik-/
-Audio-/iCloud-/Headset-/Click-/D100-Abnahme.
+referenzgetesteten Zeitraumstatistik und persönlichen Rekorde und des
+TCX-/CSV-Fahrtexports mit Segment-, Sensor-, Fehler-, XML- und atomaren
+Schreibfällen, noch keine reale iPhone-/GPX-/TCX-/CSV-App-zu-App-/Steigungs-/
+Abweichungs-/Haptik-/Audio-/iCloud-/Headset-/Click-/D100-Abnahme.
 
 Der Store soll unter [p1337.github.io/meshtastic-backend](https://p1337.github.io/meshtastic-backend/) erreichbar sein. Die Datei `index.html` im Branch allein veröffentlicht **keine** App.
 
