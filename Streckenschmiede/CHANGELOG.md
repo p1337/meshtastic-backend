@@ -1,5 +1,23 @@
 # Streckenschmiede – Changelog
 
+## 2.30.0 – lokale Statistik und persönliche Rekorde
+
+- Unter **Einstellungen > Historie** und direkt aus der Indoor-
+  Streckenbibliothek ist jetzt eine Statistikansicht erreichbar. Woche, Monat,
+  Jahr oder ein frei gewählter inklusiver Datumsbereich fassen Fahrten,
+  Distanz, Fahrzeit, gewichtetes Durchschnittstempo, Maximum und Höhenmeter
+  ausschließlich aus der lokalen Historie zusammen.
+- Ein Distanzdiagramm gruppiert kurze Zeiträume nach Tagen und lange Zeiträume
+  nach Monaten. Persönliche Rekorde zeigen längste Distanz, längste Fahrzeit,
+  schnellsten Schnitt, höchstes Tempo und meisten Aufstieg mit Datum.
+- Der reine Kern verwendet halb offene Kalenderintervalle, schließt im freien
+  Bereich den gewählten Endtag vollständig ein und berechnet den Schnitt aus
+  Gesamtdistanz und Gesamtfahrzeit statt aus einem irreführenden Mittelwert.
+  Referenztests decken Periodengrenzen, Buckets, Summen und Rekorde ab.
+- Indoor/Outdoor-, Fahrrad- und Sensorquellenfilter sowie echte iPhone-,
+  Dynamic-Type- und VoiceOver-Abnahme bleiben offen. Ein signierter
+  OTA-Nachweis für diese Version steht noch aus.
+
 ## 2.29.0 – Fahrtdetails mit Karte und Diagrammen
 
 - Historie und Indoor-Streckenbibliothek öffnen jede gespeicherte Fahrt jetzt

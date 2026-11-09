@@ -72,6 +72,10 @@ Verbindlicher Gesamtumfang und Abnahmestatus: [TODO.md](TODO.md) · Technische Z
   Fahrtdetails öffnen die gespeicherte GPX mit interaktiver Karte sowie
   umschaltbaren Zeit-/Distanzdiagrammen für Höhe, Tempo, Puls, Kadenz und
   Leistung, ohne fehlende Sensorwerte zu erfinden;
+  Statistik und persönliche Rekorde werten dieselbe lokale Historie für
+  Woche, Monat, Jahr oder einen frei gewählten inklusiven Datumsbereich aus;
+  Distanz, Fahrzeit, gewichtetes Durchschnittstempo, Maximum und Höhenmeter
+  werden ohne Cloudkonto zusammengefasst;
   ein ausführliches, versionsbezogenes Changelog ist direkt in den
   Einstellungen lesbar
 - **Indoor:** gleichzeitige BLE-Sensorverbindungen mit Puls, Tempo,

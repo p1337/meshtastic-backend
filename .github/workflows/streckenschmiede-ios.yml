@@ -75,6 +75,10 @@ jobs:
         run: |
           xcrun swiftc Streckenschmiede/Sources/RideArchive.swift Streckenschmiede/Tests/RideArchiveSelfTest.swift -o "$RUNNER_TEMP/ride-archive-tests"
           "$RUNNER_TEMP/ride-archive-tests"
+      - name: Test ride statistics, periods, buckets and records
+        run: |
+          xcrun swiftc Streckenschmiede/Sources/RideArchive.swift Streckenschmiede/Sources/RideStatisticsCore.swift Streckenschmiede/Tests/RideStatisticsCoreSelfTest.swift -o "$RUNNER_TEMP/ride-statistics-tests"
+          "$RUNNER_TEMP/ride-statistics-tests"
       - name: Test persistent bike profiles and wheel sizing
         run: |
           xcrun swiftc Streckenschmiede/Sources/BikeProfile.swift Streckenschmiede/Tests/BikeProfileSelfTest.swift -o "$RUNNER_TEMP/bike-profile-tests"

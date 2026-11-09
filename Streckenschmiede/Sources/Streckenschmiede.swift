@@ -2413,6 +2413,11 @@ struct SettingsView: View {
             }
             Section("Historie") {
                 NavigationLink {
+                    RideStatisticsView(ride: ride)
+                } label: {
+                    Label("Statistik & Rekorde", systemImage: "chart.bar.xaxis")
+                }
+                NavigationLink {
                     RideHistoryView(ride: ride)
                 } label: {
                     Label("Tagesfahrten", systemImage: "clock.arrow.circlepath")

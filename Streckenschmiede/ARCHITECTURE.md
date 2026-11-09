@@ -423,6 +423,19 @@ höchstens 4.000 Koordinaten als UI-Ableitung. GPX und Archivmetadaten bleiben
 unverändert und können nach späteren Algorithmusänderungen neu ausgewertet
 werden.
 
+`RideStatisticsCore` liest ausschließlich die validierten
+`RideArchiveEntry`-Zusammenfassungen und verändert weder Archiv noch GPX.
+Kalenderwoche, Monat und Jahr verwenden halb offene lokale Kalenderintervalle;
+der freie Bereich normalisiert beide gewählten Tage und schließt den Endtag
+vollständig ein. Summen addieren Distanz, Zeiten und Höhenmeter, während der
+Durchschnitt aus Gesamtdistanz geteilt durch gesamte Fahrzeit entsteht und
+nicht als ungewichtetes Mittel einzelner Fahrten. Kurze Bereiche erzeugen
+Tages-, lange Bereiche Monats-Buckets. Rekorde verweisen auf den vollständigen
+Historieneintrag und lösen Gleichstände deterministisch zugunsten der jüngeren
+Fahrt. Indoor/Outdoor-, Fahrrad- und Sensorquellenfilter werden erst angeboten,
+wenn das Fahrtenarchiv diese Zuordnungen migrationsfähig besitzt; die UI darf
+sie bis dahin nicht aus Namen oder Messwerten erraten.
+
 ## Musik und Audio
 
 Musik ist ein optionales, standardmäßig ausgeschaltetes Cockpit-Modul. Nur die
