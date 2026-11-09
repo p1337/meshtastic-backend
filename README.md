@@ -134,14 +134,14 @@ GitHub-Artefaktdienstes beim zusätzlichen Screenshot-Upload abgebrochen. Diese
 beiden Diagnose-Uploads dürfen den signierten Pfad deshalb nicht mehr stoppen.
 Das abschließende signierte OTA-/Pages-Paket bleibt weiterhin zwingend.
 
-Der aktuelle verifizierte Stand ist **Version 2.32.0, Build 148** aus
-[CI-Lauf 148](https://github.com/p1337/meshtastic-backend/actions/runs/42606724581).
+Der aktuelle verifizierte Stand ist **Version 2.33.0, Build 150** aus
+[CI-Lauf 150](https://github.com/p1337/meshtastic-backend/actions/runs/42615891341).
 Alle Syntax-, Unit-, Simulator-, unsigned Geräte-, Signatur-, Export-, OTA- und
 Pages-Schritte waren erfolgreich. Die danach erneut über HTTPS abgerufene IPA
-ist 4.744.069 Byte groß, enthält Bundle `de.p1337.LoRaLab`, Version `2.32.0`,
-Build `148`, eingebettetes Profil, ausführbare App, das Changelog und die
+ist 4.753.116 Byte groß, enthält Bundle `de.p1337.LoRaLab`, Version `2.33.0`,
+Build `150`, eingebettetes Profil, ausführbare App, das Changelog und die
 mitgelieferten Drittanbieterhinweise; ihr SHA-256
-`749a4a6099c585b0a3168ef0f9545f4594a33def40e5e870bb578f8ece2c5bb4`
+`1aca3a1ad82474311a33f13616066450c40ace41ae49e295a42f2e71154de7b4`
 stimmt mit `release.json` überein. Manifest und dynamischer `itms-services`-
 Installationslink wurden ebenfalls erneut geprüft. Das ist ein Release- und
 Simulatornachweis einschließlich geordneter Zwischenziele, des Click-BLE-
@@ -154,15 +154,11 @@ lokalen Dateien-/iCloud-Musikbibliothek mit Background-Audio-Konfiguration und
 der Fahrtdetailreihen mit Karten-/Zeit-/Distanzdiagrammen sowie der
 referenzgetesteten Zeitraumstatistik und persönlichen Rekorde und des
 TCX-/CSV-Exports und -Imports mit Segment-, Namespace-, Sensor-, Roundtrip-,
-Fehler-, XML- und atomaren Schreibfällen, noch keine reale iPhone-/GPX-/TCX-/
-CSV-App-zu-App-/Steigungs-/
+Fehler-, XML- und atomaren Schreibfällen sowie des FIT-Fahrtexports mit
+Struktur-/CRC-Prüfung und unabhängiger Dekodierung durch Garmins offizielles
+FIT JavaScript SDK, noch keine reale iPhone-/GPX-/TCX-/CSV-/FIT-App-zu-App-/
+DJI-Mimo-/Steigungs-/
 Abweichungs-/Haptik-/Audio-/iCloud-/Headset-/Click-/D100-Abnahme.
-
-Der Quellstand für Version 2.33.0 ergänzt FIT-Fahrtexport und eine unabhängige
-CI-Dekodierung jeder Referenzdatei mit Garmins offiziellem FIT JavaScript SDK.
-Er ersetzt den obigen signierten Referenzstand erst nach vollständig
-erfolgreichem Signatur-, OTA- und öffentlichem Wiederabruftest. Der reale
-Import in DJI Mimo bleibt ein Hardware-/App-Abnahmefall.
 
 Der Store soll unter [p1337.github.io/meshtastic-backend](https://p1337.github.io/meshtastic-backend/) erreichbar sein. Die Datei `index.html` im Branch allein veröffentlicht **keine** App.
 

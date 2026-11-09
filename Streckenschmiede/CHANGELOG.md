@@ -15,9 +15,13 @@
 - Die Release-CI erzeugt eine echte `.fit`-Referenzdatei und dekodiert sie als
   separates Gate mit Garmins offiziellem FIT JavaScript SDK 21.217.0. Das SDK
   wird nicht in die App eingebunden oder mit der IPA ausgeliefert.
-- Ein signierter Referenzstand folgt erst nach vollständig erfolgreichem
-  Build, Signatur-, OTA-/Pages- und öffentlichem Wiederabruftest. Der echte
-  Import in DJI Mimo und andere Drittanbieter-Apps bleibt offen.
+- Signierter Referenzstand: Version 2.33.0, Build 150 aus
+  [CI-Lauf 150](https://github.com/p1337/meshtastic-backend/actions/runs/42615891341).
+  Der erneute öffentliche Abruf bestätigte 4.753.116 Byte, Bundle
+  `de.p1337.LoRaLab`, Version/Build, eingebettetes Profil, ausführbare App,
+  CodeResources, Changelog, Manifest/Installationslink und SHA-256
+  `1aca3a1ad82474311a33f13616066450c40ace41ae49e295a42f2e71154de7b4`.
+  Der echte Import in DJI Mimo und andere Drittanbieter-Apps bleibt offen.
 
 ## 2.32.0 – TCX- und CSV-Routenimport
 

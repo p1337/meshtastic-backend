@@ -835,9 +835,16 @@ Deployment geprüft. Der unabhängige HTTPS-Wiederabruf bestätigte Version
 Dokumenttypen, eingebettetes Profil, Mach-O-Programm, CodeResources,
 Changelog, Manifest/Installationslink, 4.744.069 Byte und SHA-256
 `749a4a6099c585b0a3168ef0f9545f4594a33def40e5e870bb578f8ece2c5bb4`.
-Echter App-zu-App-/Drittanbieteraustausch bleibt offen. FIT wird im
-nachfolgenden Releasekandidaten als eigenständiger, offiziell gegengeprüfter
-Exportpfad ergänzt; der signierte Nachweis folgt erst nach erfolgreichem Lauf.
+Echter App-zu-App-/Drittanbieteraustausch bleibt offen. Der FIT-Export wurde in
+CI-Lauf 150 mit interner Struktur, Datenlänge, Header-/Datei-CRC,
+Segment-Runden, Sensorwerten und geschlossenen Fehlerfällen sowie unabhängig
+durch Garmins offizielles FIT JavaScript SDK 21.217.0 geprüft. Simulator,
+Geräte-Compile, Archiv, Apple-Signierung, IPA-Export und Pages bestanden. Der
+öffentliche Wiederabruf bestätigte Version 2.33.0, Build 150, Bundle
+`de.p1337.LoRaLab`, eingebettetes Profil, Mach-O-Programm, CodeResources,
+Changelog, Manifest/Installationslink, 4.753.116 Byte und SHA-256
+`1aca3a1ad82474311a33f13616066450c40ace41ae49e295a42f2e71154de7b4`.
+Der reale FIT-Import in DJI Mimo und andere Drittanbieter-Apps bleibt offen.
 Der unsigned Geräte-Compile und das anschließende manuell signierte Archiv
 verwenden denselben temporären Derived-Data-Pfad. Dadurch bleibt der getrennte
 Compile-Nachweis erhalten, ohne auf dem langsamen Intel-Runner alle Release-
