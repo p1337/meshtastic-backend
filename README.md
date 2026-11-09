@@ -134,14 +134,14 @@ GitHub-Artefaktdienstes beim zusätzlichen Screenshot-Upload abgebrochen. Diese
 beiden Diagnose-Uploads dürfen den signierten Pfad deshalb nicht mehr stoppen.
 Das abschließende signierte OTA-/Pages-Paket bleibt weiterhin zwingend.
 
-Der aktuelle verifizierte Stand ist **Version 2.35.0, Build 153** aus
-[CI-Lauf 153](https://github.com/p1337/meshtastic-backend/actions/runs/42645553404).
+Der aktuelle verifizierte Stand ist **Version 2.37.0, Build 155** aus
+[CI-Lauf 155](https://github.com/p1337/meshtastic-backend/actions/runs/42676851483).
 Alle Syntax-, Unit-, Simulator-, unsigned Geräte-, Signatur-, Export-, OTA- und
 Pages-Schritte waren erfolgreich. Die danach erneut über HTTPS abgerufene IPA
-ist 4.801.124 Byte groß, enthält Bundle `de.p1337.LoRaLab`, Version `2.35.0`,
-Build `153`, eingebettetes Profil, ausführbare App, das Changelog und die
+ist 4.858.702 Byte groß, enthält Bundle `de.p1337.LoRaLab`, Version `2.37.0`,
+Build `155`, eingebettetes Profil, ausführbare App, das Changelog und die
 mitgelieferten Drittanbieterhinweise; ihr SHA-256
-`98a5f7a15e8235e8ed94767ff23aa23034a1ce29a08c929c5fc54a6c1ca90206`
+`0d972f76be2afe2d57456efb59f6c1320f2a96dd1e631b1c9dd66f940b0eb77d`
 stimmt mit `release.json` überein. Manifest und dynamischer `itms-services`-
 Installationslink wurden ebenfalls erneut geprüft. Das ist ein Release- und
 Simulatornachweis einschließlich geordneter Zwischenziele, des Click-BLE-
@@ -158,7 +158,10 @@ Fehler-, XML- und atomaren Schreibfällen sowie des FIT-Fahrtexports mit
 Struktur-/CRC-Prüfung und unabhängiger Dekodierung durch Garmins offizielles
 FIT JavaScript SDK und des FIT-Imports mit CRC-, Segment-, Sensor- und
 Export/Import-Roundtrip-Prüfung sowie der strukturierten Indoor-Trainings mit
-Intervall-, Pausen-, Zielskalierungs- und Validierungstests, noch keine reale
+Intervall-, Pausen-, Zielskalierungs- und Validierungstests, eigener
+persistenter Zeitpläne, des eindeutigen Zielaustauschs mit Erhalt aller
+Zwischenziele, der direkten Routenlinien-/Markerbearbeitung und der gegliederten
+Einstellungsnavigation, noch keine reale
 iPhone-/GPX-/TCX-/CSV-/FIT-App-zu-App-/
 DJI-Mimo-/Steigungs-/
 Abweichungs-/Haptik-/Audio-/iCloud-/Headset-/Click-/D100-Abnahme.
