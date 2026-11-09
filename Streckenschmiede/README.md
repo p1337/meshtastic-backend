@@ -261,18 +261,18 @@ Screenshot ausschließlich beim Upload ausfiel. Die lokale Screenshot-Datei
 wird weiterhin in das abschließende Pages-Paket aufgenommen; dessen Upload und
 die Signatur-/OTA-Prüfung bleiben releasekritisch.
 
-Version 2.33.0, Build 150 ist der aktuelle signierte Referenzstand. Der
-[Workflow](https://github.com/p1337/meshtastic-backend/actions/runs/42615891341)
+Version 2.34.0, Build 152 ist der aktuelle signierte Referenzstand. Der
+[Workflow](https://github.com/p1337/meshtastic-backend/actions/runs/42626712639)
 bestand einschließlich Simulator, Geräte-Compile, Archiv, Apple-Signatur,
 Export und Pages-Deployment. Der öffentliche Wiederabruf bestätigte Bundle
 `de.p1337.LoRaLab`, Version/Build, eingebettetes Profil, ausführbare App, die
-Größe 4.753.116 Byte und SHA-256
-`1aca3a1ad82474311a33f13616066450c40ace41ae49e295a42f2e71154de7b4`.
+Größe 4.761.833 Byte und SHA-256
+`91d39da1e44b75670d064ed733aeaa63bd3949ac2dfda0201c2afcbd486bc1db`.
 Die IPA enthält außerdem Changelog und Drittanbieterhinweise des
 wiederverwendeten Click-Kerns.
 Der veröffentlichte Outdoor-Screenshot wurde zusätzlich visuell geprüft:
 Kompass und Moduswahl stehen getrennt oben, das Quellen-Cockpit liegt frei,
-der Positionspfeil bleibt oberhalb der unteren Kartenknöpfe. Build 150 enthält
+der Positionspfeil bleibt oberhalb der unteren Kartenknöpfe. Build 152 enthält
 zusätzlich bis zu zwölf geordnete, einzeln sortier- und entfernbaren
 Zwischenziele, die Wegpunktverwaltung, den begrenzten Click-BLE-Transport und
 seine Diagnose-UI sowie den zustandsbehafteten Vorwärtsfortschritt an
@@ -292,7 +292,9 @@ referenzgetestet. TCX-/CSV-Export und -Import bestanden außerdem ihre Segment-,
 Namespace-, Sensor-, Roundtrip-, Fehler-, XML- und atomaren Schreibfälle. Der
 FIT-Export bestand Header-, Längen-, CRC-, Segment-Runden-, Sensor- und
 Fehlerfälle sowie die unabhängige Integritäts-/Inhaltsdekodierung durch Garmins
-offizielles FIT JavaScript SDK. Echte DJI-Mimo-/Drittanbieter-, Statistik-UI-,
+offizielles FIT JavaScript SDK. Der FIT-Import bestand Export/Import-Roundtrip,
+Segment-, Sensor-, CRC- und Strukturfehlerfälle. Echte Garmin-/Wahoo-/DJI-
+Dateien, DJI-Mimo-/Drittanbieter-, Statistik-UI-,
 iCloud-, Hintergrund-, Sperrbildschirm-, Headset- und Navigationsansagen-
 Abnahme bleibt offen.
 

@@ -1,6 +1,6 @@
 # Streckenschmiede – Changelog
 
-## 2.34.0 – FIT-Fahrtenimport (Release-Kandidat)
+## 2.34.0 – FIT-Fahrtenimport
 
 - Der gemeinsame Dateien-/Share-Sheet-Pfad akzeptiert nun auch `.fit`-
   Activity-Dateien und überführt Standard-Records in dasselbe `GPXDocument`
@@ -14,8 +14,16 @@
   Definition übersprungen und nicht als Messwerte erfunden.
 - Die App ist für `com.garmin.fit` registriert. Referenztests prüfen den
   Export/Import-Roundtrip samt Sensoren und Segmenten sowie beschädigte und
-  strukturell ungültige Dateien. Signierter Build und reale Dateien von
-  Garmin/Wahoo/DJI sowie Share-Sheet-/iPhone-Abnahme stehen noch aus.
+  strukturell ungültige Dateien.
+- Signierter Referenzstand: Version 2.34.0, Build 152 aus
+  [CI-Lauf 152](https://github.com/p1337/meshtastic-backend/actions/runs/42626712639).
+  Der erneute öffentliche Abruf bestätigte 4.761.833 Byte, Bundle
+  `de.p1337.LoRaLab`, registrierten FIT-Dokumenttyp, Version/Build,
+  eingebettetes Profil, ausführbare App, CodeResources, Changelog,
+  Manifest/Installationslink und SHA-256
+  `91d39da1e44b75670d064ed733aeaa63bd3949ac2dfda0201c2afcbd486bc1db`.
+  Reale Dateien von Garmin/Wahoo/DJI sowie Share-Sheet-/iPhone-Abnahme stehen
+  noch aus.
 
 ## 2.33.0 – FIT-Fahrtexport für DJI Mimo
 
