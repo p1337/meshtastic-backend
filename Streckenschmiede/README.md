@@ -291,15 +291,19 @@ Screenshot ausschließlich beim Upload ausfiel. Die lokale Screenshot-Datei
 wird weiterhin in das abschließende Pages-Paket aufgenommen; dessen Upload und
 die Signatur-/OTA-Prüfung bleiben releasekritisch.
 
-Version 2.38.0, Build 156 ist der aktuelle signierte Referenzstand. Der
-[Workflow](https://github.com/p1337/meshtastic-backend/actions/runs/42682930550)
+Version 2.39.0, Build 157 ist der aktuelle signierte Referenzstand. Der
+[Workflow](https://github.com/p1337/meshtastic-backend/actions/runs/42700552790)
 bestand einschließlich Simulator, Geräte-Compile, Archiv, Apple-Signatur,
 Export und Pages-Deployment. Der öffentliche Wiederabruf bestätigte Bundle
 `de.p1337.LoRaLab`, Version/Build, eingebettetes Profil, ausführbare App, die
-Größe 4.862.749 Byte und SHA-256
-`1c923a5873c058ec6ae72b529c9334e8e3c71a282ef39998b47c7dd0b082d948`.
+Größe 4.863.889 Byte und SHA-256
+`161fa13b1d6321fa784e9d9787f864e4dd120887c10897790fa68bf709583cc1`.
 Die IPA enthält außerdem Changelog und Drittanbieterhinweise des
 wiederverwendeten Click-Kerns.
+Der Auto-Zoom ist in diesem Build zusätzlich für Tempo, vier Annäherungsstufen
+zum nächsten bestätigten Manöver und ungültige Distanzwerte referenzgetestet;
+die Kartenruhe und Übergänge müssen noch auf einer echten Navigationsfahrt
+abgenommen werden.
 Der veröffentlichte Outdoor-Screenshot wurde zusätzlich visuell geprüft:
 Kompass und Moduswahl stehen getrennt oben, das Quellen-Cockpit liegt frei,
 der Positionspfeil bleibt oberhalb der unteren Kartenknöpfe. Build 155 enthält
