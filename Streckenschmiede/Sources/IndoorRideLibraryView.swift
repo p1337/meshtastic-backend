@@ -31,6 +31,16 @@ struct IndoorRideLibraryView: View {
         }
         .navigationTitle("Gefahrene Strecken")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                NavigationLink {
+                    RideStatisticsView(ride: ride)
+                } label: {
+                    Image(systemName: "chart.bar.xaxis")
+                }
+                .accessibilityLabel("Statistik und Rekorde")
+            }
+        }
         .onAppear { ride.refreshRideHistory(includeCurrentDay: true) }
         .safeAreaInset(edge: .bottom) {
             if ride.status.contains("konnte nicht") || ride.status.contains("erst nach") {

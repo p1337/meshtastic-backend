@@ -423,6 +423,19 @@ höchstens 4.000 Koordinaten als UI-Ableitung. GPX und Archivmetadaten bleiben
 unverändert und können nach späteren Algorithmusänderungen neu ausgewertet
 werden.
 
+`RideStatisticsCore` liest ausschließlich die validierten
+`RideArchiveEntry`-Zusammenfassungen und verändert weder Archiv noch GPX.
+Kalenderwoche, Monat und Jahr verwenden halb offene lokale Kalenderintervalle;
+der freie Bereich normalisiert beide gewählten Tage und schließt den Endtag
+vollständig ein. Summen addieren Distanz, Zeiten und Höhenmeter, während der
+Durchschnitt aus Gesamtdistanz geteilt durch gesamte Fahrzeit entsteht und
+nicht als ungewichtetes Mittel einzelner Fahrten. Kurze Bereiche erzeugen
+Tages-, lange Bereiche Monats-Buckets. Rekorde verweisen auf den vollständigen
+Historieneintrag und lösen Gleichstände deterministisch zugunsten der jüngeren
+Fahrt. Indoor/Outdoor-, Fahrrad- und Sensorquellenfilter werden erst angeboten,
+wenn das Fahrtenarchiv diese Zuordnungen migrationsfähig besitzt; die UI darf
+sie bis dahin nicht aus Namen oder Messwerten erraten.
+
 ## Musik und Audio
 
 Musik ist ein optionales, standardmäßig ausgeschaltetes Cockpit-Modul. Nur die
@@ -754,6 +767,17 @@ Profil, Mach-O-Programm, CodeResources, Changelog, Manifest/Installationslink,
 `dd1c44856554bf22ce97402e88f0c5640149aa0167d868a694f2776dda8f0005`.
 Diagramm- und iCloud-Musikwiedergabe müssen weiterhin auf dem echten iPhone
 geprüft werden.
+Die lokale Statistik-/Rekordstufe wurde in CI-Lauf 143 zusätzlich mit
+Kalenderwochen-/Monats-/Jahresgrenzen, inklusiven freien Endtagen,
+Tages-/Monats-Buckets, gewichteten Summen und deterministischen Rekorden sowie
+Simulatorstart, Geräte-Compile, Archiv, Apple-Signierung und OTA-/Pages-
+Deployment geprüft. Der unabhängige HTTPS-Wiederabruf bestätigte Version
+2.30.0, Build 143, Bundle `de.p1337.LoRaLab`, eingebettetes Profil,
+Mach-O-Programm, CodeResources, Changelog, Background-Modi,
+Manifest/Installationslink, 4.713.930 Byte und SHA-256
+`398bf9b4d5577cc75d2f077b8b355f65e6c1d001d8ffd4b710a3a6935cfcf990`.
+Statistikoberfläche, Dynamic Type und VoiceOver bleiben auf dem echten iPhone
+zu prüfen.
 Der unsigned Geräte-Compile und das anschließende manuell signierte Archiv
 verwenden denselben temporären Derived-Data-Pfad. Dadurch bleibt der getrennte
 Compile-Nachweis erhalten, ohne auf dem langsamen Intel-Runner alle Release-

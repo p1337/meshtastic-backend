@@ -72,6 +72,10 @@ Verbindlicher Gesamtumfang und Abnahmestatus: [TODO.md](TODO.md) · Technische Z
   Fahrtdetails öffnen die gespeicherte GPX mit interaktiver Karte sowie
   umschaltbaren Zeit-/Distanzdiagrammen für Höhe, Tempo, Puls, Kadenz und
   Leistung, ohne fehlende Sensorwerte zu erfinden;
+  Statistik und persönliche Rekorde werten dieselbe lokale Historie für
+  Woche, Monat, Jahr oder einen frei gewählten inklusiven Datumsbereich aus;
+  Distanz, Fahrzeit, gewichtetes Durchschnittstempo, Maximum und Höhenmeter
+  werden ohne Cloudkonto zusammengefasst;
   ein ausführliches, versionsbezogenes Changelog ist direkt in den
   Einstellungen lesbar
 - **Indoor:** gleichzeitige BLE-Sensorverbindungen mit Puls, Tempo,
@@ -124,14 +128,14 @@ GitHub-Artefaktdienstes beim zusätzlichen Screenshot-Upload abgebrochen. Diese
 beiden Diagnose-Uploads dürfen den signierten Pfad deshalb nicht mehr stoppen.
 Das abschließende signierte OTA-/Pages-Paket bleibt weiterhin zwingend.
 
-Der aktuelle verifizierte Stand ist **Version 2.29.0, Build 142** aus
-[CI-Lauf 142](https://github.com/p1337/meshtastic-backend/actions/runs/42527522083).
+Der aktuelle verifizierte Stand ist **Version 2.30.0, Build 143** aus
+[CI-Lauf 143](https://github.com/p1337/meshtastic-backend/actions/runs/42590426765).
 Alle Syntax-, Unit-, Simulator-, unsigned Geräte-, Signatur-, Export-, OTA- und
 Pages-Schritte waren erfolgreich. Die danach erneut über HTTPS abgerufene IPA
-ist 4.674.499 Byte groß, enthält Bundle `de.p1337.LoRaLab`, Version `2.29.0`,
-Build `142`, eingebettetes Profil, ausführbare App, das Changelog und die
+ist 4.713.930 Byte groß, enthält Bundle `de.p1337.LoRaLab`, Version `2.30.0`,
+Build `143`, eingebettetes Profil, ausführbare App, das Changelog und die
 mitgelieferten Drittanbieterhinweise; ihr SHA-256
-`dd1c44856554bf22ce97402e88f0c5640149aa0167d868a694f2776dda8f0005`
+`398bf9b4d5577cc75d2f077b8b355f65e6c1d001d8ffd4b710a3a6935cfcf990`
 stimmt mit `release.json` überein. Manifest und dynamischer `itms-services`-
 Installationslink wurden ebenfalls erneut geprüft. Das ist ein Release- und
 Simulatornachweis einschließlich geordneter Zwischenziele, des Click-BLE-
@@ -141,7 +145,8 @@ entprellter, auf höchstens 30 Sekunden begrenzter Abweichungshaptik sowie
 abschaltbarer, nicht wiederholender iPhone-Sprachführung und robust gefilterter
 GPS-Steigung, des referenzgetesteten GPX-1.0/1.1-Import-/Exportkerns, der
 lokalen Dateien-/iCloud-Musikbibliothek mit Background-Audio-Konfiguration und
-der Fahrtdetailreihen mit Karten-/Zeit-/Distanzdiagrammen,
+der Fahrtdetailreihen mit Karten-/Zeit-/Distanzdiagrammen sowie der
+referenzgetesteten Zeitraumstatistik und persönlichen Rekorde,
 noch keine reale iPhone-/GPX-App-zu-App-/Steigungs-/Abweichungs-/Haptik-/
 Audio-/iCloud-/Headset-/Click-/D100-Abnahme.
 

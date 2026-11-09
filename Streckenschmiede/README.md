@@ -26,7 +26,10 @@ Native iPhone- und später Apple-TV-App für Fahrradaufzeichnung und Indoor-Trai
   Fahrten desselben Tages erhalten getrennte IDs und GPX-Dateien. Aus beiden
   Historienlisten öffnet eine Fahrtdetailansicht dieselbe GPX als interaktive
   Karte und als umschaltbare Zeit-/Distanzdiagramme für Höhe, Tempo, Puls,
-  Trittfrequenz und Leistung; fehlende Sensorreihen werden nicht vorgetäuscht
+  Trittfrequenz und Leistung; fehlende Sensorreihen werden nicht vorgetäuscht.
+  Eine lokale Statistikansicht fasst Woche, Monat, Jahr oder einen frei
+  gewählten inklusiven Datumsbereich zusammen, zeigt eine Distanzreihe und
+  persönliche Rekorde für Distanz, Fahrzeit, Schnitt, Maximum und Aufstieg
 - Einstellbare GPS-Auto-Pause: Geschwindigkeit und Verzögerung sind wählbar,
   Wiederanfahren setzt automatisch fort, und eine manuelle Pause kann durch
   Bewegung niemals aufgehoben werden; reale Stop-and-go-Testfahrt steht aus
@@ -199,7 +202,8 @@ Native iPhone- und später Apple-TV-App für Fahrradaufzeichnung und Indoor-Trai
 - Reale Abnahme der GPS-Aufzeichnung bei gesperrtem Display und nach einem
   erzwungenen App-/Telefonneustart
 - Vollständige benannte Fahrtenbibliothek mit Fotos, Korrektur und Backup; die
-  lokale Historie, Indoor-Kartenbibliothek und erste Diagrammdetails sind vorhanden
+  lokale Historie, Indoor-Kartenbibliothek, erste Diagrammdetails und lokale
+  Zeitraumstatistik mit Rekorden sind vorhanden
 - Benannte, segmentierte Strecken statt der derzeitigen Tagesfahrten sowie
   persistierte Sensorzusammenfassungen für die Indoor-Streckenbibliothek
 - Apple-Watch-Begleit-App, HealthKit-Workout/-Route und Übergabe an Apple Fitness
@@ -240,18 +244,18 @@ Screenshot ausschließlich beim Upload ausfiel. Die lokale Screenshot-Datei
 wird weiterhin in das abschließende Pages-Paket aufgenommen; dessen Upload und
 die Signatur-/OTA-Prüfung bleiben releasekritisch.
 
-Version 2.29.0, Build 142 ist der aktuelle signierte Referenzstand. Der
-[Workflow](https://github.com/p1337/meshtastic-backend/actions/runs/42527522083)
+Version 2.30.0, Build 143 ist der aktuelle signierte Referenzstand. Der
+[Workflow](https://github.com/p1337/meshtastic-backend/actions/runs/42590426765)
 bestand einschließlich Simulator, Geräte-Compile, Archiv, Apple-Signatur,
 Export und Pages-Deployment. Der öffentliche Wiederabruf bestätigte Bundle
 `de.p1337.LoRaLab`, Version/Build, eingebettetes Profil, ausführbare App, die
-Größe 4.674.499 Byte und SHA-256
-`dd1c44856554bf22ce97402e88f0c5640149aa0167d868a694f2776dda8f0005`.
+Größe 4.713.930 Byte und SHA-256
+`398bf9b4d5577cc75d2f077b8b355f65e6c1d001d8ffd4b710a3a6935cfcf990`.
 Die IPA enthält außerdem Changelog und Drittanbieterhinweise des
 wiederverwendeten Click-Kerns.
 Der veröffentlichte Outdoor-Screenshot wurde zusätzlich visuell geprüft:
 Kompass und Moduswahl stehen getrennt oben, das Quellen-Cockpit liegt frei,
-der Positionspfeil bleibt oberhalb der unteren Kartenknöpfe. Build 140 enthält
+der Positionspfeil bleibt oberhalb der unteren Kartenknöpfe. Build 143 enthält
 zusätzlich bis zu zwölf geordnete, einzeln sortier- und entfernbaren
 Zwischenziele, die Wegpunktverwaltung, den begrenzten Click-BLE-Transport und
 seine Diagnose-UI sowie den zustandsbehafteten Vorwärtsfortschritt an
@@ -265,8 +269,10 @@ bleiben offen. Der GPX-Kern bestand zusätzlich seine GPX-1.0/1.1-, Namespace-,
 Segment-, Metadaten-, Extension-, Fehler- und Roundtrip-Fälle. Der Dateien-/
 iCloud-Musikplayer bestand Format-, Pfad-, Deduplizierungs-, Sortier- und
 Grenztests. Die Fahrtdetailreihen bestanden zusätzlich ihre Tracksegment-,
-Zeit-, Distanz-, Sensorgrenz- und Reduktionsfälle. Echte iCloud-, Hintergrund-,
-Sperrbildschirm-, Headset- und Navigationsansagen-Abnahme bleibt offen.
+Zeit-, Distanz-, Sensorgrenz- und Reduktionsfälle. Zeitraumgrenzen, inklusive
+freie Endtage, Buckets, gewichtete Summen und Rekorde sind ebenfalls
+referenzgetestet. Echte Statistik-UI-, iCloud-, Hintergrund-, Sperrbildschirm-,
+Headset- und Navigationsansagen-Abnahme bleibt offen.
 
 Vor dem Gerätebuild startet die Pipeline zusätzlich die App auf einem iPhone-
 Simulator mit synthetischer Testposition und erzeugt `ui-outdoor.png`. Dadurch
