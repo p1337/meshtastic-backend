@@ -60,6 +60,7 @@ struct IndoorWorkoutPlan: Codable, Equatable, Identifiable, Sendable {
             && detail.count <= 500
             && !steps.isEmpty
             && steps.count <= 100
+            && Set(steps.map(\.id)).count == steps.count
             && durationSeconds <= 6 * 3_600
             && steps.allSatisfy(\.isValid)
     }

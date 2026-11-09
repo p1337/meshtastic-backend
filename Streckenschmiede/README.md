@@ -241,9 +241,10 @@ Native iPhone- und später Apple-TV-App für Fahrradaufzeichnung und Indoor-Trai
   FIT-Fahrtexport sind referenzgetestet, Videoimport, Vision-Erkennung, reale
   Driftkorrektur und DJI-Mimo-Abnahme fehlen noch
 - Offline-Vektorkarten/OSM-Fahrradstil, Komoot-Kontosync und freiwillige Gruppenpositionen; Grenzen und Providerentscheidung sind dokumentiert
-- Eigene/persistierte Trainingspläne mit Kalenderfortschritt, Geistfahrt gegen
-  eine eigene gespeicherte Fahrt, Apple-TV-App und Apple Look Around; drei
-  ausführbare, referenzgetestete Vorlagen sind vorhanden
+- Kalenderfortschritt, Wiederherstellung einer laufenden Einheit, Geistfahrt
+  gegen eine eigene gespeicherte Fahrt, Apple-TV-App und Apple Look Around;
+  drei ausführbare Vorlagen sowie lokal persistierte eigene Zeitpläne mit
+  FTP-, Kadenz- und Pulszielen sind vorhanden
 - Dunkle Live Activity für Lock Screen und Dynamic Island während einer Fahrt;
   die ActivityKit-/WidgetKit-Erweiterung ist geplant, aber noch nicht gebaut
 - Freiwillige Gruppenfahrt mit eigener zeitlich begrenzter Standortfreigabe;
@@ -309,6 +310,14 @@ Die strukturierten Indoor-Vorlagen bestanden zusätzlich ihre Planvalidierung,
 FTP-Zielskalierung, Schrittübergänge über große Zeitsprünge, Pause/
 Fortsetzung, Überspringen, manuellen Stopp und regulären Abschluss. Die reale
 D100-/ERG-Übertragung und Bedienung auf dem iPhone bleiben offen.
+
+Eigene Indoor-Pläne verwenden denselben Ausführungskern. Sie können geordnet
+angelegt, bearbeitet, dupliziert und nach Bestätigung gelöscht werden; der
+versionierte lokale Store begrenzt Anzahl und Dateigröße und verwirft
+Beschädigungen, ID-Kollisionen und ungültige Ziele geschlossen. Store-
+Roundtrip, Bearbeitung, Kopie mit neuen IDs, Löschung und Fehlerfälle sind als
+Referenztest im Release-Workflow verankert. Echte iPhone-Bedienung und
+Wiederherstellung einer laufenden Einheit bleiben offen.
 
 Der Garmin-Decoder wird nur als CI-Prüfwerkzeug geladen und ist nicht
 Bestandteil der App; der reale Import in DJI Mimo bleibt offen.

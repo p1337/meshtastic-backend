@@ -2,6 +2,357 @@ import Combine
 import Foundation
 import SwiftUI
 
+final class IndoorWorkoutPlanLibraryModel: ObservableObject {
+    @Published private(set) var library: CustomIndoorWorkoutLibrary
+    @Published var errorMessage: String?
+
+    private let storeURL: URL
+
+    init(storeURL: URL = IndoorWorkoutPlanStore.defaultURL()) {
+        self.storeURL = storeURL
+        do {
+            library = try IndoorWorkoutPlanStore.load(from: storeURL)
+        } catch {
+            library = CustomIndoorWorkoutLibrary()
+            errorMessage = "Eigene Trainingspläne konnten nicht geladen werden: \(error.localizedDescription)"
+        }
+    }
+
+    @discardableResult
+    func upsert(_ plan: IndoorWorkoutPlan) -> Bool {
+        do {
+            var candidate = library
+            try candidate.upsert(plan)
+            try IndoorWorkoutPlanStore.save(candidate, to: storeURL)
+            library = candidate
+            return true
+        } catch {
+            errorMessage = "Trainingsplan konnte nicht gespeichert werden: \(error.localizedDescription)"
+            return false
+        }
+    }
+
+    func delete(_ plan: IndoorWorkoutPlan) {
+        do {
+            var candidate = library
+            candidate.delete(plan.id)
+            try IndoorWorkoutPlanStore.save(candidate, to: storeURL)
+            library = candidate
+        } catch {
+            errorMessage = "Trainingsplan konnte nicht gelöscht werden: \(error.localizedDescription)"
+        }
+    }
+}
+
+struct IndoorWorkoutPlanLibraryView: View {
+    @ObservedObject var sensors: SensorHub
+    @StateObject private var model = IndoorWorkoutPlanLibraryModel()
+    @State private var editorPlan: IndoorWorkoutPlan?
+    @State private var pendingDeletion: IndoorWorkoutPlan?
+
+    var body: some View {
+        List {
+            Section("Vorlagen") {
+                ForEach(IndoorWorkoutPlan.builtIn) { plan in
+                    workoutRow(plan)
+                        .contextMenu {
+                            Button {
+                                editorPlan = IndoorWorkoutPlanStore.duplicate(plan)
+                            } label: {
+                                Label("Als eigenen Plan kopieren", systemImage: "plus.square.on.square")
+                            }
+                        }
+                }
+            }
+
+            Section("Meine Trainingspläne") {
+                if model.library.plans.isEmpty {
+                    Text("Noch kein eigener Plan. Über + neu anlegen oder eine Vorlage kopieren.")
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(model.library.plans) { plan in
+                        workoutRow(plan)
+                            .swipeActions(edge: .trailing) {
+                                Button(role: .destructive) {
+                                    pendingDeletion = plan
+                                } label: {
+                                    Label("Löschen", systemImage: "trash")
+                                }
+                                Button {
+                                    editorPlan = plan
+                                } label: {
+                                    Label("Bearbeiten", systemImage: "pencil")
+                                }
+                                .tint(.orange)
+                            }
+                            .contextMenu {
+                                Button {
+                                    editorPlan = plan
+                                } label: {
+                                    Label("Bearbeiten", systemImage: "pencil")
+                                }
+                                Button {
+                                    editorPlan = IndoorWorkoutPlanStore.duplicate(plan)
+                                } label: {
+                                    Label("Duplizieren", systemImage: "plus.square.on.square")
+                                }
+                                Button(role: .destructive) {
+                                    pendingDeletion = plan
+                                } label: {
+                                    Label("Löschen", systemImage: "trash")
+                                }
+                            }
+                    }
+                }
+            }
+
+            Section {
+                Text("FTP wird lokal eingestellt. ERG-Ziele werden nur nach ausdrücklich angeforderter FTMS-Steuerung und innerhalb der Trainergrenzen gesendet.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .navigationTitle("Trainingspläne")
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    editorPlan = IndoorWorkoutPlan(
+                        name: "Neues Training",
+                        detail: "",
+                        steps: [IndoorWorkoutStep(name: "Frei fahren", durationSeconds: 10 * 60)]
+                    )
+                } label: {
+                    Label("Plan hinzufügen", systemImage: "plus")
+                }
+            }
+        }
+        .sheet(item: $editorPlan) { plan in
+            NavigationStack {
+                IndoorWorkoutPlanEditorView(plan: plan) { savedPlan in
+                    guard model.upsert(savedPlan) else { return false }
+                    editorPlan = nil
+                    return true
+                }
+            }
+        }
+        .confirmationDialog(
+            "Trainingsplan wirklich löschen?",
+            isPresented: Binding(
+                get: { pendingDeletion != nil },
+                set: { if !$0 { pendingDeletion = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            if let pendingDeletion {
+                Button("\(pendingDeletion.name) löschen", role: .destructive) {
+                    model.delete(pendingDeletion)
+                    self.pendingDeletion = nil
+                }
+            }
+            Button("Abbrechen", role: .cancel) { pendingDeletion = nil }
+        }
+        .alert(
+            "Trainingspläne",
+            isPresented: Binding(
+                get: { model.errorMessage != nil },
+                set: { if !$0 { model.errorMessage = nil } }
+            )
+        ) {
+            Button("OK") { model.errorMessage = nil }
+        } message: {
+            Text(model.errorMessage ?? "Unbekannter Fehler")
+        }
+    }
+
+    private func workoutRow(_ plan: IndoorWorkoutPlan) -> some View {
+        NavigationLink {
+            IndoorWorkoutSessionView(plan: plan, sensors: sensors)
+        } label: {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(plan.name)
+                    .font(.headline)
+                Text("\(workoutDuration(plan.durationSeconds)) · \(plan.steps.count) Abschnitte")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                if !plan.detail.isEmpty {
+                    Text(plan.detail)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
+            }
+        }
+    }
+}
+
+struct IndoorWorkoutPlanEditorView: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var draft: IndoorWorkoutPlan
+    let onSave: (IndoorWorkoutPlan) -> Bool
+
+    init(plan: IndoorWorkoutPlan, onSave: @escaping (IndoorWorkoutPlan) -> Bool) {
+        _draft = State(initialValue: plan)
+        self.onSave = onSave
+    }
+
+    var body: some View {
+        Form {
+            Section("Plan") {
+                TextField("Name", text: $draft.name)
+                TextField("Beschreibung", text: $draft.detail, axis: .vertical)
+                    .lineLimit(2...5)
+                LabeledContent("Gesamtdauer", value: workoutDuration(draft.durationSeconds))
+            }
+
+            Section("Abschnitte") {
+                ForEach($draft.steps) { $step in
+                    IndoorWorkoutStepEditor(step: $step)
+                }
+                .onDelete { draft.steps.remove(atOffsets: $0) }
+                .onMove { draft.steps.move(fromOffsets: $0, toOffset: $1) }
+
+                Button {
+                    guard draft.steps.count < 100 else { return }
+                    draft.steps.append(
+                        IndoorWorkoutStep(name: "Neuer Abschnitt", durationSeconds: 5 * 60)
+                    )
+                } label: {
+                    Label("Abschnitt hinzufügen", systemImage: "plus.circle")
+                }
+            }
+
+            if !draft.isValid {
+                Section {
+                    Text("Der Plan benötigt einen Namen und 1–100 eindeutige Abschnitte. Pro Abschnitt sind 10 Sekunden bis 120 Minuten erlaubt; insgesamt höchstens sechs Stunden.")
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                }
+            }
+        }
+        .navigationTitle("Trainingsplan")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("Abbrechen") { dismiss() }
+            }
+            ToolbarItem(placement: .primaryAction) {
+                Button("Sichern") {
+                    if onSave(draft) { dismiss() }
+                }
+                .disabled(!draft.isValid)
+            }
+            ToolbarItem(placement: .bottomBar) {
+                EditButton()
+            }
+        }
+    }
+}
+
+private struct IndoorWorkoutStepEditor: View {
+    @Binding var step: IndoorWorkoutStep
+
+    var body: some View {
+        DisclosureGroup {
+            TextField("Bezeichnung", text: $step.name)
+            Stepper(
+                "Dauer: \(workoutDuration(step.durationSeconds))",
+                value: durationMinutes,
+                in: 1...120
+            )
+            targetControl(
+                title: "FTP-Ziel",
+                unit: "%",
+                keyPath: \.ftpPercent,
+                defaultValue: 75,
+                range: 25...200,
+                stepValue: 5
+            )
+            targetControl(
+                title: "Kadenzziel",
+                unit: "rpm",
+                keyPath: \.cadenceRpm,
+                defaultValue: 90,
+                range: 30...180,
+                stepValue: 5
+            )
+            targetControl(
+                title: "Pulsziel",
+                unit: "bpm",
+                keyPath: \.heartRateBpm,
+                defaultValue: 140,
+                range: 40...240,
+                stepValue: 5
+            )
+        } label: {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(step.name.isEmpty ? "Unbenannter Abschnitt" : step.name)
+                    Text(stepTargets)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Text(workoutDuration(step.durationSeconds))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private var durationMinutes: Binding<Int> {
+        Binding(
+            get: { max(1, step.durationSeconds / 60) },
+            set: { step.durationSeconds = $0 * 60 }
+        )
+    }
+
+    @ViewBuilder
+    private func targetControl(
+        title: String,
+        unit: String,
+        keyPath: WritableKeyPath<IndoorWorkoutStep, Int?>,
+        defaultValue: Int,
+        range: ClosedRange<Int>,
+        stepValue: Int
+    ) -> some View {
+        Toggle(
+            title,
+            isOn: Binding(
+                get: { step[keyPath: keyPath] != nil },
+                set: { enabled in step[keyPath: keyPath] = enabled ? defaultValue : nil }
+            )
+        )
+        if step[keyPath: keyPath] != nil {
+            Stepper(
+                "\(title): \(step[keyPath: keyPath] ?? defaultValue) \(unit)",
+                value: Binding(
+                    get: { step[keyPath: keyPath] ?? defaultValue },
+                    set: { step[keyPath: keyPath] = $0 }
+                ),
+                in: range,
+                step: stepValue
+            )
+        }
+    }
+
+    private var stepTargets: String {
+        var values: [String] = []
+        if let ftp = step.ftpPercent { values.append("\(ftp) % FTP") }
+        if let cadence = step.cadenceRpm { values.append("\(cadence) rpm") }
+        if let heartRate = step.heartRateBpm { values.append("\(heartRate) bpm") }
+        return values.isEmpty ? "Frei fahren" : values.joined(separator: " · ")
+    }
+}
+
+private func workoutDuration(_ seconds: Int) -> String {
+    let hours = seconds / 3_600
+    let minutes = (seconds % 3_600) / 60
+    let remaining = seconds % 60
+    return hours > 0
+        ? String(format: "%d:%02d:%02d", hours, minutes, remaining)
+        : String(format: "%02d:%02d", minutes, remaining)
+}
+
 struct IndoorWorkoutSessionView: View {
     let plan: IndoorWorkoutPlan
     @ObservedObject var sensors: SensorHub
