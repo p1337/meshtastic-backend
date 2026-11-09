@@ -30,6 +30,12 @@ Native iPhone- und später Apple-TV-App für Fahrradaufzeichnung und Indoor-Trai
   Eine lokale Statistikansicht fasst Woche, Monat, Jahr oder einen frei
   gewählten inklusiven Datumsbereich zusammen, zeigt eine Distanzreihe und
   persönliche Rekorde für Distanz, Fahrzeit, Schnitt, Maximum und Aufstieg
+- Die Fahrtdetails teilen neben der unveränderten GPX auch TCX und CSV aus
+  demselben begrenzten Dokumentmodell. TCX erhält getrennte Tracksegmente,
+  Zeit, Position, Höhe, Distanz, Puls, Kadenz, Tempo und Leistung und schlägt
+  ohne belastbare monotone Zeitstempel geschlossen fehl. CSV schreibt stabile
+  Spalten einschließlich Temperatur und erfindet keine Nullwerte. Import
+  dieser Formate, FIT und echte Drittanbieterprüfung bleiben offen
 - Einstellbare GPS-Auto-Pause: Geschwindigkeit und Verzögerung sind wählbar,
   Wiederanfahren setzt automatisch fort, und eine manuelle Pause kann durch
   Bewegung niemals aufgehoben werden; reale Stop-and-go-Testfahrt steht aus

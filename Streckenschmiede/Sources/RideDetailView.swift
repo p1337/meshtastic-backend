@@ -54,13 +54,22 @@ struct RideDetailView: View {
                 }
                 Spacer()
                 if let url = ride.historyGPXURL(for: entry) {
-                    ShareLink(item: url) {
+                    Menu {
+                        ShareLink(item: url) {
+                            Label("GPX teilen", systemImage: "point.topleft.down.curvedto.point.bottomright.up")
+                        }
+                        ForEach(payload?.exports ?? []) { export in
+                            ShareLink(item: export.url) {
+                                Label("\(export.format.title) teilen", systemImage: "doc")
+                            }
+                        }
+                    } label: {
                         Image(systemName: "square.and.arrow.up")
-                            .frame(width: 38, height: 38)
+                            .frame(width: 44, height: 44)
                     }
                     .buttonStyle(.bordered)
                     .tint(.orange)
-                    .accessibilityLabel("GPX teilen")
+                    .accessibilityLabel("Fahrt exportieren und teilen")
                 }
             }
             LazyVGrid(
@@ -188,9 +197,19 @@ struct RideDetailView: View {
                     },
                     maximumCount: 4_000
                 )
+                let baseName = entry.gpxFileName
+                let exports = RideFileExportFormat.allCases.compactMap { format -> RideDetailExport? in
+                    guard let url = try? RideFileExporter.write(
+                        document,
+                        as: format,
+                        baseName: baseName
+                    ) else { return nil }
+                    return RideDetailExport(format: format, url: url)
+                }
                 return RideDetailPayload(
                     coordinates: coordinates,
-                    series: RideDetailSeriesBuilder.make(from: document)
+                    series: RideDetailSeriesBuilder.make(from: document),
+                    exports: exports
                 )
             }.value
             guard loaded.coordinates.count >= 2 else {
@@ -212,6 +231,13 @@ struct RideDetailView: View {
 private struct RideDetailPayload {
     let coordinates: [CLLocationCoordinate2D]
     let series: RideDetailSeries
+    let exports: [RideDetailExport]
+}
+
+private struct RideDetailExport: Identifiable {
+    let format: RideFileExportFormat
+    let url: URL
+    var id: RideFileExportFormat { format }
 }
 
 private enum RideDetailAxis: String, CaseIterable, Identifiable {
