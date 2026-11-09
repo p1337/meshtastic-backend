@@ -211,8 +211,9 @@ private struct FITTestMessage {
     let fields: [UInt8: Data]
 
     func uint8(_ field: UInt8) -> UInt8? {
-        guard let data = fields[field], data.count == 1, data[0] != 0xFF else { return nil }
-        return data[0]
+        guard let data = fields[field], data.count == 1,
+              let value = data.first, value != 0xFF else { return nil }
+        return value
     }
 
     func sint8(_ field: UInt8) -> Int8? {
@@ -304,7 +305,7 @@ private func decodeFITForTest(_ data: Data) throws -> [FITTestMessage] {
                 guard cursor + field.size <= dataEnd else {
                     throw FITTestError.malformed("data field")
                 }
-                values[field.number] = data[cursor..<(cursor + field.size)]
+                values[field.number] = Data(data[cursor..<(cursor + field.size)])
                 cursor += field.size
             }
             messages.append(FITTestMessage(globalMessage: definition.globalMessage, fields: values))
