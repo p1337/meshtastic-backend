@@ -178,8 +178,9 @@ enum RideFileImportSelfTest {
 
         if let fixturePath = ProcessInfo.processInfo.environment["FIT_FIXTURE_PATH"] {
             let fixture = try Data(contentsOf: URL(fileURLWithPath: fixturePath))
+            let decodedFixture = try RideFileImporter.decode(fixture, fileExtension: "fit")
             importExpect(
-                try RideFileImporter.decode(fixture, fileExtension: "fit").primaryRoutePoints.count == 3,
+                decodedFixture.primaryRoutePoints.count == 3,
                 "officially validated FIT fixture imports"
             )
         }
