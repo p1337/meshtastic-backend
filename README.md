@@ -72,7 +72,10 @@ Verbindlicher Gesamtumfang und Abnahmestatus: [TODO.md](TODO.md) · Technische Z
   Fahrtdetails öffnen die gespeicherte GPX mit interaktiver Karte sowie
   umschaltbaren Zeit-/Distanzdiagrammen für Höhe, Tempo, Puls, Kadenz und
   Leistung, ohne fehlende Sensorwerte zu erfinden; ihr kompaktes Teilen-Menü
-  exportiert dieselbe Rohdatei zusätzlich als begrenztes TCX oder CSV; der
+  exportiert dieselbe Rohdatei zusätzlich als begrenztes TCX, CSV oder
+  standardkonformes FIT; FIT bildet Segmente als Runden ab und erhält Position,
+  Zeit, Distanz, Höhe, Tempo, Puls, Kadenz, Leistung und Temperatur, soweit
+  vorhanden; der
   gemeinsame Datei-/Share-Sheet-Pfad importiert GPX, TCX und das stabile
   Streckenschmiede-CSV-Schema wieder als Route;
   Statistik und persönliche Rekorde werten dieselbe lokale Historie für
@@ -154,6 +157,12 @@ TCX-/CSV-Exports und -Imports mit Segment-, Namespace-, Sensor-, Roundtrip-,
 Fehler-, XML- und atomaren Schreibfällen, noch keine reale iPhone-/GPX-/TCX-/
 CSV-App-zu-App-/Steigungs-/
 Abweichungs-/Haptik-/Audio-/iCloud-/Headset-/Click-/D100-Abnahme.
+
+Der Quellstand für Version 2.33.0 ergänzt FIT-Fahrtexport und eine unabhängige
+CI-Dekodierung jeder Referenzdatei mit Garmins offiziellem FIT JavaScript SDK.
+Er ersetzt den obigen signierten Referenzstand erst nach vollständig
+erfolgreichem Signatur-, OTA- und öffentlichem Wiederabruftest. Der reale
+Import in DJI Mimo bleibt ein Hardware-/App-Abnahmefall.
 
 Der Store soll unter [p1337.github.io/meshtastic-backend](https://p1337.github.io/meshtastic-backend/) erreichbar sein. Die Datei `index.html` im Branch allein veröffentlicht **keine** App.
 

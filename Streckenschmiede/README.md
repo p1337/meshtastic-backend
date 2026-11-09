@@ -30,14 +30,20 @@ Native iPhone- und später Apple-TV-App für Fahrradaufzeichnung und Indoor-Trai
   Eine lokale Statistikansicht fasst Woche, Monat, Jahr oder einen frei
   gewählten inklusiven Datumsbereich zusammen, zeigt eine Distanzreihe und
   persönliche Rekorde für Distanz, Fahrzeit, Schnitt, Maximum und Aufstieg
-- Die Fahrtdetails teilen neben der unveränderten GPX auch TCX und CSV aus
+- Die Fahrtdetails teilen neben der unveränderten GPX auch TCX, CSV und FIT aus
   demselben begrenzten Dokumentmodell. TCX erhält getrennte Tracksegmente,
   Zeit, Position, Höhe, Distanz, Puls, Kadenz, Tempo und Leistung und schlägt
   ohne belastbare monotone Zeitstempel geschlossen fehl. CSV schreibt stabile
-  Spalten einschließlich Temperatur und erfindet keine Nullwerte. Der
+  Spalten einschließlich Temperatur und erfindet keine Nullwerte. FIT erzeugt
+  eine Cycling-Activity mit einem Lap je GPX-Segment und erhält Position,
+  Fahrtzeit, Distanz, Höhe, Tempo, Puls, Kadenz, Leistung und Temperatur,
+  soweit vorhanden. Struktur und Prüfsummen werden intern und jede CI-
+  Referenzdatei zusätzlich mit Garmins offiziellem FIT JavaScript SDK geprüft.
+  Der
   gemeinsame Datei-/Share-Sheet-Import liest GPX, TCX-Activities/Courses und
   genau dieses stabile CSV-Schema wieder in dasselbe Dokumentmodell ein;
-  FIT, unbekannte Fremdfelder und echte Drittanbieterprüfung bleiben offen
+  FIT-Import, unbekannte Fremdfelder und echte DJI-Mimo-/Drittanbieterprüfung
+  bleiben offen
 - Einstellbare GPS-Auto-Pause: Geschwindigkeit und Verzögerung sind wählbar,
   Wiederanfahren setzt automatisch fort, und eine manuelle Pause kann durch
   Bewegung niemals aufgehoben werden; reale Stop-and-go-Testfahrt steht aus
@@ -223,8 +229,9 @@ Native iPhone- und später Apple-TV-App für Fahrradaufzeichnung und Indoor-Trai
   Übersetzung bestätigter Gangwünsche durch den alleinigen FTMS-Besitzer;
   Protokollkern, begrenzter SensorHub-BLE-Transport und Diagnose-UI sind vorhanden
 - DJI Osmo Action 5 Pro Videoimport, QR-/Timecode-/FIT-Synchronisierung und
-  optionale Kamerasteuerung; das QR-Nutzdatenformat ist getestet, Videoimport,
-  Vision-Erkennung, Driftkorrektur und FIT fehlen noch
+  optionale Kamerasteuerung; das QR-Nutzdatenformat, Drift-Rechenkern und der
+  FIT-Fahrtexport sind referenzgetestet, Videoimport, Vision-Erkennung, reale
+  Driftkorrektur und DJI-Mimo-Abnahme fehlen noch
 - Offline-Vektorkarten/OSM-Fahrradstil, Komoot-Kontosync und freiwillige Gruppenpositionen; Grenzen und Providerentscheidung sind dokumentiert
 - Trainingsplan-Bibliothek, Geistfahrt gegen eine eigene gespeicherte Fahrt,
   Apple-TV-App und Apple Look Around
@@ -284,6 +291,12 @@ Namespace-, Sensor-, Roundtrip-, Fehler-, XML- und atomaren Schreibfälle.
 Echte Drittanbieter-, Statistik-UI-,
 iCloud-, Hintergrund-, Sperrbildschirm-, Headset- und Navigationsansagen-
 Abnahme bleibt offen.
+
+Version 2.33.0 ist der nächste Releasekandidat mit FIT-Fahrtexport. Der
+vorhandene signierte Referenzstand ändert sich erst nach vollständig
+erfolgreichem CI-, Signatur-, Pages- und öffentlichem Wiederabruftest. Der
+Garmin-Decoder wird nur als CI-Prüfwerkzeug geladen und ist nicht Bestandteil
+der App; der reale Import in DJI Mimo bleibt offen.
 
 Vor dem Gerätebuild startet die Pipeline zusätzlich die App auf einem iPhone-
 Simulator mit synthetischer Testposition und erzeugt `ui-outdoor.png`. Dadurch

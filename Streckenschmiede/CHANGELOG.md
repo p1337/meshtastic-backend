@@ -1,5 +1,24 @@
 # Streckenschmiede – Changelog
 
+## 2.33.0 – FIT-Fahrtexport für DJI Mimo
+
+- Das Teilen-Menü der Fahrtdetails erzeugt neben GPX, TCX und CSV nun eine
+  standardkonforme FIT-Cycling-Activity aus derselben lokalen Rohfahrt.
+- Jedes GPX-Segment wird als eigene FIT-Runde bewahrt. Datei-ID, Timer-
+  Ereignisse, Records, Runden, Session und Activity enthalten Zeit, Position,
+  Distanz sowie vorhandene Höhe, Geschwindigkeit, Herzfrequenz, Kadenz,
+  Leistung und Temperatur; fehlende Messungen werden nicht erfunden.
+- Fehlende oder rückwärts laufende Zeiten, Werte außerhalb des FIT-Bereichs,
+  unplausible Koordinaten sowie übergroße Dateien schlagen geschlossen fehl.
+  Interne Referenztests prüfen Header, Länge, beide CRCs, Nachrichtentypen,
+  Segment-Runden und Sensorfelder.
+- Die Release-CI erzeugt eine echte `.fit`-Referenzdatei und dekodiert sie als
+  separates Gate mit Garmins offiziellem FIT JavaScript SDK 21.217.0. Das SDK
+  wird nicht in die App eingebunden oder mit der IPA ausgeliefert.
+- Ein signierter Referenzstand folgt erst nach vollständig erfolgreichem
+  Build, Signatur-, OTA-/Pages- und öffentlichem Wiederabruftest. Der echte
+  Import in DJI Mimo und andere Drittanbieter-Apps bleibt offen.
+
 ## 2.32.0 – TCX- und CSV-Routenimport
 
 - Der vorhandene Dateiimport und „Öffnen mit“/Share Sheet akzeptieren neben

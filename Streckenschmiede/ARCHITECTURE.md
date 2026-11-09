@@ -322,7 +322,26 @@ Security-Scoped Datei-/Share-Sheet-Pfad wählt anhand der Erweiterung und bei
 XML anhand der Wurzel; Karte und Navigation erhalten weiterhin nur das
 gemeinsame Dokumentmodell. TCX-/CSV-Dateien bleiben auf 50 MB und 250.000
 Punkte begrenzt, XML-Entitäten deaktiviert und unbekannte oder unplausible
-CSV-Schemata schlagen geschlossen fehl. FIT bleibt eine getrennte Folgestufe.
+CSV-Schemata schlagen geschlossen fehl.
+
+FIT bleibt ein Exportformat auf demselben `GPXDocument`, kein zweiter
+Fahrtspeicher. `FITActivityEncoder` schreibt ausschließlich öffentlich
+dokumentierte Standardnachrichten: `file_id`, Timer-Start/-Stop, einen
+`record` je Streckenpunkt, ein `lap` je GPX-Segment sowie genau eine
+Cycling-`session` und `activity`. Distanzen springen nicht über Segmentlücken;
+Session-Gesamtdistanz und Timerzeit summieren nur innerhalb der Segmente.
+Position, UTC, Distanz sowie vorhandene Höhe, Geschwindigkeit, Puls, Kadenz,
+Leistung und Temperatur werden mit den FIT-Skalierungen geschrieben; fehlende
+Sensorwerte verwenden die definierten Invalid-Werte und werden nicht als Null
+erfunden. Fehlende/rückwärts laufende Zeit, Werte außerhalb FIT-Epoche oder
+UInt32-Skalierung und übergroße Dateien schlagen geschlossen fehl. Interne
+Tests prüfen Header, Datenlänge, beide CRCs, Nachrichtenzahlen, Runden und
+Sensorrohwerte. Der Release-Workflow erzeugt zusätzlich eine echte
+Referenzdatei und dekodiert sie unabhängig mit Garmins offiziellem FIT
+JavaScript SDK 21.217.0. Das SDK ist ausschließlich ein temporäres CI-
+Prüfwerkzeug und wird nicht in die iPhone-App eingebunden oder ausgeliefert.
+Realer Import in DJI Mimo und andere Drittanbieter-Apps bleibt ein separater
+Abnahmefall.
 
 Kartenanzeige und Routing sind getrennt. Apple MapKit bleibt die sichere Standarddarstellung. Eine OSM-Darstellung benötigt sichtbare Attribution und einen geeigneten Vector-Tile-Anbieter oder eigene Kacheln. Die öffentlichen `tile.openstreetmap.org`-Server erlauben kein Offline-Prefetch und bieten keine Verfügbarkeitsgarantie; deshalb werden sie nicht als Offline-Backend verwendet.
 
@@ -616,7 +635,7 @@ Primärquellen:
 
 Verbindliches erstes Modell ist die **DJI Osmo Action 5 Pro**. Die detaillierte Entscheidung und das optische Protokoll stehen in [CAMERA_SYNC.md](CAMERA_SYNC.md).
 
-Primär wird das Video nach der Fahrt mit der unabhängig aufgezeichneten Streckenschmiede-Spur verbunden. Ein gefilmter Start-QR liefert den Zeitversatz; ein Endcode oder weitere Checkpoints ermöglichen eine lineare Driftkorrektur. AVFoundation-Timecode und Aufnahmemetadaten sind zusätzliche Anker. FIT-Export ermöglicht den von DJI dokumentierten Import in Mimo.
+Primär wird das Video nach der Fahrt mit der unabhängig aufgezeichneten Streckenschmiede-Spur verbunden. Ein gefilmter Start-QR liefert den Zeitversatz; ein Endcode oder weitere Checkpoints ermöglichen eine lineare Driftkorrektur. AVFoundation-Timecode und Aufnahmemetadaten sind zusätzliche Anker. Der standardkonforme Cycling-FIT-Export ermöglicht den von DJI dokumentierten Import in Mimo; Protokollstruktur und Dekodierung werden automatisiert geprüft, der reale Mimo-Import bleibt offen.
 
 `CameraSyncPayload` ist der reine, UI-unabhängige Protokollkern. Version 1
 bildet Version, kanonische kleingeschriebene Fahrt-UUID, Ereignis, Sequenz,
@@ -816,7 +835,9 @@ Deployment geprüft. Der unabhängige HTTPS-Wiederabruf bestätigte Version
 Dokumenttypen, eingebettetes Profil, Mach-O-Programm, CodeResources,
 Changelog, Manifest/Installationslink, 4.744.069 Byte und SHA-256
 `749a4a6099c585b0a3168ef0f9545f4594a33def40e5e870bb578f8ece2c5bb4`.
-Echter App-zu-App-/Drittanbieteraustausch und FIT bleiben offen.
+Echter App-zu-App-/Drittanbieteraustausch bleibt offen. FIT wird im
+nachfolgenden Releasekandidaten als eigenständiger, offiziell gegengeprüfter
+Exportpfad ergänzt; der signierte Nachweis folgt erst nach erfolgreichem Lauf.
 Der unsigned Geräte-Compile und das anschließende manuell signierte Archiv
 verwenden denselben temporären Derived-Data-Pfad. Dadurch bleibt der getrennte
 Compile-Nachweis erhalten, ohne auf dem langsamen Intel-Runner alle Release-
@@ -848,6 +869,10 @@ Deployment dieselbe neue Versions-/Buildkombination ausweisen.
 
 - Apple Multidevice Workouts: <https://developer.apple.com/documentation/healthkit/building-a-multidevice-workout-app>
 - Apple Workout Route: <https://developer.apple.com/documentation/healthkit/creating-a-workout-route>
+- Garmin FIT Protocol: <https://developer.garmin.com/fit/protocol/>
+- Garmin FIT Activity File: <https://developer.garmin.com/fit/file-types/activity/>
+- Garmin FIT Activity Encoding: <https://developer.garmin.com/fit/cookbook/encoding-activity-files/>
+- Garmin FIT JavaScript SDK: <https://github.com/garmin/fit-javascript-sdk>
 - Apple MapKit Cycling: <https://developer.apple.com/documentation/mapkit/mkdirectionstransporttype/cycling>
 - Valhalla Route API: <https://valhalla.github.io/valhalla/api/route/api-reference/>
 - Bluetooth Assigned Numbers: <https://www.bluetooth.com/specifications/assigned-numbers/>
