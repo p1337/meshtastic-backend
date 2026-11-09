@@ -650,6 +650,32 @@ unverändert. Erst wenn Berechnung und beide atomaren Speichervorgänge erfolgre
 sind, werden In-Memory-Route und Marker ersetzt; schlägt die Routensicherung
 fehl, wird der vorige Markerstand wiederhergestellt. **Als Wegpunkt**
 verändert die Route nicht. Das Beenden einer Navigation verlangt eine ausdrückliche Bestätigung;
+
+Direkte Routenbearbeitung verwendet denselben Pfad und keine zweite
+Routenlogik. Ein Langdruck nahe der sichtbaren Apple-Routenlinie wechselt in
+einen Ziehzustand und zeigt ausschließlich einen temporären Marker. Beim
+Loslassen wird die Ablagekoordinate als weiteres geordnetes Zwischenziel an
+`RouteIntermediatePlanner` übergeben. Ziel- und Zwischenziel-Anmerkungen sind
+ebenfalls verschiebbar; die Annotation springt vor der asynchronen Berechnung
+auf ihren gespeicherten Ausgangspunkt zurück. Erst wenn MapKit sämtliche
+Abschnitte berechnet und `RoutePlanStore` sowie `MapMarkerStore` atomar
+geschrieben haben, ersetzt der neue Plan den alten Zustand. Eine inzwischen
+anderweitig geänderte Route verwirft das verspätete Ergebnis. GPX-Routen sind
+nicht ziehbar und werden nie still auf das Wegenetz umgerechnet.
+
+Die Wahl eines neuen Ziels nutzt `MapMarkerStore.replacingRouteMarkers`: Alle
+alten Zielmarker werden entfernt, genau ein Ziel bleibt, vorhandene
+Zwischenziele werden geordnet und nummeriert übernommen und unabhängige
+Wegpunkte bleiben unangetastet. Sind Zwischenziele vorhanden, berechnet MapKit
+immer ab der aktuellen GPS-Position über alle Punkte bis zum neuen Ziel neu.
+Route und Marker werden wiederum nur gemeinsam veröffentlicht.
+
+Die Einstellungen sind eine native hierarchische `NavigationStack`-Struktur.
+Eine kurze Kategorienliste öffnet getrennte `Form`-Seiten für
+Fahrrad/Aufzeichnung, Cockpit, Karte/Navigation, Historie/Statistik,
+Strecken/Dateien, Musik und App-Informationen. Es gibt kein Hamburger-Overlay
+über der Fahrtkarte und keine einzige unbeschränkt wachsende Einstellungsseite.
+
 anschließend werden alle routengebundenen Ziel-/Zwischenzielmarker atomar aus
 `MapMarkerStore` entfernt, während unabhängige Wegpunkte erhalten bleiben. Ein
 Fehler lässt die aktive Route bestehen und versucht den vorherigen Markerstand

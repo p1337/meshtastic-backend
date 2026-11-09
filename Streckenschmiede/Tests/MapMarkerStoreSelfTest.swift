@@ -95,6 +95,43 @@ enum MapMarkerStoreSelfTest {
             "removing one intermediate marker leaves the remaining route point"
         )
 
+        let replacementDestination = RoutePoint(latitude: 48.8500, longitude: 9.3400)
+        let replacedRoute = try MapMarkerStore.replacingRouteMarkers(
+            destination: replacementDestination,
+            destinationTitle: "Neues Ziel",
+            intermediates: [
+                RoutePoint(latitude: 48.8360, longitude: 9.3260),
+                RoutePoint(latitude: 48.8420, longitude: 9.3320)
+            ],
+            in: reorderedIntermediates + [SavedMapMarker(
+                id: UUID(),
+                title: "Veraltetes Ziel 2",
+                latitude: 48.8450,
+                longitude: 9.3350,
+                kind: .destination,
+                createdAt: Date(timeIntervalSince1970: 2_000_000_200)
+            )],
+            now: Date(timeIntervalSince1970: 2_200_000_000)
+        )
+        let destinations = replacedRoute.filter { $0.kind == .destination }
+        let replacementStops = replacedRoute
+            .filter { $0.kind == .intermediate }
+            .sorted { $0.createdAt < $1.createdAt }
+        markerStoreExpect(
+            destinations.count == 1
+                && destinations[0].title == "Neues Ziel"
+                && destinations[0].latitude == replacementDestination.latitude,
+            "replacing a destination removes every old destination immediately"
+        )
+        markerStoreExpect(
+            replacementStops.map(\.title) == ["Zwischenziel 1", "Zwischenziel 2"],
+            "destination replacement preserves and renumbers ordered intermediate stops"
+        )
+        markerStoreExpect(
+            replacedRoute.contains(first),
+            "destination replacement preserves independent waypoints"
+        )
+
         let renamed = try MapMarkerStore.renamingWaypoint(
             id: first.id,
             to: "  Aussichtspunkt  ",

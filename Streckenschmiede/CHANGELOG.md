@@ -1,5 +1,28 @@
 # Streckenschmiede – Changelog
 
+## 2.37.0 – Route direkt formen und geordnete Einstellungen
+
+- Die Linie einer aktiven Apple-Fahrradroute lässt sich halten und an die
+  gewünschte Stelle ziehen. Während der Geste zeigt ein orangefarbener Marker
+  den neuen Durchgangspunkt; beim Loslassen wird er an der gegriffenen
+  Routenposition als geordnetes Zwischenziel übernommen und die komplette
+  Route neu berechnet.
+- Ziel- und Zwischenzielmarker sind ebenfalls verschiebbar. Die sichtbare
+  Position springt bis zum erfolgreichen Abschluss auf den alten Stand zurück;
+  erst erfolgreiche MapKit-Berechnung und atomare Speicherung ersetzen Route
+  und Marker. Importierte GPX-Linien werden nicht still verändert.
+- Ein neu gewähltes Ziel ersetzt sofort alle alten Zielmarker, erhält aber
+  sämtliche bestehenden Zwischenziele in ihrer Reihenfolge und unabhängige
+  Wegpunkte. Die Route wird ab der aktuellen GPS-Position über diese Punkte
+  zum neuen Ziel neu berechnet.
+- Einstellungen sind nicht mehr eine lange Einzelseite. Eine kompakte native
+  Kategorienübersicht führt zu eigenen Seiten für Fahrrad/Aufzeichnung,
+  Cockpit, Karte/Navigation, Historie/Statistik, Strecken/Dateien, Musik und
+  App-Informationen.
+- Referenztests prüfen den eindeutigen Zielaustausch, den Erhalt und die
+  Nummerierung aller Zwischenziele sowie unabhängiger Wegpunkte. Signierter
+  OTA-Nachweis und echte iPhone-Gestenabnahme stehen noch aus.
+
 ## 2.36.0 – eigene Indoor-Trainingspläne
 
 - In der Indoor-Trainingsbibliothek lassen sich eigene Zeitpläne anlegen,
