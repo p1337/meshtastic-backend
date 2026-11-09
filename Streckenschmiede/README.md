@@ -240,13 +240,13 @@ Screenshot ausschließlich beim Upload ausfiel. Die lokale Screenshot-Datei
 wird weiterhin in das abschließende Pages-Paket aufgenommen; dessen Upload und
 die Signatur-/OTA-Prüfung bleiben releasekritisch.
 
-Version 2.28.0, Build 140 ist bis zum Abschluss des 2.29.0-Laufs der aktuelle signierte Referenzstand. Der
-[Workflow](https://github.com/p1337/meshtastic-backend/actions/runs/42518718018)
+Version 2.29.0, Build 142 ist der aktuelle signierte Referenzstand. Der
+[Workflow](https://github.com/p1337/meshtastic-backend/actions/runs/42527522083)
 bestand einschließlich Simulator, Geräte-Compile, Archiv, Apple-Signatur,
 Export und Pages-Deployment. Der öffentliche Wiederabruf bestätigte Bundle
 `de.p1337.LoRaLab`, Version/Build, eingebettetes Profil, ausführbare App, die
-Größe 4.641.737 Byte und SHA-256
-`9fc51c43b30cb4789bc57425fbb886c25d3e15fef904eb9e49ed6895639514b2`.
+Größe 4.674.499 Byte und SHA-256
+`dd1c44856554bf22ce97402e88f0c5640149aa0167d868a694f2776dda8f0005`.
 Die IPA enthält außerdem Changelog und Drittanbieterhinweise des
 wiederverwendeten Click-Kerns.
 Der veröffentlichte Outdoor-Screenshot wurde zusätzlich visuell geprüft:
@@ -264,7 +264,8 @@ Mehrpunktnavigation-, GPX-App-zu-App-, Click-, D100- und Kamera-Hardwaretests
 bleiben offen. Der GPX-Kern bestand zusätzlich seine GPX-1.0/1.1-, Namespace-,
 Segment-, Metadaten-, Extension-, Fehler- und Roundtrip-Fälle. Der Dateien-/
 iCloud-Musikplayer bestand Format-, Pfad-, Deduplizierungs-, Sortier- und
-Grenztests sowie Simulator- und Geräte-Compile; echte iCloud-, Hintergrund-,
+Grenztests. Die Fahrtdetailreihen bestanden zusätzlich ihre Tracksegment-,
+Zeit-, Distanz-, Sensorgrenz- und Reduktionsfälle. Echte iCloud-, Hintergrund-,
 Sperrbildschirm-, Headset- und Navigationsansagen-Abnahme bleibt offen.
 
 Vor dem Gerätebuild startet die Pipeline zusätzlich die App auf einem iPhone-

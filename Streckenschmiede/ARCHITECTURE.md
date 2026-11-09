@@ -744,6 +744,16 @@ Changelog und die Background-Modi `location`, `bluetooth-central`, `audio`,
 Ordnerwahl, iCloud-On-Demand, Wiedergabe, Unterbrechung, Sperrbildschirm,
 Bluetooth-/Headsetbefehle und Zusammenspiel mit Navigationsansagen müssen auf
 dem echten iPhone geprüft werden.
+Die Fahrtdetailstufe wurde nach dem korrekt geschlossenen 60-Minuten-Timeout
+von Lauf 141 in CI-Lauf 142 mit der belegten 90-Minuten-Grenze vollständig
+referenzgetestet, im Simulator gestartet, für das Gerät kompiliert, archiviert,
+Apple-signiert und über Pages veröffentlicht. Der unabhängige HTTPS-Wiederabruf
+bestätigte Version 2.29.0, Build 142, Bundle `de.p1337.LoRaLab`, eingebettetes
+Profil, Mach-O-Programm, CodeResources, Changelog, Manifest/Installationslink,
+4.674.499 Byte und SHA-256
+`dd1c44856554bf22ce97402e88f0c5640149aa0167d868a694f2776dda8f0005`.
+Diagramm- und iCloud-Musikwiedergabe müssen weiterhin auf dem echten iPhone
+geprüft werden.
 Der unsigned Geräte-Compile und das anschließende manuell signierte Archiv
 verwenden denselben temporären Derived-Data-Pfad. Dadurch bleibt der getrennte
 Compile-Nachweis erhalten, ohne auf dem langsamen Intel-Runner alle Release-

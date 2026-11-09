@@ -14,7 +14,10 @@
   verwirft unplausible Werte und begrenzt die UI auf 1.800 repräsentative
   Diagrammpunkte. Referenztests prüfen Ableitung, Grenzen und Reduktion.
 - Echte iPhone-, sehr-große-GPX-, Dynamic-Type- und VoiceOver-Abnahme steht
-  noch aus. Der signierte OTA-Nachweis folgt mit dem Release-Build.
+  noch aus. Öffentlicher signierter Referenzstand: Version 2.29.0, Build 142
+  aus [CI-Lauf 142](https://github.com/p1337/meshtastic-backend/actions/runs/42527522083),
+  4.674.499 Byte, SHA-256
+  `dd1c44856554bf22ce97402e88f0c5640149aa0167d868a694f2776dda8f0005`.
 
 ## 2.28.0 – eigener Dateien-/iCloud-Musikplayer
 
