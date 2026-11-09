@@ -16,6 +16,10 @@
   Koordinaten, normalisiert Dateinamen und wird mit Segment-, Sensor-,
   Fehler- und Schreibreferenzfällen geprüft. TCX-/CSV-Import, FIT und echte
   Prüfung in Drittanbieter-Apps bleiben offen.
+- Öffentlicher signierter Referenzstand: Version 2.31.0, Build 146 aus
+  [CI-Lauf 146](https://github.com/p1337/meshtastic-backend/actions/runs/42598924740),
+  4.728.633 Byte, SHA-256
+  `c632a3cf1a9503b3655fe46de9e95ff3e53c9c8d5af69d500218aa0a88f45cc9`.
 
 ## 2.30.0 – lokale Statistik und persönliche Rekorde
 
