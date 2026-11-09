@@ -286,13 +286,13 @@ Screenshot ausschließlich beim Upload ausfiel. Die lokale Screenshot-Datei
 wird weiterhin in das abschließende Pages-Paket aufgenommen; dessen Upload und
 die Signatur-/OTA-Prüfung bleiben releasekritisch.
 
-Version 2.37.0, Build 155 ist der aktuelle signierte Referenzstand. Der
-[Workflow](https://github.com/p1337/meshtastic-backend/actions/runs/42676851483)
+Version 2.38.0, Build 156 ist der aktuelle signierte Referenzstand. Der
+[Workflow](https://github.com/p1337/meshtastic-backend/actions/runs/42682930550)
 bestand einschließlich Simulator, Geräte-Compile, Archiv, Apple-Signatur,
 Export und Pages-Deployment. Der öffentliche Wiederabruf bestätigte Bundle
 `de.p1337.LoRaLab`, Version/Build, eingebettetes Profil, ausführbare App, die
-Größe 4.858.702 Byte und SHA-256
-`0d972f76be2afe2d57456efb59f6c1320f2a96dd1e631b1c9dd66f940b0eb77d`.
+Größe 4.862.749 Byte und SHA-256
+`1c923a5873c058ec6ae72b529c9334e8e3c71a282ef39998b47c7dd0b082d948`.
 Die IPA enthält außerdem Changelog und Drittanbieterhinweise des
 wiederverwendeten Click-Kerns.
 Der veröffentlichte Outdoor-Screenshot wurde zusätzlich visuell geprüft:
@@ -323,11 +323,17 @@ Dateien, DJI-Mimo-/Drittanbieter-, Statistik-UI-,
 iCloud-, Hintergrund-, Sperrbildschirm-, Headset- und Navigationsansagen-
 Abnahme bleibt offen.
 
-Build 155 ergänzt referenzgetesteten eindeutigen Zielaustausch unter Erhalt
+Build 155 ergänzte referenzgetesteten eindeutigen Zielaustausch unter Erhalt
 aller Zwischenziele und unabhängiger Wegpunkte, direkte Routenlinien-/Marker-
 Bearbeitung mit geschlossener Fehlerbehandlung sowie die native gegliederte
 Einstellungsnavigation. Die Ziehgesten benötigen weiterhin eine echte
 iPhone-Abnahme.
+
+Build 156 ergänzt die referenzgetestete Display-Wachhaltepolicy: Der Idle-Timer
+darf nur nach ausdrücklicher Einstellung bei sichtbarem Cockpit, aktiver App und
+laufender oder pausierter Fahrt deaktiviert sein. Stopp, Hintergrund und das
+Verlassen des Cockpits geben die Auto-Sperre frei. Der signierte Paketpfad ist
+nachgewiesen; reale iPhone-, OLED- und Akkulaufzeit-Abnahme bleibt offen.
 
 Die strukturierten Indoor-Vorlagen bestanden zusätzlich ihre Planvalidierung,
 FTP-Zielskalierung, Schrittübergänge über große Zeitsprünge, Pause/

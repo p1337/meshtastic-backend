@@ -947,6 +947,15 @@ SHA-256
 `0d972f76be2afe2d57456efb59f6c1320f2a96dd1e631b1c9dd66f940b0eb77d`.
 Das Ziehen der Route und ihrer Marker muss weiterhin auf einem echten iPhone
 abgenommen werden.
+Die geschlossene Display-Wachhaltepolicy wurde in CI-Lauf 156 zusätzlich mit
+allen Schalter-, Vordergrund-, Fahrt- und Cockpitzuständen sowie Simulatorstart,
+Geräte-Compile, Archiv, Apple-Signierung, IPA-Export und Pages geprüft. Der
+öffentliche HTTPS-Wiederabruf bestätigte Version 2.38.0, Build 156, Bundle
+`de.p1337.LoRaLab`, eingebettetes Profil, Mach-O-Programm, CodeResources,
+Changelog, Manifest/dynamischen Installationslink, 4.862.749 Byte und SHA-256
+`1c923a5873c058ec6ae72b529c9334e8e3c71a282ef39998b47c7dd0b082d948`.
+Das tatsächliche Sperr-, OLED- und Akkuverhalten bleibt auf einem echten iPhone
+zu prüfen.
 Der unsigned Geräte-Compile und das anschließende manuell signierte Archiv
 verwenden denselben temporären Derived-Data-Pfad. Dadurch bleibt der getrennte
 Compile-Nachweis erhalten, ohne auf dem langsamen Intel-Runner alle Release-

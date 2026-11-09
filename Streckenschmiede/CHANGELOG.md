@@ -10,8 +10,13 @@
   iPhone-Idle-Timer sofort wieder freigegeben; die App hält das Display nicht
   unbemerkt wach.
 - Eine reine Policy prüft alle Kombinationen aus Nutzerschalter, App-Zustand
-  und Fahrtzustand. Reale iPhone- und Akkulaufzeit-Abnahme sowie der signierte
-  OTA-Nachweis stehen noch aus.
+  und Fahrtzustand. CI-Lauf 156 bestand Referenztests, Simulator/App-Start,
+  Geräte-Compile, Archiv, Apple-Signatur, IPA-Export und Pages. Der öffentliche
+  Wiederabruf bestätigte Version 2.38.0/Build 156, Bundle
+  `de.p1337.LoRaLab`, eingebettetes Profil, ausführbare App, CodeResources,
+  Changelog, Manifest/dynamischen Installationslink, 4.862.749 Byte und SHA-256
+  `1c923a5873c058ec6ae72b529c9334e8e3c71a282ef39998b47c7dd0b082d948`.
+  Reale iPhone-, OLED- und Akkulaufzeit-Abnahme steht noch aus.
 
 ## 2.37.0 – Route direkt formen und geordnete Einstellungen
 
