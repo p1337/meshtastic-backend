@@ -878,6 +878,16 @@ Changelog, Manifest/Installationslink, 4.761.833 Byte und SHA-256
 `91d39da1e44b75670d064ed733aeaa63bd3949ac2dfda0201c2afcbd486bc1db`.
 Reale Garmin-/Wahoo-/DJI-Dateien und der iPhone-Share-Sheet-Austausch bleiben
 offen.
+Die erste ausführbare Indoor-Trainingsstufe wurde in CI-Lauf 153 mit stabilen
+Vorlagen, Zielskalierung, Plan-/Schrittgrenzen, Intervallübergängen,
+Pause/Fortsetzung, Überspringen, manuellem Stopp und regulärem Abschluss
+geprüft. Simulator, Geräte-Compile, Archiv, Apple-Signierung, IPA-Export und
+Pages bestanden. Der öffentliche Wiederabruf bestätigte Version 2.35.0,
+Build 153, Bundle `de.p1337.LoRaLab`, eingebettetes Profil, Mach-O-Programm,
+CodeResources, Changelog, Manifest/Installationslink, 4.801.124 Byte und
+SHA-256
+`98a5f7a15e8235e8ed94767ff23aa23034a1ce29a08c929c5fc54a6c1ca90206`.
+Reale iPhone-Bedienung und FTMS-/D100-Zielwirkung bleiben offen.
 Der unsigned Geräte-Compile und das anschließende manuell signierte Archiv
 verwenden denselben temporären Derived-Data-Pfad. Dadurch bleibt der getrennte
 Compile-Nachweis erhalten, ohne auf dem langsamen Intel-Runner alle Release-

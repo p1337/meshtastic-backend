@@ -1,6 +1,6 @@
 # Streckenschmiede – Changelog
 
-## 2.35.0 – erste strukturierte Indoor-Trainings (Release-Kandidat)
+## 2.35.0 – erste strukturierte Indoor-Trainings
 
 - Indoor bietet drei direkt fahrbare Vorlagen: Grundlage 45, Sweet Spot 3 × 8
   und VO₂max 4 × 4 mit Einrollen, Belastung/Erholung und Ausrollen.
@@ -13,8 +13,14 @@
   Ohne steuerbaren Trainer bleibt das Programm eine ehrliche Zielanzeige.
 - Ein deterministischer Referenztest prüft Vorlagen, Zielskalierung,
   Intervallübergänge, große Zeitsprünge, Pause/Fortsetzung, Stopp und
-  geschlossene Validierungsgrenzen. Signierter Build und reale D100-Abnahme
-  stehen noch aus.
+  geschlossene Validierungsgrenzen.
+- Signierter Referenzstand: Version 2.35.0, Build 153 aus
+  [CI-Lauf 153](https://github.com/p1337/meshtastic-backend/actions/runs/42645553404).
+  Der erneute öffentliche Abruf bestätigte 4.801.124 Byte, Bundle
+  `de.p1337.LoRaLab`, Version/Build, eingebettetes Profil, ausführbare App,
+  CodeResources, Changelog, Manifest/Installationslink und SHA-256
+  `98a5f7a15e8235e8ed94767ff23aa23034a1ce29a08c929c5fc54a6c1ca90206`.
+  Reale D100-/ERG- und iPhone-Abnahme stehen noch aus.
 
 ## 2.34.0 – FIT-Fahrtenimport
 
