@@ -104,6 +104,11 @@ enum RideFileImporter {
             throw RideFileImportError.malformedCSV
         }
         if text.unicodeScalars.first?.value == 0xFEFF { text.removeFirst() }
+        // Swift treats CRLF as one extended grapheme cluster. Normalize line
+        // endings before the Character-based RFC-4180 scanner so exported
+        // Windows-style rows are recognized deterministically.
+        text = text.replacingOccurrences(of: "\r\n", with: "\n")
+            .replacingOccurrences(of: "\r", with: "\n")
         let rows = try csvRows(text)
         guard let header = rows.first, header == csvHeader else {
             throw RideFileImportError.invalidCSVHeader
