@@ -790,6 +790,16 @@ Manifest/Installationslink, 4.713.930 Byte und SHA-256
 `398bf9b4d5577cc75d2f077b8b355f65e6c1d001d8ffd4b710a3a6935cfcf990`.
 Statistikoberfläche, Dynamic Type und VoiceOver bleiben auf dem echten iPhone
 zu prüfen.
+Der TCX-/CSV-Fahrtexport wurde in CI-Lauf 146 zusätzlich mit getrennten
+Segmenten, vorhandenen Sensorwerten, fehlenden und nicht monotonen Zeiten,
+XML-Wohlgeformtheit, stabilen CSV-Spalten und sicherem atomarem Schreiben
+sowie Simulatorstart, Geräte-Compile, Archiv, Apple-Signierung und OTA-/Pages-
+Deployment geprüft. Der unabhängige HTTPS-Wiederabruf bestätigte Version
+2.31.0, Build 146, Bundle `de.p1337.LoRaLab`, eingebettetes Profil,
+Mach-O-Programm, CodeResources, Changelog, Background-Modi,
+Manifest/Installationslink, 4.728.633 Byte und SHA-256
+`c632a3cf1a9503b3655fe46de9e95ff3e53c9c8d5af69d500218aa0a88f45cc9`.
+Import, FIT und echter Austausch mit Drittanbieter-Apps bleiben offen.
 Der unsigned Geräte-Compile und das anschließende manuell signierte Archiv
 verwenden denselben temporären Derived-Data-Pfad. Dadurch bleibt der getrennte
 Compile-Nachweis erhalten, ohne auf dem langsamen Intel-Runner alle Release-

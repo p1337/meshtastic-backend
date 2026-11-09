@@ -250,18 +250,18 @@ Screenshot ausschließlich beim Upload ausfiel. Die lokale Screenshot-Datei
 wird weiterhin in das abschließende Pages-Paket aufgenommen; dessen Upload und
 die Signatur-/OTA-Prüfung bleiben releasekritisch.
 
-Version 2.30.0, Build 143 ist der aktuelle signierte Referenzstand. Der
-[Workflow](https://github.com/p1337/meshtastic-backend/actions/runs/42590426765)
+Version 2.31.0, Build 146 ist der aktuelle signierte Referenzstand. Der
+[Workflow](https://github.com/p1337/meshtastic-backend/actions/runs/42598924740)
 bestand einschließlich Simulator, Geräte-Compile, Archiv, Apple-Signatur,
 Export und Pages-Deployment. Der öffentliche Wiederabruf bestätigte Bundle
 `de.p1337.LoRaLab`, Version/Build, eingebettetes Profil, ausführbare App, die
-Größe 4.713.930 Byte und SHA-256
-`398bf9b4d5577cc75d2f077b8b355f65e6c1d001d8ffd4b710a3a6935cfcf990`.
+Größe 4.728.633 Byte und SHA-256
+`c632a3cf1a9503b3655fe46de9e95ff3e53c9c8d5af69d500218aa0a88f45cc9`.
 Die IPA enthält außerdem Changelog und Drittanbieterhinweise des
 wiederverwendeten Click-Kerns.
 Der veröffentlichte Outdoor-Screenshot wurde zusätzlich visuell geprüft:
 Kompass und Moduswahl stehen getrennt oben, das Quellen-Cockpit liegt frei,
-der Positionspfeil bleibt oberhalb der unteren Kartenknöpfe. Build 143 enthält
+der Positionspfeil bleibt oberhalb der unteren Kartenknöpfe. Build 146 enthält
 zusätzlich bis zu zwölf geordnete, einzeln sortier- und entfernbaren
 Zwischenziele, die Wegpunktverwaltung, den begrenzten Click-BLE-Transport und
 seine Diagnose-UI sowie den zustandsbehafteten Vorwärtsfortschritt an
@@ -277,8 +277,10 @@ iCloud-Musikplayer bestand Format-, Pfad-, Deduplizierungs-, Sortier- und
 Grenztests. Die Fahrtdetailreihen bestanden zusätzlich ihre Tracksegment-,
 Zeit-, Distanz-, Sensorgrenz- und Reduktionsfälle. Zeitraumgrenzen, inklusive
 freie Endtage, Buckets, gewichtete Summen und Rekorde sind ebenfalls
-referenzgetestet. Echte Statistik-UI-, iCloud-, Hintergrund-, Sperrbildschirm-,
-Headset- und Navigationsansagen-Abnahme bleibt offen.
+referenzgetestet. TCX-/CSV-Export bestand außerdem seine Segment-, Sensor-,
+Fehler-, XML- und atomaren Schreibfälle. Echte Drittanbieter-, Statistik-UI-,
+iCloud-, Hintergrund-, Sperrbildschirm-, Headset- und Navigationsansagen-
+Abnahme bleibt offen.
 
 Vor dem Gerätebuild startet die Pipeline zusätzlich die App auf einem iPhone-
 Simulator mit synthetischer Testposition und erzeugt `ui-outdoor.png`. Dadurch
