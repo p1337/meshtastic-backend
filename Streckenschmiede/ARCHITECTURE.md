@@ -807,6 +807,16 @@ Mach-O-Programm, CodeResources, Changelog, Background-Modi,
 Manifest/Installationslink, 4.728.633 Byte und SHA-256
 `c632a3cf1a9503b3655fe46de9e95ff3e53c9c8d5af69d500218aa0a88f45cc9`.
 Import, FIT und echter Austausch mit Drittanbieter-Apps bleiben offen.
+Der TCX-/CSV-Routenimport wurde in CI-Lauf 148 zusätzlich mit Activity- und
+Course-Strukturen, Namespace-Präfixen, Segmenten, bekannten Sensorfeldern,
+CSV-Export/Import-Roundtrip und geschlossenen Fehlerfällen sowie
+Simulatorstart, Geräte-Compile, Archiv, Apple-Signierung und OTA-/Pages-
+Deployment geprüft. Der unabhängige HTTPS-Wiederabruf bestätigte Version
+2.32.0, Build 148, Bundle `de.p1337.LoRaLab`, registrierte GPX-/TCX-/CSV-
+Dokumenttypen, eingebettetes Profil, Mach-O-Programm, CodeResources,
+Changelog, Manifest/Installationslink, 4.744.069 Byte und SHA-256
+`749a4a6099c585b0a3168ef0f9545f4594a33def40e5e870bb578f8ece2c5bb4`.
+Echter App-zu-App-/Drittanbieteraustausch und FIT bleiben offen.
 Der unsigned Geräte-Compile und das anschließende manuell signierte Archiv
 verwenden denselben temporären Derived-Data-Pfad. Dadurch bleibt der getrennte
 Compile-Nachweis erhalten, ohne auf dem langsamen Intel-Runner alle Release-
