@@ -1,5 +1,18 @@
 # Streckenschmiede – Drittanbieterhinweise
 
+## Garmin FIT JavaScript SDK – nur CI-Prüfwerkzeug
+
+Streckenschmiedes FIT-Encoder ist eine eigenständige Implementierung des
+öffentlich dokumentierten FIT-Dateiprotokolls. Der Release-Workflow installiert
+Garmins offizielles JavaScript SDK in Version 21.217.0 ausschließlich temporär,
+um die erzeugte Referenzdatei unabhängig zu dekodieren und ihre Integrität zu
+prüfen. Das SDK und dessen Quellcode sind weder in der App noch in der IPA
+enthalten. Projekt und Lizenz:
+
+<https://github.com/garmin/fit-javascript-sdk>
+
+<https://github.com/garmin/fit-javascript-sdk/blob/main/LICENSE.txt>
+
 ## ClickBridge
 
 Der Click-V2-Protokollkern basiert auf der im selben Repository vorhandenen

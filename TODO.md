@@ -242,22 +242,27 @@ Stand: 4. November 2026. Dieses Dokument ist die verbindliche Produkt- und Abnah
 - [~] Streckenschmiede ist als `com.topografix.gpx`-Dokument-App registriert und verarbeitet GPX aus Dateiauswahl sowie „Öffnen mit“/Share Sheet aus WhatsApp, Dateien, Komoot und anderen Apps über denselben Parser. Compiler-, Simulator-, Signatur- und OTA-Pfad sind in Build 138 nachgewiesen; echter App-zu-App-Test steht aus.
 - [~] Ein gemeinsamer, auf 50 MB und 250.000 Punkte begrenzter GPX-Kern importiert GPX 1.0/1.1 mit Namespaces, getrennten Tracksegmenten, Routen, Wegpunkten, Namen, Zeit, Höhe sowie bekannten Herzfrequenz-/Kadenz-/Temperatur-/Leistungs-/Geschwindigkeits-Extensions. Für Navigation gilt Track vor Route; ungültige Koordinaten werden nicht übernommen. Der Tagesexport schreibt GPX 1.1 atomar mit Zeit, belastbarer Höhe und vorhandener GPS-Geschwindigkeit. Referenztests prüfen beide Versionen, Metadaten, Extensions, XML-Escaping, ungültige Eingaben und Export/Import-Roundtrip; Erhalt unbekannter Extensions, unabhängige Beispielwerkzeuge und echter App-zu-App-Test fehlen.
 - [~] Fahrtdetails exportieren die unveränderte lokale GPX zusätzlich als
-  TCX und CSV. TCX erhält Tracksegmentgrenzen, Zeit, Position, Höhe, kumulierte
+  TCX, CSV und FIT. TCX erhält Tracksegmentgrenzen, Zeit, Position, Höhe, kumulierte
   Distanz, Puls, Kadenz, Geschwindigkeit und Leistung und schlägt bei
   fehlenden oder rückwärts laufenden Zeitstempeln geschlossen fehl. CSV
   verwendet stabile Spalten einschließlich Temperatur und lässt fehlende
   Messungen leer. Der gemeinsame begrenzte Datei-/Share-Sheet-Pfad importiert
   TCX-Activities/Courses samt Segmenten und bekannten Sensorfeldern sowie das
-  dokumentierte CSV-Schema wieder in dasselbe GPX-Dokumentmodell. Der reine
-  Kern ist einschließlich CSV-Roundtrip referenzgetestet; FIT, unbekannte
-  Fremdfelder, unabhängige Werkzeugprüfung und echter Drittanbieter-Austausch
-  bleiben offen.
+  dokumentierte CSV-Schema wieder in dasselbe GPX-Dokumentmodell. FIT schreibt
+  eine Standard-Activity mit Datei-ID, Timerereignissen, einem Record je Punkt,
+  einem Lap je Segment sowie Session-/Activity-Abschluss; Position, Distanz,
+  Höhe, Tempo, Puls, Kadenz, Leistung und Temperatur werden nur bei vorhandenen
+  Werten geschrieben. Der reine Kern ist einschließlich CSV-Roundtrip und
+  FIT-Struktur/CRC referenzgetestet; die CI dekodiert die FIT-Referenz zusätzlich
+  mit Garmins offiziellem JavaScript SDK. FIT-Import, unbekannte Fremdfelder,
+  realer DJI-Mimo-/Drittanbieter-Austausch bleiben offen.
 - [ ] Teilen als Datei und als datenschutzbewusste Karte/Bildzusammenfassung ohne Zwangskonto.
-- [~] GPX besitzt einen internen Export/Import-Roundtrip. TCX-/CSV-Export
+- [~] GPX besitzt einen internen Export/Import-Roundtrip. TCX-/CSV-/FIT-Export
   besitzt Segment-, Sensor-, Fehler-, XML- und atomare Dateischreibtests;
   TCX-Activity/Course, Namespace-Präfixe, Sensorfelder und CSV-Export/Import-
-  Roundtrip sind referenzgetestet. Unabhängige Beispielwerkzeuge und echter
-  App-zu-App-Austausch fehlen.
+  Roundtrip sind referenzgetestet. FIT wird zusätzlich durch den offiziellen
+  Garmin-Decoder auf Integrität, Nachrichten, Runden und Sensorwerte geprüft.
+  Echter App-zu-App-Austausch fehlt.
 - [x] Komoot-, Offlinekarten-, GPX-Dateihandler- und Standortfreigabegrenzen in `Streckenschmiede/ROUTES_MAPS_INTEGRATIONS.md` dokumentiert.
 - [~] Komoot-Austausch bleibt ausschließlich offizieller GPX-Import/-Export über iOS-Dateien/Share Sheet; der gemeinsame GPX-Kern und Tagesexport sind implementiert. Echter Komoot-App-zu-App-Test fehlt; Kontosync bleibt einer offiziell vereinbarten Partner-API vorbehalten.
 
@@ -318,7 +323,11 @@ Stand: 4. November 2026. Dieses Dokument ist die verbindliche Produkt- und Abnah
 - [ ] Action-5-Pro-Video aus Fotos/Dateien/OTG importieren und Metadaten, Aufnahmedatum, Bildrate sowie Timecode-Track mit AVFoundation prüfen.
 - [ ] QR-Codes mit Apple Vision aus Videoframes erkennen; fehlende/mehrdeutige Codes nachvollziehbar behandeln.
 - [ ] `RideVideoLink` speichern und Video-Wiedergabe zeitlich mit Karte, GPS und Sensorwerten koppeln.
-- [ ] FIT-Export für DJI Mimo mit Position, Höhe, Geschwindigkeit, Puls, Kadenz und Leistung, soweit vorhanden.
+- [~] FIT-Export für DJI Mimo schreibt Fahrtzeit, Position, Distanz, Höhe,
+  Geschwindigkeit, Puls, Kadenz, Leistung und Temperatur, soweit vorhanden,
+  in eine standardkonforme Cycling-Activity; interne Struktur-/CRC-Tests und
+  die unabhängige Dekodierung mit dem offiziellen Garmin FIT JavaScript SDK
+  sind Release-Gates. Echter Import in DJI Mimo mit Action-5-Pro-Workflow fehlt.
 - [ ] DJI GPS Bluetooth Remote Controller als offiziell unterstützten externen Start-/Stop-/GNSS-Weg dokumentieren und mit echter Hardware testen.
 - [ ] Geräte-API und Lizenz-/Netzwerkanforderungen weiter prüfen; keine geratenen Bluetooth-/WLAN-Kommandos senden. Direkte Streckenschmiede-Steuerung bleibt optional.
 - [ ] Aufnahme starten/stoppen, Status, Akku und Speicher aus Streckenschmiede nur anzeigen/steuern, wenn das Gerät dies über eine belastbar nutzbare Schnittstelle erlaubt.
@@ -338,7 +347,7 @@ Stand: 4. November 2026. Dieses Dokument ist die verbindliche Produkt- und Abnah
 
 ## Qualität, Datenschutz und Veröffentlichung
 
-- [~] CI-Selbsttests decken Sitzungszustände, getrennte Zeiten, GPS-Sprungfilter, atomare Relaunch-Wiederherstellung, robuste GPS-Steigung mit Mindestweg, positiver/negativer Neigung, Genauigkeits-/Plausibilitätsgrenze und GPS-Lücke, dauerhafte Vordergrund-Liveposition versus Hintergrund-Aufzeichnung, Auto-Pause einschließlich manuellem Vorrang, Fahrradprofil-Roundtrip/Radumfang, Fahrtenhistorie einschließlich sicherem GPX-Löschen, Fahrtdetailreihen mit Tracksegment-, Zeit-, Distanz-, Sensorgrenz- und Reduktionsfällen, Zeitraumstatistik mit Grenzen, Buckets, gewichteten Summen und Rekorden, TCX-/CSV-Export und -Import mit Segment-, Namespace-, Sensor-, Roundtrip-, Fehler- und Dateischreibfällen, Cockpit-Feldzahl/-Typografie und Quellenklassen, lokale Musikdateifilterung, Traversal-Abwehr, Deduplizierung, natürliche Sortierung und Bibliotheksgrenze, Routenfortschritt/Restwerte/Manöver/Querabstand einschließlich deutscher/englischer Manöversymbole und neutralem Fallback, zustandsbehafteten monotonen Fortschritt an einer sich selbst kreuzenden Route samt GPS-Lücken-Wiederaufnahme, zeitlich entprellte Abweichung mit Hysterese, GPS-Lücke und nicht monotonem Zeitstempel, kontrollierte Neuberechnungsverzögerung/-drosselung samt geschlossenem Providerverhalten und Erhalt noch offener Zwischenziele, begrenzte Abweichungshaptik und Sprachansagen mit Distanzschwellen/Einmaligkeit/Deaktivierung, geordnete Mehrfach-Zwischenziele einschließlich Altformat-Migration, Obergrenze, Sortieren und Einzellöschen, atomaren Roundtrip und Validierung der aktiven Route, validierte und atomar persistierte Kartenmarker einschließlich Neunummerierung und Erhalt fremder Marker, ausschließlich sichere vollständig aufgelöste HTTPS-Kachel-URLs, BLE-/FTMS-Paketparser, den defensiven Click-V2-Protokoll-/Sitzungs-/Gangwunsch-Kern sowie Kamera-Sync-Nutzdaten einschließlich Manipulations-/Datenschutzfällen, die garantierte QR-Vorlauf-/Belichtungsdauer, die Zeitanker-Erzeugung exakt am Belichtungsbeginn und robusten Offset-/Drift-Fit mit Ausreißer-, Konsens- und Fehlordnungsfällen ab; FIT, unabhängige Drittanbieter-Dateiprüfung und Routingprofile fehlen.
+- [~] CI-Selbsttests decken Sitzungszustände, getrennte Zeiten, GPS-Sprungfilter, atomare Relaunch-Wiederherstellung, robuste GPS-Steigung mit Mindestweg, positiver/negativer Neigung, Genauigkeits-/Plausibilitätsgrenze und GPS-Lücke, dauerhafte Vordergrund-Liveposition versus Hintergrund-Aufzeichnung, Auto-Pause einschließlich manuellem Vorrang, Fahrradprofil-Roundtrip/Radumfang, Fahrtenhistorie einschließlich sicherem GPX-Löschen, Fahrtdetailreihen mit Tracksegment-, Zeit-, Distanz-, Sensorgrenz- und Reduktionsfällen, Zeitraumstatistik mit Grenzen, Buckets, gewichteten Summen und Rekorden, TCX-/CSV-Export und -Import mit Segment-, Namespace-, Sensor-, Roundtrip-, Fehler- und Dateischreibfällen, FIT-Export mit Struktur, CRC, Segment-Runden, Sensorwerten, geschlossenen Fehlerfällen und unabhängiger Dekodierung durch Garmins offizielles FIT JavaScript SDK, Cockpit-Feldzahl/-Typografie und Quellenklassen, lokale Musikdateifilterung, Traversal-Abwehr, Deduplizierung, natürliche Sortierung und Bibliotheksgrenze, Routenfortschritt/Restwerte/Manöver/Querabstand einschließlich deutscher/englischer Manöversymbole und neutralem Fallback, zustandsbehafteten monotonen Fortschritt an einer sich selbst kreuzenden Route samt GPS-Lücken-Wiederaufnahme, zeitlich entprellte Abweichung mit Hysterese, GPS-Lücke und nicht monotonem Zeitstempel, kontrollierte Neuberechnungsverzögerung/-drosselung samt geschlossenem Providerverhalten und Erhalt noch offener Zwischenziele, begrenzte Abweichungshaptik und Sprachansagen mit Distanzschwellen/Einmaligkeit/Deaktivierung, geordnete Mehrfach-Zwischenziele einschließlich Altformat-Migration, Obergrenze, Sortieren und Einzellöschen, atomaren Roundtrip und Validierung der aktiven Route, validierte und atomar persistierte Kartenmarker einschließlich Neunummerierung und Erhalt fremder Marker, ausschließlich sichere vollständig aufgelöste HTTPS-Kachel-URLs, BLE-/FTMS-Paketparser, den defensiven Click-V2-Protokoll-/Sitzungs-/Gangwunsch-Kern sowie Kamera-Sync-Nutzdaten einschließlich Manipulations-/Datenschutzfällen, die garantierte QR-Vorlauf-/Belichtungsdauer, die Zeitanker-Erzeugung exakt am Belichtungsbeginn und robusten Offset-/Drift-Fit mit Ausreißer-, Konsens- und Fehlordnungsfällen ab; realer FIT-Drittanbieter-/DJI-Mimo-Test und Routingprofile fehlen.
 - [~] Der Apple-Build startet den Outdoor-Hauptreiter auf einem iPhone-Simulator mit gesetzter Testposition, erzeugt einen echten Screenshot und veröffentlicht ihn als Build-Artefakt sowie `ui-outdoor.png` zur visuellen Prüfung. Automatisierte Screenshots für Indoor, Einstellungen, Routenplaner, Navigation und Wiederherstellung fehlen.
 - [~] Ein gebündeltes ausführliches Changelog ist in Einstellungen sichtbar und nennt Funktionsstände, signierte Referenzstände und offene Hardware-/HealthKit-Grenzen. Automatische Prüfung des eingebetteten Ressourcenstands und eine eigene Changelog-Ansicht im Simulator-Screenshot fehlen.
 - [x] Der signierte Release-Job besitzt nach den belegten Timeouts von Build 111 und 141 eine 90-Minuten-Grenze, verwendet für Geräte-Compile und Archiv denselben Derived-Data-Pfad und behandelt nur die zusätzlichen Diagnose-Uploads fehlertolerant. Build 141 bestand Fahrtdetail-Referenztest, Simulator und unsigned Geräte-Compile, wurde jedoch nach 60 Minuten im noch laufenden signierten Archiv korrekt abgebrochen und veröffentlichte nichts. Build 137 bestand einschließlich robuster GPS-Steigung, kontrollierter Neuberechnungsverzögerung/-drosselung mit Erhalt offener Zwischenziele, entprellter und auf 30 Sekunden begrenzter Abweichungshaptik, begrenzter iPhone-Sprachführung, deutscher/englischer Manöversymbolklassifizierung mit neutralem Fallback, zustandsbehaftetem Kreuzungs-/Schleifenfortschritt, geordneter Mehrfach-Zwischenziele, Wegpunktverwaltung, Kartenmarker-, Routenabbruch-, Kamera-Alignment-, Click-Kern- und SensorHub-Tests, Simulator samt Screenshot, unsigned Geräte-Compile, Apple-Signierung, IPA-Export sowie OTA-/Pages-Deployment vollständig; der Signaturpfad bleibt bei einem Fehler zwingend geschlossen.

@@ -55,10 +55,18 @@ jobs:
         run: |
           xcrun swiftc Streckenschmiede/Sources/GPXCodec.swift Streckenschmiede/Tests/GPXCodecSelfTest.swift -o "$RUNNER_TEMP/gpx-codec-tests"
           "$RUNNER_TEMP/gpx-codec-tests"
-      - name: Test TCX and CSV ride export
+      - name: Test TCX CSV and FIT ride export
+        env:
+          FIT_FIXTURE_PATH: ${{ runner.temp }}/streckenschmiede-reference.fit
         run: |
           xcrun swiftc Streckenschmiede/Sources/GPXCodec.swift Streckenschmiede/Sources/RideFileExport.swift Streckenschmiede/Tests/RideFileExportSelfTest.swift -o "$RUNNER_TEMP/ride-file-export-tests"
           "$RUNNER_TEMP/ride-file-export-tests"
+      - name: Validate FIT with official Garmin decoder
+        run: |
+          set -euo pipefail
+          FIT_SDK_DIR=$(mktemp -d "$RUNNER_TEMP/garmin-fit-sdk.XXXXXX")
+          npm install --prefix "$FIT_SDK_DIR" --no-save --ignore-scripts @garmin/fitsdk@21.217.0
+          node Streckenschmiede/scripts/validate_fit.mjs "file://$FIT_SDK_DIR/node_modules/@garmin/fitsdk/src/index.js" "$RUNNER_TEMP/streckenschmiede-reference.fit"
       - name: Test GPX TCX and CSV route import
         run: |
           xcrun swiftc Streckenschmiede/Sources/GPXCodec.swift Streckenschmiede/Sources/RideFileExport.swift Streckenschmiede/Sources/RideFileImport.swift Streckenschmiede/Tests/RideFileImportSelfTest.swift -o "$RUNNER_TEMP/ride-file-import-tests"

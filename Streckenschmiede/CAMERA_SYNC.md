@@ -1,6 +1,6 @@
 # DJI Osmo Action 5 Pro – Video-/GPS-Synchronisierung
 
-Stand: 4. November 2026. Verbindliche Kamera für die erste Integration ist die **DJI Osmo Action 5 Pro**.
+Stand: 9. November 2026. Verbindliche Kamera für die erste Integration ist die **DJI Osmo Action 5 Pro**.
 
 ## Entscheidung
 
@@ -104,7 +104,11 @@ Qualitätsstufen:
 2. 🟡 Vollbild-QR-Generator mit Start/Checkpoint/Ende, getestetem Countdown,
    fünf Sekunden Mindestbelichtung, Helligkeitsoption und Datenschutzschalter;
    Simulator-/Vision-Test sowie reale Action-5-Pro-Aufnahme stehen aus.
-3. FIT-Export mit Fahrtzeit, Position, Höhe, Geschwindigkeit, Puls, Kadenz und Leistung, soweit vorhanden.
+3. 🟡 Standardkonformer Cycling-FIT-Export mit Fahrtzeit, Position, Distanz,
+   Höhe, Geschwindigkeit, Puls, Kadenz, Leistung und Temperatur, soweit
+   vorhanden. Struktur, CRC, Segment-Runden und Sensorwerte werden intern und
+   durch Garmins offiziellen FIT JavaScript Decoder geprüft; echter Import in
+   DJI Mimo mit dem Action-5-Pro-Workflow steht aus.
 4. Videoimport und AVFoundation-Metadaten-/Timecode-Inspektion.
 5. Vision-QR-Erkennung auf zeitlich begrenzten Videoframes.
 6. 🟡 `CameraSyncAlignment` passt mindestens zwei monotone Anker robust auf
@@ -133,6 +137,8 @@ Qualitätsstufen:
 - DJI Timecode-Hilfe: <https://repair.dji.com/help/content?customId=en-us03400007306&documentType=artical&lang=en&paperDocType=paper&re=US&spaceId=34>
 - DJI Action 5 Pro Support/GPS Remote: <https://www.dji.com/support/product/osmo-action-5-pro>
 - DJI Action 5 Pro Guide einschließlich Mimo-Sportdatenimport: <https://repair.dji.com/help/content?customId=en-us03400011286&documentType=artical&lang=en&paperDocType=paper&re=US&spaceId=34>
+- Garmin FIT Protocol: <https://developer.garmin.com/fit/protocol/>
+- Garmin FIT Activity Encoding: <https://developer.garmin.com/fit/cookbook/encoding-activity-files/>
 - Apple AVFoundation-Metadaten: <https://developer.apple.com/documentation/avfoundation/retrieving-media-metadata>
 - Apple AVFoundation-Timecode: <https://developer.apple.com/library/archive/technotes/tn2310/_index.html>
 - Apple Vision Barcode-Erkennung: <https://developer.apple.com/documentation/vision/vndetectbarcodesrequest>
