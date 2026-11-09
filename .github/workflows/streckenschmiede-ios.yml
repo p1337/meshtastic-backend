@@ -121,6 +121,10 @@ jobs:
         run: |
           xcrun swiftc Streckenschmiede/Sources/CockpitConfiguration.swift Streckenschmiede/Tests/CockpitConfigurationSelfTest.swift -o "$RUNNER_TEMP/cockpit-configuration-tests"
           "$RUNNER_TEMP/cockpit-configuration-tests"
+      - name: Test foreground ride display-awake policy
+        run: |
+          xcrun swiftc Streckenschmiede/Sources/RideDisplayAwakePolicy.swift Streckenschmiede/Tests/RideDisplayAwakePolicySelfTest.swift -o "$RUNNER_TEMP/ride-display-awake-tests"
+          "$RUNNER_TEMP/ride-display-awake-tests"
       - name: Test safe map tile URL templates
         run: |
           xcrun swiftc Streckenschmiede/Sources/TileURLTemplate.swift Streckenschmiede/Tests/TileURLTemplateSelfTest.swift -o "$RUNNER_TEMP/tile-url-tests"

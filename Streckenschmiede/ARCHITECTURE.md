@@ -385,6 +385,15 @@ Zoom wird als sichtbare Breite/Höhe in Metern statt als anbieterspezifische Kac
 - `MKMapView.showsTraffic` ist eine optionale Apple-Kartenfähigkeit. Sie wird nur für Apple Standard, Satellit und Hybrid zugesagt; externe OSM-Rasterebenen besitzen keine behauptete Apple-Verkehrsabdeckung.
 - GPS-Steigung, Puls, Kadenz, Leistung, Pedalbalance, BLE-Umgebungstemperatur und Sensorakku sind reguläre wählbare Datenfelder. Die Steigung zeigt erst nach einer belastbaren mindestens 30 Meter langen Höhenbasis einen geglätteten Prozentwert und bleibt bei ungenauer, veralteter oder unplausibler Messung ohne behauptete Quelle. Eine zusätzliche untere Sensorleiste darf die freie Kartenfläche und die Fahrtaktionen nicht verkleinern.
 - Die GPS-Position besitzt im Follow-Modus eine exklusive Schutzzone. Untere Overlays melden ihre reservierte Höhe an `MapCameraPolicy`; der native Kartenpfad verschiebt den unveränderten Positionspunkt bei Bedarf weiter nach oben. Cockpit, Manöverbanner, Kamera, Musik und Bedienelemente dürfen nicht über diese Zone gelegt werden.
+- `RideDisplayAwakePolicy` ist die einzige Entscheidung für das optionale
+  Wachhalten des Fahrtbildschirms. Der UIKit-Idle-Timer wird nur deaktiviert,
+  wenn der Nutzer den Schalter ausdrücklich gesetzt hat, das Fahrtcockpit
+  sichtbar ist, die App aktiv im Vordergrund ist und `RideSessionEngine` eine
+  laufende oder pausierte Fahrt meldet. Stopp, Inaktivität, Hintergrund oder
+  das Verlassen des Hauptbilds
+  geben die Auto-Sperre sofort frei. Der Kamera-Sync darf den Timer weiterhin
+  nur für seine isolierte Vollbildbelichtung vorübergehend überschreiben und
+  stellt den vorherigen Zustand danach wieder her.
 
 Offline- und Integrationsentscheidungen stehen ausführlich in [ROUTES_MAPS_INTEGRATIONS.md](ROUTES_MAPS_INTEGRATIONS.md). MapLibre/PMTiles ist die Zielrichtung für lokale Vektorkarten; öffentliche OSM-Standardkacheln werden nicht vorgeladen.
 
