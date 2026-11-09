@@ -192,18 +192,19 @@ enum RideFileExporter {
         ]
         for (segmentIndex, segment) in segments.enumerated() {
             for (pointIndex, point) in segment.enumerated() {
-                let fields = [
-                    String(segmentIndex + 1),
-                    String(pointIndex + 1),
-                    point.timestamp.map(timestamp) ?? "",
-                    decimal(point.latitude, places: 8),
-                    decimal(point.longitude, places: 8),
-                    finite(point.elevationMeters).map { decimal($0, places: 3) } ?? "",
-                    finite(point.extensions.speedMetersPerSecond).map { decimal($0, places: 3) } ?? "",
-                    point.extensions.heartRateBpm.map { String($0) } ?? "",
-                    point.extensions.cadenceRpm.map { String($0) } ?? "",
-                    point.extensions.powerWatts.map { String($0) } ?? "",
-                    finite(point.extensions.temperatureCelsius).map { decimal($0, places: 2) } ?? ""
+                let time = point.timestamp.map(timestamp) ?? ""
+                let elevation = finite(point.elevationMeters).map { decimal($0, places: 3) } ?? ""
+                let speed = finite(point.extensions.speedMetersPerSecond)
+                    .map { decimal($0, places: 3) } ?? ""
+                let heartRate = point.extensions.heartRateBpm.map { String($0) } ?? ""
+                let cadence = point.extensions.cadenceRpm.map { String($0) } ?? ""
+                let power = point.extensions.powerWatts.map { String($0) } ?? ""
+                let temperature = finite(point.extensions.temperatureCelsius)
+                    .map { decimal($0, places: 2) } ?? ""
+                let fields: [String] = [
+                    String(segmentIndex + 1), String(pointIndex + 1), time,
+                    decimal(point.latitude, places: 8), decimal(point.longitude, places: 8),
+                    elevation, speed, heartRate, cadence, power, temperature
                 ]
                 rows.append(fields.map(csvField).joined(separator: ","))
             }
