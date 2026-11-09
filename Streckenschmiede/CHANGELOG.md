@@ -1,5 +1,18 @@
 # Streckenschmiede – Changelog
 
+## 2.38.0 – Display während einer Fahrt optional wachhalten
+
+- Unter **Einstellungen > Cockpit > Display** kann ausdrücklich aktiviert
+  werden, dass der Fahrtbildschirm während einer laufenden oder pausierten
+  Fahrt nicht automatisch gesperrt wird.
+- Die Einstellung wirkt nur im sichtbaren Fahrtcockpit. Nach Fahrtstopp, beim
+  Verlassen des Fahrtcockpits, bei App-Inaktivität oder im Hintergrund wird der
+  iPhone-Idle-Timer sofort wieder freigegeben; die App hält das Display nicht
+  unbemerkt wach.
+- Eine reine Policy prüft alle Kombinationen aus Nutzerschalter, App-Zustand
+  und Fahrtzustand. Reale iPhone- und Akkulaufzeit-Abnahme sowie der signierte
+  OTA-Nachweis stehen noch aus.
+
 ## 2.37.0 – Route direkt formen und geordnete Einstellungen
 
 - Die Linie einer aktiven Apple-Fahrradroute lässt sich halten und an die

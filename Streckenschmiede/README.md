@@ -51,6 +51,12 @@ Native iPhone- und später Apple-TV-App für Fahrradaufzeichnung und Indoor-Trai
   Bewegung niemals aufgehoben werden; reale Stop-and-go-Testfahrt steht aus
 - Hintergrund-Ortung ist für eine laufende Fahrt konfiguriert; die echte
   Sperrbildschirm- und Langzeittestfahrt steht noch aus
+- Optionales Display-Wachhalten liegt unter **Cockpit > Display**. Es verhindert
+  die Auto-Sperre ausschließlich nach ausdrücklicher Aktivierung, während eine
+  laufende oder pausierte Fahrt im sichtbaren Cockpit liegt. Nach Stopp, beim
+  Verlassen des Fahrtcockpits oder im Hintergrund übernimmt sofort wieder die
+  iPhone-Auto-Sperre; echter
+  Akku-/Gerätetest steht aus
 - Bildschirmfüllendes, oben beginnendes Karten-Cockpit mit kompakten
   transparenten Messwert-Overlays, gefahrenem Track, Geschwindigkeit, Zeit,
   Höhe, Auf-/Abstieg und gespeichertem Karten-Zoom; die laufende Position liegt
@@ -217,8 +223,8 @@ Native iPhone- und später Apple-TV-App für Fahrradaufzeichnung und Indoor-Trai
   großer Restzeit, Schrittfolge, FTP-Leistung, Kadenz, Pause/Fortsetzen,
   Überspringen und bestätigtem Stopp. ERG wird ausschließlich bei vorhandener
   FTMS-Kontrolle und innerhalb des gemeldeten Trainerbereichs übertragen;
-  eigene/persistierte Pläne, Relaunch-Wiederherstellung und echte D100-Abnahme
-  fehlen noch
+  eigene persistierte Zeitpläne verwenden denselben Ausführungskern;
+  Relaunch-Wiederherstellung und echte D100-Abnahme fehlen noch
 - Wiederverwendeter, von BLE und FTMS getrennter Click-V2-Kern mit strengem
   Wire-Decoder, Batterie, zwei festen Controller-Zuordnungen, Entprellung,
   Langdruck, begrenztem Reconnect und bestätigungspflichtigen virtuellen

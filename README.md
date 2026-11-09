@@ -41,6 +41,9 @@ Verbindlicher Gesamtumfang und Abnahmestatus: [TODO.md](TODO.md) · Technische Z
   Annäherungs- und einer unmittelbaren Ansage je MapKit-Manöver sowie einer
   einmaligen akustischen Abweichungswarnung. Ansagelautstärke und das nur
   vorübergehende Absenken anderer Musik sind getrennt einstellbar;
+  optionales Display-Wachhalten ausschließlich während einer aktiven Fahrt
+  mit sichtbarem Fahrtcockpit; nach Stopp, beim Verlassen des Fahrtcockpits
+  oder im Hintergrund übernimmt wieder die iPhone-Auto-Sperre;
   einstellbare GPS-Auto-Pause mit Verzögerung, Hysterese und sicherem Vorrang
   der manuellen Pause;
   optional ausschließlich in den Einstellungen aktivierbare Musiksteuerung

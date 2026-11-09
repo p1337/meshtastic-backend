@@ -4,6 +4,7 @@ import CoreBluetooth
 import Foundation
 import MapKit
 import UniformTypeIdentifiers
+import UIKit
 
 @main
 struct StreckenschmiedeApp: App {
@@ -667,6 +668,8 @@ struct MainView: View {
     @State private var plannedMapDestination: CLLocationCoordinate2D?
     @State private var mapActionError: String?
     @State private var confirmingRouteClear = false
+    @State private var rideScreenIsVisible = false
+    @AppStorage("rideKeepDisplayAwake") private var rideKeepDisplayAwake = false
 
     init() {
         do {
@@ -719,6 +722,14 @@ struct MainView: View {
                 modeToolbar
                     .padding(.top, -18)
                     .padding(.trailing, 10)
+            }
+            .onAppear {
+                rideScreenIsVisible = true
+                applyDisplayAwakePolicy(rideScreenIsVisible: true)
+            }
+            .onDisappear {
+                rideScreenIsVisible = false
+                applyDisplayAwakePolicy(rideScreenIsVisible: false)
             }
             .toolbar(.hidden, for: .navigationBar)
         }
@@ -777,14 +788,36 @@ struct MainView: View {
         .onChange(of: bikeProfiles.activeProfile) { _, _ in
             applyActiveBikeProfile()
         }
+        .onChange(of: ride.sessionPhase) { _, _ in
+            applyDisplayAwakePolicy()
+        }
+        .onChange(of: rideKeepDisplayAwake) { _, _ in
+            applyDisplayAwakePolicy()
+        }
         .onChange(of: scenePhase) { _, phase in
             ride.setApplicationActive(phase == .active)
+            applyDisplayAwakePolicy(applicationIsActive: phase == .active)
             if phase == .background || phase == .inactive {
                 ride.persistNow()
             }
         }
         .tint(Color(red:1,green:0.57,blue:0))
         .preferredColorScheme(.dark)
+    }
+
+    private func applyDisplayAwakePolicy(
+        applicationIsActive: Bool? = nil,
+        rideScreenIsVisible: Bool? = nil
+    ) {
+        let shouldDisableIdleTimer = RideDisplayAwakePolicy.shouldDisableIdleTimer(
+            preferenceEnabled: rideKeepDisplayAwake,
+            applicationIsActive: applicationIsActive ?? (scenePhase == .active),
+            rideIsActive: ride.active,
+            rideScreenIsVisible: rideScreenIsVisible ?? self.rideScreenIsVisible
+        )
+        if UIApplication.shared.isIdleTimerDisabled != shouldDisableIdleTimer {
+            UIApplication.shared.isIdleTimerDisabled = shouldDisableIdleTimer
+        }
     }
 
     private var statusClockBackdrop: some View {
@@ -2516,6 +2549,7 @@ struct SettingsView: View {
     @AppStorage("rideMusicControlsEnabled") private var rideMusicControlsEnabled = false
     @AppStorage("rideCockpitFieldCount") private var rideCockpitFieldCount = 6
     @AppStorage("rideCockpitTextSize") private var rideCockpitTextSizeRaw = "suggested"
+    @AppStorage("rideKeepDisplayAwake") private var rideKeepDisplayAwake = false
 
     private let zoomPresets: [(String, Double)] = [
         ("Nah", 500),
@@ -2534,7 +2568,7 @@ struct SettingsView: View {
                 ) { bikeAndRecordingSettings }
                 settingsLink(
                     title: "Cockpit",
-                    subtitle: "Datenfelder und Schriftgröße",
+                    subtitle: "Datenfelder, Schriftgröße und Display",
                     systemImage: "rectangle.grid.2x2"
                 ) { cockpitSettings }
                 settingsLink(
@@ -2699,6 +2733,15 @@ struct SettingsView: View {
                 }
                 .pickerStyle(.segmented)
                 Text("Für 1 Feld wird Groß, für 2 oder 4 Felder Mittel und für 6 oder 8 Felder Klein vorgeschlagen. Jedes Feld bleibt im Outdoor-Hauptbild antippbar.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Section("Display") {
+                Toggle(
+                    "Während einer aktiven Fahrt wachhalten",
+                    isOn: $rideKeepDisplayAwake
+                )
+                Text("Nur bei einer laufenden oder pausierten Fahrt und solange Streckenschmiede im Vordergrund ist. Nach Stopp oder im Hintergrund gilt wieder die iPhone-Auto-Sperre.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
