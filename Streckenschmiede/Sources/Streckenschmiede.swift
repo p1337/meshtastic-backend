@@ -706,7 +706,9 @@ struct MainView: View {
                     clearRoute: requestRouteClear,
                     planRouteAtMapPoint: planRouteAtMapPoint,
                     addIntermediateMapPoint: addIntermediateMapPoint,
+                    insertIntermediateMapPoint: insertIntermediateMapPoint,
                     saveWaypoint: saveWaypoint,
+                    moveRouteMarker: moveRouteMarker,
                     rerouteActiveRoute: rerouteActiveRoute
                 )
                 } else {
@@ -737,7 +739,7 @@ struct MainView: View {
             RoutePlannerView(
                 origin: ride.currentCoordinate,
                 initialDestinationCoordinate: plannedMapDestination,
-                onSelectRoute: activateRoute
+                onSelectRoute: selectPlannedRoute
             )
         }
         .sheet(isPresented: $showingCameraSync) {
@@ -961,19 +963,69 @@ struct MainView: View {
     }
 
     private func activateRoute(_ plan: RideRoutePlan) {
-        routePlan = plan
-        routeMessage = plan.summary
+        guard let destination = plan.points.last else {
+            routeMessage = "Route enthält kein Ziel"
+            return
+        }
         do {
-            try RoutePlanStore.save(plan)
+            let updatedMarkers = try MapMarkerStore.replacingRouteMarkers(
+                destination: destination,
+                destinationTitle: routeMarkerTitle(plan.destinationName),
+                intermediates: plan.intermediatePoints,
+                in: mapMarkers
+            )
+            try persistRouteUpdate(plan, markers: updatedMarkers)
         } catch {
-            routeMessage = "\(plan.summary) · Sicherung fehlgeschlagen"
+            routeMessage = "\(plan.summary) · Aktivierung fehlgeschlagen"
         }
     }
 
     private func planRouteAtMapPoint(_ coordinate: CLLocationCoordinate2D) {
-        guard appendMapMarker(kind: .destination, coordinate: coordinate) else { return }
         plannedMapDestination = coordinate
         showingRoutePlanner = true
+    }
+
+    private func selectPlannedRoute(_ selectedPlan: RideRoutePlan) {
+        Task { await applySelectedDestination(selectedPlan) }
+    }
+
+    @MainActor
+    private func applySelectedDestination(_ selectedPlan: RideRoutePlan) async {
+        guard let origin = ride.currentCoordinate,
+              let destination = selectedPlan.points.last else {
+            mapActionError = "Aktuelle GPS-Position oder neues Ziel fehlt."
+            return
+        }
+        let previousPlan = routePlan
+        let intermediates = previousPlan.map { routeIntermediates($0) } ?? []
+        do {
+            let orderedStops = try orderedStops(
+                origin: origin,
+                intermediates: intermediates,
+                destination: destination
+            )
+            let updatedPlan: RideRoutePlan
+            if intermediates.isEmpty {
+                updatedPlan = selectedPlan
+            } else {
+                updatedPlan = try await calculateAppleRoutePlan(
+                    currentPlan: selectedPlan,
+                    orderedStops: orderedStops
+                )
+            }
+            guard routePlan == previousPlan else {
+                throw mapRouteError(code: 8, message: "Die aktive Route wurde inzwischen geändert")
+            }
+            let updatedMarkers = try MapMarkerStore.replacingRouteMarkers(
+                destination: destination,
+                destinationTitle: routeMarkerTitle(selectedPlan.destinationName),
+                intermediates: intermediates,
+                in: mapMarkers
+            )
+            try persistRouteUpdate(updatedPlan, markers: updatedMarkers)
+        } catch {
+            mapActionError = "Neues Ziel konnte nicht übernommen werden: \(error.localizedDescription)"
+        }
     }
 
     private func saveWaypoint(_ coordinate: CLLocationCoordinate2D) {
@@ -984,29 +1036,116 @@ struct MainView: View {
         Task { await calculateRouteThroughMapPoint(coordinate) }
     }
 
+    private func insertIntermediateMapPoint(
+        _ coordinate: CLLocationCoordinate2D,
+        at insertionIndex: Int
+    ) {
+        Task {
+            await calculateRouteThroughMapPoint(
+                coordinate,
+                insertionIndex: insertionIndex
+            )
+        }
+    }
+
+    private func moveRouteMarker(id: UUID, to coordinate: CLLocationCoordinate2D) {
+        Task { await applyMovedRouteMarker(id: id, coordinate: coordinate) }
+    }
+
     @MainActor
-    private func calculateRouteThroughMapPoint(_ coordinate: CLLocationCoordinate2D) async {
+    private func applyMovedRouteMarker(
+        id: UUID,
+        coordinate: CLLocationCoordinate2D
+    ) async {
+        guard let currentPlan = routePlan,
+              currentPlan.supportsAutomaticRerouting,
+              let marker = mapMarkers.first(where: { $0.id == id }),
+              marker.kind != .waypoint,
+              let currentDestination = currentPlan.points.last,
+              let origin = ride.currentCoordinate else {
+            mapActionError = "Nur Ziel und Zwischenziele einer Apple-Fahrradroute können verschoben werden."
+            return
+        }
+        var intermediates = routeIntermediates(currentPlan)
+        var destination = currentDestination
+        if marker.kind == .destination {
+            destination = RoutePoint(
+                latitude: coordinate.latitude,
+                longitude: coordinate.longitude
+            )
+        } else {
+            let orderedMarkers = mapMarkers
+                .filter { $0.kind == .intermediate }
+                .sorted { $0.createdAt < $1.createdAt }
+            guard let index = orderedMarkers.firstIndex(where: { $0.id == id }),
+                  intermediates.indices.contains(index) else {
+                mapActionError = "Das verschobene Zwischenziel konnte nicht eindeutig zugeordnet werden."
+                return
+            }
+            intermediates[index] = RoutePoint(
+                latitude: coordinate.latitude,
+                longitude: coordinate.longitude
+            )
+        }
+        do {
+            let stops = try orderedStops(
+                origin: origin,
+                intermediates: intermediates,
+                destination: destination
+            )
+            let updatedPlan = try await calculateAppleRoutePlan(
+                currentPlan: currentPlan,
+                orderedStops: stops
+            )
+            guard routePlan == currentPlan else {
+                throw mapRouteError(code: 8, message: "Die aktive Route wurde inzwischen geändert")
+            }
+            let updatedMarkers = try MapMarkerStore.replacingRouteMarkers(
+                destination: destination,
+                destinationTitle: routeMarkerTitle(currentPlan.destinationName),
+                intermediates: intermediates,
+                in: mapMarkers
+            )
+            try persistRouteUpdate(updatedPlan, markers: updatedMarkers)
+        } catch {
+            mapActionError = "Routenpunkt konnte nicht verschoben werden: \(error.localizedDescription)"
+        }
+    }
+
+    @MainActor
+    private func calculateRouteThroughMapPoint(
+        _ coordinate: CLLocationCoordinate2D,
+        insertionIndex: Int? = nil
+    ) async {
         guard let currentPlan = routePlan else {
             mapActionError = "Ein Zwischenziel benötigt GPS und eine aktive Route."
             return
         }
-        let persistedIntermediates = mapMarkers
-            .filter { $0.kind == .intermediate }
-            .sorted { $0.createdAt < $1.createdAt }
-            .map { RoutePoint(latitude: $0.latitude, longitude: $0.longitude) }
-        let existingIntermediates = currentPlan.intermediatePoints.isEmpty
-            ? persistedIntermediates
-            : currentPlan.intermediatePoints
+        let existingIntermediates = routeIntermediates(currentPlan)
         let newIntermediate = RoutePoint(
             latitude: coordinate.latitude,
             longitude: coordinate.longitude
         )
-        guard existingIntermediates.count < RideRoutePlan.maximumIntermediatePoints else {
-            mapActionError = "Es können höchstens \(RideRoutePlan.maximumIntermediatePoints) Zwischenziele aktiv sein."
-            return
+        let updatedIntermediates: [RoutePoint]
+        if let insertionIndex {
+            guard let inserted = RouteIntermediatePlanner.inserting(
+                newIntermediate,
+                at: insertionIndex,
+                in: existingIntermediates
+            ) else {
+                mapActionError = "Der gezogene Routenpunkt konnte nicht eingeordnet werden."
+                return
+            }
+            updatedIntermediates = inserted
+        } else {
+            guard existingIntermediates.count < RideRoutePlan.maximumIntermediatePoints else {
+                mapActionError = "Es können höchstens \(RideRoutePlan.maximumIntermediatePoints) Zwischenziele aktiv sein."
+                return
+            }
+            updatedIntermediates = existingIntermediates + [newIntermediate]
         }
         do {
-            try await replaceIntermediatePoints(existingIntermediates + [newIntermediate])
+            try await replaceIntermediatePoints(updatedIntermediates)
         } catch {
             mapActionError = "Zwischenziel konnte nicht berechnet werden: \(error.localizedDescription)"
         }
@@ -1022,16 +1161,11 @@ struct MainView: View {
                 message: "Aktuelle GPS-Position oder aktive Route fehlt"
             )
         }
-        guard let orderedStops = RouteIntermediatePlanner.orderedStops(
-            origin: RoutePoint(latitude: origin.latitude, longitude: origin.longitude),
+        let orderedStops = try orderedStops(
+            origin: origin,
             intermediates: intermediates,
             destination: finalPoint
-        ) else {
-            throw mapRouteError(
-                code: 4,
-                message: "Es können höchstens \(RideRoutePlan.maximumIntermediatePoints) Zwischenziele aktiv sein"
-            )
-        }
+        )
         let updatedPlan = try await calculateAppleRoutePlan(
             currentPlan: currentPlan,
             orderedStops: orderedStops
@@ -1041,6 +1175,37 @@ struct MainView: View {
             in: mapMarkers
         )
         try persistRouteUpdate(updatedPlan, markers: updatedMarkers)
+    }
+
+    private func routeIntermediates(_ plan: RideRoutePlan) -> [RoutePoint] {
+        if !plan.intermediatePoints.isEmpty { return plan.intermediatePoints }
+        return mapMarkers
+            .filter { $0.kind == .intermediate }
+            .sorted { $0.createdAt < $1.createdAt }
+            .map { RoutePoint(latitude: $0.latitude, longitude: $0.longitude) }
+    }
+
+    private func orderedStops(
+        origin: CLLocationCoordinate2D,
+        intermediates: [RoutePoint],
+        destination: RoutePoint
+    ) throws -> [RoutePoint] {
+        guard let stops = RouteIntermediatePlanner.orderedStops(
+            origin: RoutePoint(latitude: origin.latitude, longitude: origin.longitude),
+            intermediates: intermediates,
+            destination: destination
+        ) else {
+            throw mapRouteError(
+                code: 4,
+                message: "Es können höchstens \(RideRoutePlan.maximumIntermediatePoints) Zwischenziele aktiv sein"
+            )
+        }
+        return stops
+    }
+
+    private func routeMarkerTitle(_ requested: String) -> String {
+        let clean = requested.trimmingCharacters(in: .whitespacesAndNewlines)
+        return clean.isEmpty ? "Ziel" : String(clean.prefix(200))
     }
 
     @MainActor
@@ -1349,7 +1514,9 @@ private struct RideDashboard: View {
     let clearRoute: () -> Void
     let planRouteAtMapPoint: (CLLocationCoordinate2D) -> Void
     let addIntermediateMapPoint: (CLLocationCoordinate2D) -> Void
+    let insertIntermediateMapPoint: (CLLocationCoordinate2D, Int) -> Void
     let saveWaypoint: (CLLocationCoordinate2D) -> Void
+    let moveRouteMarker: (UUID, CLLocationCoordinate2D) -> Void
     let rerouteActiveRoute: (RoutePoint, Double) async -> Bool
     @State private var showingMusicControls = false
     @State private var showingMusicLibrary = false
@@ -1391,11 +1558,14 @@ private struct RideDashboard: View {
                 coordinates: ride.trackCoordinates,
                 plannedRoute: routeCoordinates,
                 savedMarkers: mapMarkers,
+                allowsRouteEditing: routePlan?.supportsAutomaticRerouting == true,
                 currentCoordinate: ride.currentCoordinate,
                 speedKmh: ride.speedKmh,
                 courseDegrees: ride.courseDegrees,
                 bottomOverlayHeight: navigationProgress == nil ? 0 : 82,
-                onLongPress: presentMapActions
+                onLongPress: presentMapActions,
+                onRouteLineMove: insertIntermediateMapPoint,
+                onRouteMarkerMove: moveRouteMarker
             )
             .ignoresSafeArea()
 
@@ -2355,297 +2525,49 @@ struct SettingsView: View {
     ]
 
     var body: some View {
-        Form {
-            Section("Fahrräder") {
-                NavigationLink {
-                    BikeProfilesView(manager: bikeProfiles)
-                } label: {
-                    HStack(spacing: 12) {
-                        if let active = bikeProfiles.activeProfile {
-                            BikeSilhouetteView(kind: active.kind)
-                                .frame(width: 94, height: 58)
-                                .accessibilityHidden(true)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(active.name)
-                                    .font(.headline)
-                                Text(active.kind.title)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                        } else {
-                            Image(systemName: "bicycle")
-                                .font(.title2)
-                                .foregroundStyle(.orange)
-                            Text("Fahrradprofile anlegen")
-                        }
-                    }
-                }
-                if let active = bikeProfiles.activeProfile {
-                    LabeledContent(
-                        "Abroll-Durchmesser",
-                        value: String(format: "%.0f mm", active.wheelDiameterMillimeters)
-                    )
-                    LabeledContent(
-                        "Sensor-Radumfang",
-                        value: String(format: "%.0f mm", active.wheelCircumferenceMillimeters)
-                    )
-                }
-                Text("Das aktive Profil bestimmt den Radumfang für gekoppelte Geschwindigkeits- und Kadenzsensoren. Jedes Rad kann einen eigenen Typ, Namen und Abroll-Durchmesser erhalten.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+        List {
+            Section("Fahrt") {
+                settingsLink(
+                    title: "Fahrrad & Aufzeichnung",
+                    subtitle: "Profile, Radumfang und Auto-Pause",
+                    systemImage: "bicycle"
+                ) { bikeAndRecordingSettings }
+                settingsLink(
+                    title: "Cockpit",
+                    subtitle: "Datenfelder und Schriftgröße",
+                    systemImage: "rectangle.grid.2x2"
+                ) { cockpitSettings }
+                settingsLink(
+                    title: "Karte & Navigation",
+                    subtitle: "Kartenstil, Zoom, 3D und Führung",
+                    systemImage: "map.fill"
+                ) { mapAndNavigationSettings }
             }
-            Section("Aufzeichnung") {
-                Toggle("Auto-Pause", isOn: $rideAutoPauseEnabled)
-                if rideAutoPauseEnabled {
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack {
-                            Text("Pause unter")
-                            Spacer()
-                            Text(String(format: "%.1f km/h", rideAutoPauseSpeedKmh))
-                                .foregroundStyle(.secondary)
-                                .monospacedDigit()
-                        }
-                        Slider(value: $rideAutoPauseSpeedKmh, in: 1...8, step: 0.5)
-                    }
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack {
-                            Text("Verzögerung")
-                            Spacer()
-                            Text("\(Int(rideAutoPauseDelaySeconds)) s")
-                                .foregroundStyle(.secondary)
-                                .monospacedDigit()
-                        }
-                        Slider(value: $rideAutoPauseDelaySeconds, in: 3...30, step: 1)
-                    }
-                    Text("Stoppt die Fahrzeit erst nach anhaltendem Stillstand. Bewegung setzt die automatische Tagesfahrt selbstständig fort.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Text("Kein Startknopf nötig: Solange Streckenschmiede geöffnet ist oder im Hintergrund weiterläuft, werden die Fahrabschnitte eines Kalendertags automatisch in einer Tagesroute gesammelt.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+
+            Section("Fahrten & Inhalte") {
+                settingsLink(
+                    title: "Historie & Statistik",
+                    subtitle: "Fahrten, Auswertung und Rekorde",
+                    systemImage: "chart.bar.xaxis"
+                ) { historySettings }
+                settingsLink(
+                    title: "Strecken & Dateien",
+                    subtitle: "Ziele, Wegpunkte, Import, Export und Kamera",
+                    systemImage: "point.topleft.down.to.point.bottomright.curvepath"
+                ) { routesAndFilesSettings }
+                settingsLink(
+                    title: "Musik",
+                    subtitle: "Apple Music und Dateien/iCloud",
+                    systemImage: "music.note.list"
+                ) { musicSettings }
             }
-            Section("Historie") {
-                NavigationLink {
-                    RideStatisticsView(ride: ride)
-                } label: {
-                    Label("Statistik & Rekorde", systemImage: "chart.bar.xaxis")
-                }
-                NavigationLink {
-                    RideHistoryView(ride: ride)
-                } label: {
-                    Label("Tagesfahrten", systemImage: "clock.arrow.circlepath")
-                    Spacer()
-                    Text("\(ride.rideHistory.count)")
-                        .foregroundStyle(.secondary)
-                        .monospacedDigit()
-                }
-                if let latest = ride.rideHistory.first {
-                    LabeledContent(
-                        "Letzte Tagesfahrt",
-                        value: String(format: "%.1f km", latest.distanceMeters / 1_000)
-                    )
-                }
-                Text("Ein Kalendertag bleibt eine Fahrt. Die Historie wird lokal gespeichert; jede Tages-GPX kann einzeln geteilt werden.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Section("Cockpit") {
-                Picker("Datenfelder", selection: $rideCockpitFieldCount) {
-                    ForEach(CockpitConfiguration.allowedFieldCounts, id: \.self) { count in
-                        Text("\(count)").tag(count)
-                    }
-                }
-                .pickerStyle(.segmented)
-                Picker("Schriftgröße", selection: $rideCockpitTextSizeRaw) {
-                    ForEach(CockpitTextSize.allCases) { size in
-                        Text(size.title).tag(size.rawValue)
-                    }
-                }
-                .pickerStyle(.segmented)
-                Text("Für 1 Feld wird Groß, für 2 oder 4 Felder Mittel und für 6 oder 8 Felder Klein vorgeschlagen. Du kannst die Schriftgröße danach frei ändern; jedes Feld bleibt im Outdoor-Hauptbild antippbar.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Section("Fahrtkarte") {
-                Picker("Kartendarstellung", selection: $rideMapLayerRaw) {
-                    ForEach(availableMapLayers) { layer in
-                        Label(layer.title, systemImage: layer.systemImage)
-                            .tag(layer.rawValue)
-                    }
-                }
-                Toggle("Automatischer Zoom", isOn: $rideMapAutoZoom)
-                Toggle("Fahrtrichtung oben und Vorausblick", isOn: $rideMapHeadingUp)
-                Toggle("Geneigte 3D-Ansicht", isOn: $rideMap3DEnabled)
-                if rideMap3DEnabled {
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack {
-                            Text("3D-Neigung")
-                            Spacer()
-                            Text("\(Int(rideMapTiltDegrees))°")
-                                .foregroundStyle(.secondary)
-                                .monospacedDigit()
-                        }
-                        Slider(value: $rideMapTiltDegrees, in: 0...30, step: 5)
-                    }
-                }
-                Toggle("Verkehr auf Apple-Karten", isOn: $rideMapTrafficEnabled)
-                Text("Verkehrsdaten werden von MapKit auf Apple Karte, Satellit und Hybrid eingeblendet. OSM- und Fahrradkarten liefern keine Apple-Verkehrsebene.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Toggle("An geplante Straße kleben", isOn: $rideMapStickToRoute)
-                Text(rideMapStickToRoute
-                     ? "Nur der Kartenpfeil wird bis 50 m an die aktive Route angelegt. Aufzeichnung, Roh-GPS und Abweichungswarnung bleiben unverändert."
-                     : "Roh-GPS: Der Kartenpfeil wird nicht auf eine Nachbarstraße oder Route verschoben.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Toggle("Bei Abweichung neu berechnen", isOn: $automaticReroutingEnabled)
-                Text("Nach anhaltender Abweichung berechnet MapKit eine neue Apple-Fahrradroute ab der aktuellen Position. Noch nicht erreichte Zwischenziele bleiben erhalten; importierte GPX-Routen und die bisherige Route bei einem Fehler bleiben unverändert.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Toggle("Haptische Abweichungswarnung", isOn: $deviationHapticsEnabled)
-                Text("Das iPhone warnt beim Beginn einer bestätigten Routenabweichung und danach höchstens alle 30 Sekunden erneut. Einzelne ungenaue GPS-Punkte lösen weiterhin keine Warnung aus.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Toggle("Sprachansagen", isOn: $spokenGuidanceEnabled)
-                if spokenGuidanceEnabled {
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack {
-                            Text("Ansagelautstärke")
-                            Spacer()
-                            Text("\(Int(navigationSpeechVolume * 100)) %")
-                                .foregroundStyle(.secondary)
-                                .monospacedDigit()
-                        }
-                        Slider(value: $navigationSpeechVolume, in: 0.1...1, step: 0.1)
-                    }
-                    Toggle(
-                        "Andere Audiowiedergabe während Ansagen absenken",
-                        isOn: $navigationSpeechDucksOtherAudio
-                    )
-                    Text("Manöver werden einmal beim Annähern und einmal unmittelbar davor angesagt. Eine bestätigte Routenabweichung wird einmal gesprochen. Andere Musik wird nur mit dem zusätzlichen Schalter kurz abgesenkt.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 10) {
-                        ForEach(zoomPresets, id: \.0) { preset in
-                            Button {
-                                rideMapZoomMeters = preset.1
-                            } label: {
-                                VStack(spacing: 2) {
-                                    Text(preset.0)
-                                        .font(.subheadline.weight(.bold))
-                                    Text(preset.1 >= 1_000
-                                         ? String(format: "%.1f km", preset.1 / 1_000)
-                                         : String(format: "%.0f m", preset.1))
-                                        .font(.caption.monospacedDigit())
-                                }
-                                .frame(minWidth: 82, minHeight: 52)
-                            }
-                            .buttonStyle(.bordered)
-                            .tint(abs(rideMapZoomMeters - preset.1) < 1 ? .orange : .secondary)
-                        }
-                    }
-                }
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack {
-                        Text("Standard-Zoom")
-                        Spacer()
-                        Text(String(format: "%.2f km", rideMapZoomMeters / 1_000))
-                            .foregroundStyle(.secondary)
-                            .monospacedDigit()
-                    }
-                    Slider(value: $rideMapZoomMeters, in: 250...10_000, step: 250)
-                }
-                Text("Nah, Fahrt, Voraus und Übersicht sind handschuhtaugliche Presets. Der Positionspfeil liegt beim Folgen knapp über den unteren Kartenknöpfen, damit die Karte vor dir den größten Raum erhält.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                if RideMapLayer.openCycleMapKey == nil {
-                    Text("OpenCycleMap erscheint erst mit einem gültigen Thunderforest-Schlüssel. Apple Karte, Satellit, Hybrid, OpenStreetMap und CyclOSM sind direkt wählbar.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            Section("Strecken & Dateien") {
-                if let route = activeRoute, !route.intermediatePoints.isEmpty {
-                    NavigationLink {
-                        IntermediateRouteManagerView(
-                            routePlan: $activeRoute,
-                            onReplace: replaceIntermediatePoints
-                        )
-                    } label: {
-                        Label("Zwischenziele verwalten", systemImage: "arrow.up.arrow.down.circle")
-                        Spacer()
-                        Text("\(route.intermediatePoints.count)")
-                            .foregroundStyle(.secondary)
-                            .monospacedDigit()
-                    }
-                }
-                NavigationLink {
-                    WaypointManagerView(
-                        markers: $mapMarkers,
-                        onRename: renameWaypoint,
-                        onDelete: deleteWaypoint
-                    )
-                } label: {
-                    Label("Wegpunkte verwalten", systemImage: "mappin.and.ellipse")
-                    Spacer()
-                    Text("\(mapMarkers.filter { $0.kind == .waypoint }.count)")
-                        .foregroundStyle(.secondary)
-                        .monospacedDigit()
-                }
-                Button(action: planRoute) {
-                    Label("Zielroute planen", systemImage: "point.topleft.down.to.point.bottomright.curvepath")
-                }
-                Button(action: importRoute) {
-                    Label("GPX, TCX oder CSV importieren", systemImage: "square.and.arrow.down")
-                }
-                if hasActiveRoute {
-                    Button(role: .destructive, action: clearRoute) {
-                        Label("Navigation beenden", systemImage: "xmark.circle")
-                    }
-                }
-                Button(action: openCameraSync) {
-                    Label("DJI Action 5 Pro synchronisieren", systemImage: "qrcode.viewfinder")
-                }
-                Button {
-                    ride.prepareDailyExport()
-                } label: {
-                    Label("Tages-GPX vorbereiten", systemImage: "doc.badge.gearshape")
-                }
-                if let url = ride.exportURL {
-                    ShareLink(item: url) {
-                        Label("Tages-GPX teilen", systemImage: "square.and.arrow.up")
-                    }
-                }
-                Text(ride.status)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Section("Musik") {
-                Toggle("Musiksteuerung im Outdoor-Cockpit", isOn: $rideMusicControlsEnabled)
-                if rideMusicControlsEnabled {
-                    AppleMusicSettingsView()
-                    LocalAudioSettingsView()
-                    Text("Im Outdoor-Cockpit bleibt nur ein kleiner Musikknopf sichtbar. Apple Music oder der gewählte Dateien-/iCloud-Ordner verwenden dieselbe schmale Seitensteuerung; Quelle und Titel erscheinen im Blatt von unten.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    LabeledContent("Spotify", value: "Adapter geplant")
-                    LabeledContent("Amazon Music", value: "Freigabe erforderlich")
-                } else {
-                    Text("Ausgeschaltet: Auf der Fahrtkarte erscheinen keine Musikdaten oder Musikknöpfe.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            Section("Streckenschmiede") {
-                NavigationLink {
-                    ChangelogView()
-                } label: {
-                    Label("Ausführliches Changelog", systemImage: "list.bullet.rectangle")
-                }
-                LabeledContent("Version", value: appVersionDisplay)
+
+            Section("App") {
+                settingsLink(
+                    title: "Über Streckenschmiede",
+                    subtitle: "Version und ausführliches Changelog",
+                    systemImage: "info.circle"
+                ) { aboutSettings }
             }
         }
         .navigationTitle("Einstellungen")
@@ -2669,6 +2591,339 @@ struct SettingsView: View {
                 fieldCount: count
             ).rawValue
         }
+    }
+
+    private func settingsLink<Destination: View>(
+        title: String,
+        subtitle: String,
+        systemImage: String,
+        @ViewBuilder destination: () -> Destination
+    ) -> some View {
+        NavigationLink(destination: destination()) {
+            Label {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title)
+                        .font(.headline)
+                    Text(subtitle)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            } icon: {
+                Image(systemName: systemImage)
+                    .font(.title3)
+                    .foregroundStyle(.orange)
+                    .frame(width: 28)
+            }
+            .padding(.vertical, 4)
+        }
+    }
+
+    private var bikeAndRecordingSettings: some View {
+        Form {
+            Section("Fahrräder") {
+                NavigationLink {
+                    BikeProfilesView(manager: bikeProfiles)
+                } label: {
+                    HStack(spacing: 12) {
+                        if let active = bikeProfiles.activeProfile {
+                            BikeSilhouetteView(kind: active.kind)
+                                .frame(width: 94, height: 58)
+                                .accessibilityHidden(true)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(active.name).font(.headline)
+                                Text(active.kind.title)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        } else {
+                            Image(systemName: "bicycle")
+                                .font(.title2)
+                                .foregroundStyle(.orange)
+                            Text("Fahrradprofile anlegen")
+                        }
+                    }
+                }
+                if let active = bikeProfiles.activeProfile {
+                    LabeledContent(
+                        "Abroll-Durchmesser",
+                        value: String(format: "%.0f mm", active.wheelDiameterMillimeters)
+                    )
+                    LabeledContent(
+                        "Sensor-Radumfang",
+                        value: String(format: "%.0f mm", active.wheelCircumferenceMillimeters)
+                    )
+                }
+                Text("Das aktive Profil bestimmt den Radumfang für gekoppelte Geschwindigkeits- und Kadenzsensoren.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Section("Aufzeichnung") {
+                Toggle("Auto-Pause", isOn: $rideAutoPauseEnabled)
+                if rideAutoPauseEnabled {
+                    VStack(alignment: .leading, spacing: 8) {
+                        LabeledContent(
+                            "Pause unter",
+                            value: String(format: "%.1f km/h", rideAutoPauseSpeedKmh)
+                        )
+                        Slider(value: $rideAutoPauseSpeedKmh, in: 1...8, step: 0.5)
+                    }
+                    VStack(alignment: .leading, spacing: 8) {
+                        LabeledContent("Verzögerung", value: "\(Int(rideAutoPauseDelaySeconds)) s")
+                        Slider(value: $rideAutoPauseDelaySeconds, in: 3...30, step: 1)
+                    }
+                    Text("Stoppt die Fahrzeit erst nach anhaltendem Stillstand. Bewegung setzt die automatische Tagesfahrt selbstständig fort.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Text("Die Fahrt wird ohne großen Startknopf automatisch fortgeführt und lokal gesichert.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .navigationTitle("Fahrrad & Aufzeichnung")
+    }
+
+    private var cockpitSettings: some View {
+        Form {
+            Section("Datenfelder") {
+                Picker("Anzahl", selection: $rideCockpitFieldCount) {
+                    ForEach(CockpitConfiguration.allowedFieldCounts, id: \.self) { count in
+                        Text("\(count)").tag(count)
+                    }
+                }
+                .pickerStyle(.segmented)
+                Picker("Schriftgröße", selection: $rideCockpitTextSizeRaw) {
+                    ForEach(CockpitTextSize.allCases) { size in
+                        Text(size.title).tag(size.rawValue)
+                    }
+                }
+                .pickerStyle(.segmented)
+                Text("Für 1 Feld wird Groß, für 2 oder 4 Felder Mittel und für 6 oder 8 Felder Klein vorgeschlagen. Jedes Feld bleibt im Outdoor-Hauptbild antippbar.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .navigationTitle("Cockpit")
+    }
+
+    private var mapAndNavigationSettings: some View {
+        Form {
+            Section("Kartendarstellung") {
+                Picker("Karte", selection: $rideMapLayerRaw) {
+                    ForEach(availableMapLayers) { layer in
+                        Label(layer.title, systemImage: layer.systemImage).tag(layer.rawValue)
+                    }
+                }
+                Toggle("Automatischer Zoom", isOn: $rideMapAutoZoom)
+                Toggle("Fahrtrichtung oben und Vorausblick", isOn: $rideMapHeadingUp)
+                Toggle("Geneigte 3D-Ansicht", isOn: $rideMap3DEnabled)
+                if rideMap3DEnabled {
+                    VStack(alignment: .leading, spacing: 8) {
+                        LabeledContent("3D-Neigung", value: "\(Int(rideMapTiltDegrees))°")
+                        Slider(value: $rideMapTiltDegrees, in: 0...30, step: 5)
+                    }
+                }
+                Toggle("Verkehr auf Apple-Karten", isOn: $rideMapTrafficEnabled)
+                Text("Apple-Verkehr gilt nur für Apple Karte, Satellit und Hybrid.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Toggle("An geplante Straße kleben", isOn: $rideMapStickToRoute)
+                Text(rideMapStickToRoute
+                     ? "Nur der sichtbare Pfeil wird bis 50 m an die aktive Route gelegt; Roh-GPS und Aufzeichnung bleiben unverändert."
+                     : "Roh-GPS bleibt sichtbar und wird nicht auf eine Nachbarstraße verschoben.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Section("Zoom") {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 10) {
+                        ForEach(zoomPresets, id: \.0) { preset in
+                            Button {
+                                rideMapZoomMeters = preset.1
+                            } label: {
+                                VStack(spacing: 2) {
+                                    Text(preset.0).font(.subheadline.weight(.bold))
+                                    Text(preset.1 >= 1_000
+                                         ? String(format: "%.1f km", preset.1 / 1_000)
+                                         : String(format: "%.0f m", preset.1))
+                                        .font(.caption.monospacedDigit())
+                                }
+                                .frame(minWidth: 82, minHeight: 52)
+                            }
+                            .buttonStyle(.bordered)
+                            .tint(abs(rideMapZoomMeters - preset.1) < 1 ? .orange : .secondary)
+                        }
+                    }
+                }
+                LabeledContent(
+                    "Standard-Zoom",
+                    value: String(format: "%.2f km", rideMapZoomMeters / 1_000)
+                )
+                Slider(value: $rideMapZoomMeters, in: 250...10_000, step: 250)
+            }
+            Section("Routenführung") {
+                Toggle("Bei Abweichung neu berechnen", isOn: $automaticReroutingEnabled)
+                Text("MapKit erhält noch nicht erreichte Zwischenziele. Importierte GPX-Routen und die alte Route bei einem Fehler bleiben unverändert.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Toggle("Haptische Abweichungswarnung", isOn: $deviationHapticsEnabled)
+                Toggle("Sprachansagen", isOn: $spokenGuidanceEnabled)
+                if spokenGuidanceEnabled {
+                    LabeledContent(
+                        "Ansagelautstärke",
+                        value: "\(Int(navigationSpeechVolume * 100)) %"
+                    )
+                    Slider(value: $navigationSpeechVolume, in: 0.1...1, step: 0.1)
+                    Toggle(
+                        "Andere Audiowiedergabe während Ansagen absenken",
+                        isOn: $navigationSpeechDucksOtherAudio
+                    )
+                }
+                Text("Ziel- und Zwischenzielmarker einer Apple-Route können direkt auf der Karte gehalten und verschoben werden; danach wird die gesamte Route neu berechnet.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            if RideMapLayer.openCycleMapKey == nil {
+                Section {
+                    Text("OpenCycleMap erscheint erst mit gültigem Thunderforest-Schlüssel. Apple, OSM und CyclOSM sind direkt wählbar.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .navigationTitle("Karte & Navigation")
+    }
+
+    private var historySettings: some View {
+        Form {
+            Section("Auswertung") {
+                NavigationLink {
+                    RideStatisticsView(ride: ride)
+                } label: {
+                    Label("Statistik & Rekorde", systemImage: "chart.bar.xaxis")
+                }
+                NavigationLink {
+                    RideHistoryView(ride: ride)
+                } label: {
+                    Label("Tagesfahrten", systemImage: "clock.arrow.circlepath")
+                    Spacer()
+                    Text("\(ride.rideHistory.count)")
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                }
+                if let latest = ride.rideHistory.first {
+                    LabeledContent(
+                        "Letzte Tagesfahrt",
+                        value: String(format: "%.1f km", latest.distanceMeters / 1_000)
+                    )
+                }
+            }
+        }
+        .navigationTitle("Historie & Statistik")
+    }
+
+    private var routesAndFilesSettings: some View {
+        Form {
+            Section("Aktive Route") {
+                if let route = activeRoute, !route.intermediatePoints.isEmpty {
+                    NavigationLink {
+                        IntermediateRouteManagerView(
+                            routePlan: $activeRoute,
+                            onReplace: replaceIntermediatePoints
+                        )
+                    } label: {
+                        Label("Zwischenziele verwalten", systemImage: "arrow.up.arrow.down.circle")
+                        Spacer()
+                        Text("\(route.intermediatePoints.count)")
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                    }
+                }
+                Button(action: planRoute) {
+                    Label("Zielroute planen", systemImage: "point.topleft.down.to.point.bottomright.curvepath")
+                }
+                if hasActiveRoute {
+                    Button(role: .destructive, action: clearRoute) {
+                        Label("Navigation beenden", systemImage: "xmark.circle")
+                    }
+                }
+            }
+            Section("Wegpunkte") {
+                NavigationLink {
+                    WaypointManagerView(
+                        markers: $mapMarkers,
+                        onRename: renameWaypoint,
+                        onDelete: deleteWaypoint
+                    )
+                } label: {
+                    Label("Wegpunkte verwalten", systemImage: "mappin.and.ellipse")
+                    Spacer()
+                    Text("\(mapMarkers.filter { $0.kind == .waypoint }.count)")
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                }
+            }
+            Section("Import & Export") {
+                Button(action: importRoute) {
+                    Label("GPX, TCX, FIT oder CSV importieren", systemImage: "square.and.arrow.down")
+                }
+                Button {
+                    ride.prepareDailyExport()
+                } label: {
+                    Label("Tages-GPX vorbereiten", systemImage: "doc.badge.gearshape")
+                }
+                if let url = ride.exportURL {
+                    ShareLink(item: url) {
+                        Label("Tages-GPX teilen", systemImage: "square.and.arrow.up")
+                    }
+                }
+                Text(ride.status)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Section("Kamera") {
+                Button(action: openCameraSync) {
+                    Label("DJI Action 5 Pro synchronisieren", systemImage: "qrcode.viewfinder")
+                }
+            }
+        }
+        .navigationTitle("Strecken & Dateien")
+    }
+
+    private var musicSettings: some View {
+        Form {
+            Section("Musiksteuerung") {
+                Toggle("Im Outdoor-Cockpit anzeigen", isOn: $rideMusicControlsEnabled)
+                if rideMusicControlsEnabled {
+                    AppleMusicSettingsView()
+                    LocalAudioSettingsView()
+                    Text("Apple Music oder der gewählte Dateien-/iCloud-Ordner verwenden dieselbe schmale Seitensteuerung.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    LabeledContent("Spotify", value: "Adapter geplant")
+                    LabeledContent("Amazon Music", value: "Freigabe erforderlich")
+                } else {
+                    Text("Auf der Fahrtkarte erscheinen keine Musikdaten oder Musikknöpfe.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .navigationTitle("Musik")
+    }
+
+    private var aboutSettings: some View {
+        Form {
+            Section("Streckenschmiede") {
+                NavigationLink {
+                    ChangelogView()
+                } label: {
+                    Label("Ausführliches Changelog", systemImage: "list.bullet.rectangle")
+                }
+                LabeledContent("Version", value: appVersionDisplay)
+            }
+        }
+        .navigationTitle("Über Streckenschmiede")
     }
 
     private var appVersionDisplay: String {

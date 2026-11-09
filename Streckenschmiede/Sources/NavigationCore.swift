@@ -696,6 +696,20 @@ enum RouteIntermediatePlanner {
         return updated
     }
 
+    static func inserting(
+        _ intermediate: RoutePoint,
+        at insertionIndex: Int,
+        in intermediates: [RoutePoint]
+    ) -> [RoutePoint]? {
+        guard intermediates.count < RideRoutePlan.maximumIntermediatePoints,
+              (0...intermediates.count).contains(insertionIndex) else {
+            return nil
+        }
+        var updated = intermediates
+        updated.insert(intermediate, at: insertionIndex)
+        return updated
+    }
+
     static func removing(
         _ intermediates: [RoutePoint],
         at index: Int

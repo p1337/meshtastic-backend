@@ -106,6 +106,16 @@ Kostenentscheidung:
   Apple-Fahrradabschnitte ab der aktuellen GPS-Position neu; erst danach werden
   Route und passend nummerierte Marker gespeichert. Ziel und unabhängige
   Wegpunkte bleiben unverändert.
+- Dieselbe Zwischenziellogik ist direkt an die sichtbare Linie gebunden:
+  Halten und Ziehen einer aktiven Apple-Fahrradroute zeigt einen temporären
+  Durchgangspunkt und ergänzt ihn beim Loslassen an der gegriffenen Position
+  der Routenreihenfolge als Zwischenziel.
+  Vorhandene Ziel- und Zwischenzielmarker sind ebenfalls verschiebbar. Die
+  Vorschau wird zunächst zurückgesetzt; nur eine erfolgreiche vollständige
+  Neuberechnung und atomare Speicherung veröffentlicht die neue Geometrie.
+  GPX-Linien bleiben unverändert. Wird ein anderes Ziel gewählt, werden alle
+  alten Zielmarker entfernt, alle geordneten Zwischenziele und unabhängigen
+  Wegpunkte bleiben erhalten und MapKit berechnet die Route zum neuen Ziel.
 - Die sichtbare Abweichungswarnung verlangt mindestens zehn Sekunden mit
   mehreren monotonen GPS-Messungen außerhalb 60 Metern. Innerhalb 40 Metern
   wird sie gelöscht; diese Hysterese verhindert Flackern. Eine GPS-Lücke über

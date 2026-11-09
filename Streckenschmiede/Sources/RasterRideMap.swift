@@ -35,12 +35,15 @@ struct RasterRideMap: UIViewRepresentable {
     let coordinates: [CLLocationCoordinate2D]
     let plannedRoute: [CLLocationCoordinate2D]
     let savedMarkers: [SavedMapMarker]
+    let allowsRouteEditing: Bool
     let currentCoordinate: CLLocationCoordinate2D?
     let courseDegrees: Double?
     let cameraTarget: RasterCameraTarget?
     let cameraRevision: Int
     let showsTraffic: Bool
     let onLongPress: (CLLocationCoordinate2D) -> Void
+    let onRouteLineMove: (CLLocationCoordinate2D, Int) -> Void
+    let onRouteMarkerMove: (UUID, CLLocationCoordinate2D) -> Void
     @Binding var followsPosition: Bool
 
     func makeCoordinator() -> Coordinator {
@@ -60,8 +63,9 @@ struct RasterRideMap: UIViewRepresentable {
             action: #selector(Coordinator.handleLongPress(_:))
         )
         longPress.minimumPressDuration = 0.65
-        longPress.allowableMovement = 18
+        longPress.allowableMovement = .greatestFiniteMagnitude
         longPress.cancelsTouchesInView = false
+        longPress.delegate = context.coordinator
         mapView.addGestureRecognizer(longPress)
         let compass = MKCompassButton(mapView: mapView)
         compass.compassVisibility = .visible
@@ -85,7 +89,7 @@ struct RasterRideMap: UIViewRepresentable {
         context.coordinator.applyCameraIfNeeded(on: mapView)
     }
 
-    final class Coordinator: NSObject, MKMapViewDelegate {
+    final class Coordinator: NSObject, MKMapViewDelegate, UIGestureRecognizerDelegate {
         var parent: RasterRideMap
         private var installedProviderID: String?
         private var tileOverlay: PolicyTileOverlay?
@@ -93,6 +97,9 @@ struct RasterRideMap: UIViewRepresentable {
         private var trackOverlay: MKPolyline?
         private var positionAnnotation: RidePositionAnnotation?
         private var markerAnnotations: [MapMarkerAnnotation] = []
+        private var routeDragAnnotation: RouteDragAnnotation?
+        private var isDraggingRouteLine = false
+        private var routeDragInsertionIndex = 0
         private var lastRouteSignature: Int?
         private var lastTrackCount = -1
         private var lastMarkerSignature: Int?
@@ -202,17 +209,130 @@ struct RasterRideMap: UIViewRepresentable {
         }
 
         @objc func handleLongPress(_ recognizer: UILongPressGestureRecognizer) {
-            guard recognizer.state == .began,
-                  let mapView = recognizer.view as? MKMapView else { return }
+            guard let mapView = recognizer.view as? MKMapView else { return }
+            let touchPoint = recognizer.location(in: mapView)
             let coordinate = mapView.convert(
-                recognizer.location(in: mapView),
+                touchPoint,
                 toCoordinateFrom: mapView
             )
             guard coordinate.latitude.isFinite,
                   coordinate.longitude.isFinite,
                   (-90...90).contains(coordinate.latitude),
                   (-180...180).contains(coordinate.longitude) else { return }
-            parent.onLongPress(coordinate)
+            switch recognizer.state {
+            case .began:
+                if let segmentIndex = plannedRouteSegment(near: touchPoint, on: mapView) {
+                    isDraggingRouteLine = true
+                    routeDragInsertionIndex = insertionIndex(
+                        atRouteSegment: segmentIndex,
+                        on: mapView
+                    )
+                    parent.followsPosition = false
+                    let annotation = RouteDragAnnotation(coordinate: coordinate)
+                    routeDragAnnotation = annotation
+                    mapView.addAnnotation(annotation)
+                } else {
+                    parent.onLongPress(coordinate)
+                }
+            case .changed:
+                routeDragAnnotation?.coordinate = coordinate
+            case .ended:
+                guard isDraggingRouteLine else { return }
+                finishRouteLineDrag(on: mapView, coordinate: coordinate, commit: true)
+            case .cancelled, .failed:
+                finishRouteLineDrag(on: mapView, coordinate: coordinate, commit: false)
+            default:
+                break
+            }
+        }
+
+        private func finishRouteLineDrag(
+            on mapView: MKMapView,
+            coordinate: CLLocationCoordinate2D,
+            commit: Bool
+        ) {
+            if let routeDragAnnotation { mapView.removeAnnotation(routeDragAnnotation) }
+            routeDragAnnotation = nil
+            guard isDraggingRouteLine else { return }
+            isDraggingRouteLine = false
+            if commit { parent.onRouteLineMove(coordinate, routeDragInsertionIndex) }
+        }
+
+        private func plannedRouteSegment(
+            near point: CGPoint,
+            on mapView: MKMapView
+        ) -> Int? {
+            guard parent.allowsRouteEditing, parent.plannedRoute.count > 1 else { return nil }
+            var previous = mapView.convert(parent.plannedRoute[0], toPointTo: mapView)
+            var best: (index: Int, distance: CGFloat)?
+            for (index, coordinate) in parent.plannedRoute.dropFirst().enumerated() {
+                let current = mapView.convert(coordinate, toPointTo: mapView)
+                let candidate = distance(point, toSegmentFrom: previous, to: current)
+                if best == nil || candidate < best!.distance {
+                    best = (index + 1, candidate)
+                }
+                previous = current
+            }
+            guard let best, best.distance <= 28 else { return nil }
+            return best.index
+        }
+
+        private func insertionIndex(atRouteSegment segmentIndex: Int, on mapView: MKMapView) -> Int {
+            let orderedIntermediates = parent.savedMarkers
+                .filter { $0.kind == .intermediate }
+                .sorted { $0.createdAt < $1.createdAt }
+            let earlierCount = orderedIntermediates.reduce(into: 0) { count, marker in
+                let coordinate = CLLocationCoordinate2D(
+                    latitude: marker.latitude,
+                    longitude: marker.longitude
+                )
+                let point = mapView.convert(coordinate, toPointTo: mapView)
+                if let markerSegment = nearestPlannedRouteSegment(to: point, on: mapView),
+                   markerSegment <= segmentIndex {
+                    count += 1
+                }
+            }
+            return min(earlierCount, orderedIntermediates.count)
+        }
+
+        private func nearestPlannedRouteSegment(to point: CGPoint, on mapView: MKMapView) -> Int? {
+            guard parent.plannedRoute.count > 1 else { return nil }
+            var previous = mapView.convert(parent.plannedRoute[0], toPointTo: mapView)
+            var best: (index: Int, distance: CGFloat)?
+            for (index, coordinate) in parent.plannedRoute.dropFirst().enumerated() {
+                let current = mapView.convert(coordinate, toPointTo: mapView)
+                let candidate = distance(point, toSegmentFrom: previous, to: current)
+                if best == nil || candidate < best!.distance {
+                    best = (index + 1, candidate)
+                }
+                previous = current
+            }
+            return best?.index
+        }
+
+        private func distance(_ point: CGPoint, toSegmentFrom start: CGPoint, to end: CGPoint) -> CGFloat {
+            let dx = end.x - start.x
+            let dy = end.y - start.y
+            let lengthSquared = (dx * dx) + (dy * dy)
+            guard lengthSquared > 0 else { return hypot(point.x - start.x, point.y - start.y) }
+            let projection = max(
+                0,
+                min(1, ((point.x - start.x) * dx + (point.y - start.y) * dy) / lengthSquared)
+            )
+            let nearest = CGPoint(x: start.x + projection * dx, y: start.y + projection * dy)
+            return hypot(point.x - nearest.x, point.y - nearest.y)
+        }
+
+        func gestureRecognizer(
+            _ gestureRecognizer: UIGestureRecognizer,
+            shouldReceive touch: UITouch
+        ) -> Bool {
+            var touchedView: UIView? = touch.view
+            while let view = touchedView {
+                if view is MKAnnotationView { return false }
+                touchedView = view.superview
+            }
+            return true
         }
 
         func applyCameraIfNeeded(on mapView: MKMapView) {
@@ -298,6 +418,23 @@ struct RasterRideMap: UIViewRepresentable {
         }
 
         func mapView(_ mapView: MKMapView, viewFor annotation: MKAnnotation) -> MKAnnotationView? {
+            if annotation is RouteDragAnnotation {
+                let identifier = "route-drag-preview"
+                let view = mapView.dequeueReusableAnnotationView(
+                    withIdentifier: identifier
+                ) as? MKMarkerAnnotationView ?? MKMarkerAnnotationView(
+                    annotation: annotation,
+                    reuseIdentifier: identifier
+                )
+                view.annotation = annotation
+                view.canShowCallout = false
+                view.markerTintColor = .systemOrange
+                view.glyphImage = UIImage(
+                    systemName: "point.topleft.down.to.point.bottomright.curvepath"
+                )
+                view.displayPriority = .required
+                return view
+            }
             if let mapMarker = annotation as? MapMarkerAnnotation {
                 let identifier = "saved-map-marker"
                 let view = mapView.dequeueReusableAnnotationView(
@@ -308,6 +445,8 @@ struct RasterRideMap: UIViewRepresentable {
                 )
                 view.annotation = annotation
                 view.canShowCallout = true
+                view.isDraggable = parent.allowsRouteEditing
+                    && mapMarker.marker.kind != .waypoint
                 switch mapMarker.marker.kind {
                 case .destination:
                     view.markerTintColor = .systemGreen
@@ -351,6 +490,35 @@ struct RasterRideMap: UIViewRepresentable {
             return view
         }
 
+        func mapView(
+            _ mapView: MKMapView,
+            annotationView view: MKAnnotationView,
+            didChange newState: MKAnnotationView.DragState,
+            fromOldState oldState: MKAnnotationView.DragState
+        ) {
+            guard let annotation = view.annotation as? MapMarkerAnnotation,
+                  annotation.marker.kind != .waypoint else { return }
+            switch newState {
+            case .starting:
+                parent.followsPosition = false
+                view.dragState = .dragging
+            case .ending:
+                let movedCoordinate = annotation.coordinate
+                annotation.coordinate = annotation.originalCoordinate
+                view.dragState = .none
+                guard movedCoordinate.latitude.isFinite,
+                      movedCoordinate.longitude.isFinite,
+                      (-90...90).contains(movedCoordinate.latitude),
+                      (-180...180).contains(movedCoordinate.longitude) else { return }
+                parent.onRouteMarkerMove(annotation.marker.id, movedCoordinate)
+            case .canceling:
+                annotation.coordinate = annotation.originalCoordinate
+                view.dragState = .none
+            default:
+                break
+            }
+        }
+
         private func updatePositionRotation(on mapView: MKMapView, view: MKAnnotationView? = nil) {
             guard let annotation = positionAnnotation,
                   let annotationView = view ?? mapView.view(for: annotation),
@@ -362,17 +530,28 @@ struct RasterRideMap: UIViewRepresentable {
     }
 }
 
+private final class RouteDragAnnotation: NSObject, MKAnnotation {
+    @objc dynamic var coordinate: CLLocationCoordinate2D
+
+    init(coordinate: CLLocationCoordinate2D) {
+        self.coordinate = coordinate
+    }
+}
+
 private final class MapMarkerAnnotation: NSObject, MKAnnotation {
     let marker: SavedMapMarker
     @objc dynamic var coordinate: CLLocationCoordinate2D
+    let originalCoordinate: CLLocationCoordinate2D
     var title: String? { marker.title }
 
     init(marker: SavedMapMarker) {
         self.marker = marker
-        coordinate = CLLocationCoordinate2D(
+        let coordinate = CLLocationCoordinate2D(
             latitude: marker.latitude,
             longitude: marker.longitude
         )
+        self.coordinate = coordinate
+        originalCoordinate = coordinate
     }
 }
 

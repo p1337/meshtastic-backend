@@ -107,6 +107,40 @@ enum MapMarkerStore {
         return updated
     }
 
+    static func replacingRouteMarkers(
+        destination: RoutePoint,
+        destinationTitle: String,
+        intermediates: [RoutePoint],
+        in markers: [SavedMapMarker],
+        now: Date = Date()
+    ) throws -> [SavedMapMarker] {
+        guard destinationTitle.count <= 200,
+              intermediates.count <= RideRoutePlan.maximumIntermediatePoints else {
+            throw storeError("Ungültige Routenmarkierungen")
+        }
+        let existingDestination = markers
+            .filter { $0.kind == .destination }
+            .sorted { $0.createdAt < $1.createdAt }
+            .first
+        let destinationMarker = SavedMapMarker(
+            id: existingDestination?.id ?? UUID(),
+            title: destinationTitle,
+            latitude: destination.latitude,
+            longitude: destination.longitude,
+            kind: .destination,
+            createdAt: existingDestination?.createdAt ?? now
+        )
+        let withoutRouteMarkers = markers.filter { $0.kind == .waypoint }
+        let withDestination = withoutRouteMarkers + [destinationMarker]
+        let updated = try replacingIntermediateMarkers(
+            with: intermediates,
+            in: withDestination + markers.filter { $0.kind == .intermediate },
+            now: now.addingTimeInterval(0.001)
+        )
+        try validate(updated)
+        return updated
+    }
+
     static func renamingWaypoint(
         id: UUID,
         to requestedTitle: String,

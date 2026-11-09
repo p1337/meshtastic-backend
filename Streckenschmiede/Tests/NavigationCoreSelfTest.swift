@@ -279,6 +279,24 @@ enum NavigationCoreSelfTest {
             orderedStops == [route[0], firstIntermediate, secondIntermediate, destination],
             "appending a waypoint preserves every earlier waypoint in order"
         )
+        let draggedIntermediate = RoutePoint(latitude: 48.0015, longitude: 9.0015)
+        navigationExpect(
+            RouteIntermediatePlanner.inserting(
+                draggedIntermediate,
+                at: 1,
+                in: [firstIntermediate, secondIntermediate]
+            ) == [firstIntermediate, draggedIntermediate, secondIntermediate],
+            "dragging a route segment inserts the point in that segment's route order"
+        )
+        let replacementDestination = RoutePoint(latitude: 48.004, longitude: 9.004)
+        navigationExpect(
+            RouteIntermediatePlanner.orderedStops(
+                origin: route[0],
+                intermediates: [firstIntermediate, secondIntermediate],
+                destination: replacementDestination
+            ) == [route[0], firstIntermediate, secondIntermediate, replacementDestination],
+            "replacing the destination keeps every intermediate and removes the old destination"
+        )
         let maximumIntermediates = Array(
             repeating: firstIntermediate,
             count: RideRoutePlan.maximumIntermediatePoints

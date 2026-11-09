@@ -88,6 +88,13 @@ Native iPhone- und später Apple-TV-App für Fahrradaufzeichnung und Indoor-Trai
   Einstellungen lassen sich die unabhängigen Wegpunkte mit Name und
   Koordinaten auflisten, umbenennen und bestätigt löschen, ohne die aktive
   Route zu verändern
+- Aktive Apple-Fahrradrouten lassen sich direkt formen: Die Routenlinie halten
+  und ziehen ergänzt an der Ablagestelle ein geordnetes Zwischenziel; Ziel- und
+  Zwischenzielmarker lassen sich ebenfalls verschieben. Erst eine vollständig
+  erfolgreiche Neuberechnung und atomare Speicherung übernimmt die Änderung.
+  Ein neu gewähltes Ziel ersetzt das alte Ziel, behält alle vorhandenen
+  Zwischenziele in ihrer Reihenfolge und lässt unabhängige Wegpunkte bestehen.
+  Importierte GPX-Linien werden nicht still umgeroutet
 - Live-Karte mit geplanter GPX-Linie, Fahrtrichtung/Vorausblick, eindeutigem
   Fadenkreuz-Zentrieren-Knopf und 84-Punkte-Handschuhsteuerung unten: Minus
   ganz links, Zentrieren mittig, Plus ganz rechts; separate Aktions- und
@@ -123,6 +130,10 @@ Native iPhone- und später Apple-TV-App für Fahrradaufzeichnung und Indoor-Trai
   rechts, unterhalb der Kartenknöpfe
 - Ein ausführliches Changelog mit Funktionsumfang, Referenzständen und ehrlich
   abgegrenzten offenen Hardware-/HealthKit-Aufgaben liegt in Einstellungen
+- Die Einstellungen verwenden eine native Kategorienübersicht statt einer
+  langen Einzelseite: Fahrrad/Aufzeichnung, Cockpit, Karte/Navigation,
+  Historie/Statistik, Strecken/Dateien, Musik und App-Informationen öffnen
+  jeweils eine eigene, thematisch begrenzte Seite
 - Optionale, standardmäßig ausgeschaltete Musiksteuerung. Sie kann nur in den
   Einstellungen aktiviert werden; im Outdoor-Cockpit bleibt danach nur ein
   kleiner Doppelnotenknopf, dessen Position aus der tatsächlichen Feldanzahl
