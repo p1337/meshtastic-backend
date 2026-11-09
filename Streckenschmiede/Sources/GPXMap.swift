@@ -10,6 +10,7 @@ import UniformTypeIdentifiers
 extension UTType {
     static let gpx = UTType(importedAs: "com.topografix.gpx", conformingTo: .xml)
     static let tcx = UTType(importedAs: "com.garmin.tcx", conformingTo: .xml)
+    static let fit = UTType(importedAs: "com.garmin.fit", conformingTo: .data)
 }
 
 struct LiveRideMap: View {

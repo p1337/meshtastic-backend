@@ -67,7 +67,9 @@ jobs:
           FIT_SDK_DIR=$(mktemp -d "$RUNNER_TEMP/garmin-fit-sdk.XXXXXX")
           npm install --prefix "$FIT_SDK_DIR" --no-save --ignore-scripts @garmin/fitsdk@21.217.0
           node Streckenschmiede/scripts/validate_fit.mjs "file://$FIT_SDK_DIR/node_modules/@garmin/fitsdk/src/index.js" "$RUNNER_TEMP/streckenschmiede-reference.fit"
-      - name: Test GPX TCX and CSV route import
+      - name: Test GPX TCX CSV and FIT route import
+        env:
+          FIT_FIXTURE_PATH: ${{ runner.temp }}/streckenschmiede-reference.fit
         run: |
           xcrun swiftc Streckenschmiede/Sources/GPXCodec.swift Streckenschmiede/Sources/RideFileExport.swift Streckenschmiede/Sources/RideFileImport.swift Streckenschmiede/Tests/RideFileImportSelfTest.swift -o "$RUNNER_TEMP/ride-file-import-tests"
           "$RUNNER_TEMP/ride-file-import-tests"

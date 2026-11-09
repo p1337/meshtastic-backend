@@ -722,7 +722,7 @@ struct MainView: View {
         }
         .fileImporter(
             isPresented: $importing,
-            allowedContentTypes: [.gpx, .tcx, .commaSeparatedText, .xml]
+            allowedContentTypes: [.gpx, .tcx, .fit, .commaSeparatedText, .xml]
         ) { result in
             do {
                 let url = try result.get()

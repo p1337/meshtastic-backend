@@ -40,6 +40,11 @@ targets:
             LSItemContentTypes:
               - com.garmin.tcx
               - public.comma-separated-values-text
+          - CFBundleTypeName: FIT-Fahrradfahrt
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes:
+              - com.garmin.fit
         UTImportedTypeDeclarations:
           - UTTypeIdentifier: com.topografix.gpx
             UTTypeDescription: GPS Exchange Format
@@ -59,9 +64,18 @@ targets:
                 - tcx
               public.mime-type:
                 - application/vnd.garmin.tcx+xml
+          - UTTypeIdentifier: com.garmin.fit
+            UTTypeDescription: Flexible and Interoperable Data Transfer Activity
+            UTTypeConformsTo:
+              - public.data
+            UTTypeTagSpecification:
+              public.filename-extension:
+                - fit
+              public.mime-type:
+                - application/vnd.ant.fit
     settings:
       PRODUCT_BUNDLE_IDENTIFIER: de.p1337.Streckenschmiede
-      MARKETING_VERSION: "2.33.0"
+      MARKETING_VERSION: "2.34.0"
       CURRENT_PROJECT_VERSION: "1"
       SWIFT_VERSION: "5.0"
       TARGETED_DEVICE_FAMILY: "1"

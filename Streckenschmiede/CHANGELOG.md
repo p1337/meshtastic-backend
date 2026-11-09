@@ -1,5 +1,22 @@
 # Streckenschmiede – Changelog
 
+## 2.34.0 – FIT-Fahrtenimport (Release-Kandidat)
+
+- Der gemeinsame Dateien-/Share-Sheet-Pfad akzeptiert nun auch `.fit`-
+  Activity-Dateien und überführt Standard-Records in dasselbe `GPXDocument`
+  wie GPX, TCX und CSV. Position, UTC, Höhe, Geschwindigkeit, Puls, Kadenz,
+  Leistung und Temperatur bleiben erhalten, soweit sie in Standardfeldern
+  vorhanden sind; FIT-Laps werden als getrennte Tracksegmente bewahrt.
+- Der eigene Decoder prüft Signatur, Grenzen, optionale Header-CRC und
+  verpflichtende Datei-CRC, versteht kleine und große Byte-Reihenfolge,
+  lokale Neudefinitionen, komprimierte Zeitstempel und verkettete FIT-Dateien.
+  Unbekannte Standardnachrichten und Developer-Felder werden anhand ihrer
+  Definition übersprungen und nicht als Messwerte erfunden.
+- Die App ist für `com.garmin.fit` registriert. Referenztests prüfen den
+  Export/Import-Roundtrip samt Sensoren und Segmenten sowie beschädigte und
+  strukturell ungültige Dateien. Signierter Build und reale Dateien von
+  Garmin/Wahoo/DJI sowie Share-Sheet-/iPhone-Abnahme stehen noch aus.
+
 ## 2.33.0 – FIT-Fahrtexport für DJI Mimo
 
 - Das Teilen-Menü der Fahrtdetails erzeugt neben GPX, TCX und CSV nun eine
