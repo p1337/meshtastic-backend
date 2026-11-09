@@ -11,8 +11,11 @@
   wird durch die temporäre Anpassung nicht überschrieben.
 - Die reine Kamera-Policy prüft hohe und niedrige Geschwindigkeiten, alle
   relevanten Nahbereiche, eine bereits engere Nutzerwahl sowie ungültige
-  Eingaben. Simulator-, Signatur-, OTA- und echte Navigationsfahrt-Abnahme
-  stehen für diesen Stand noch aus.
+  Eingaben. CI-Lauf 157 bestand außerdem Simulator, Geräte-Compile,
+  Apple-Signatur, IPA-Export und OTA-/Pages-Deployment. Der öffentliche
+  Wiederabruf bestätigte Version 2.39.0, Build 157, 4.863.889 Byte und SHA-256
+  `161fa13b1d6321fa784e9d9787f864e4dd120887c10897790fa68bf709583cc1`;
+  die echte Navigationsfahrt-Abnahme steht weiterhin aus.
 
 ## 2.38.0 – Display während einer Fahrt optional wachhalten
 

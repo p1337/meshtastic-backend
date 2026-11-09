@@ -964,6 +964,17 @@ Changelog, Manifest/dynamischen Installationslink, 4.862.749 Byte und SHA-256
 `1c923a5873c058ec6ae72b529c9334e8e3c71a282ef39998b47c7dd0b082d948`.
 Das tatsächliche Sperr-, OLED- und Akkuverhalten bleibt auf einem echten iPhone
 zu prüfen.
+Die geschwindigkeits- und manöverabhängige Auto-Zoom-Policy wurde in CI-Lauf
+157 für beide Geschwindigkeitsgrenzen, vier Annäherungsstufen, bereits engere
+Nutzerwahl und ungültige Distanzen geprüft. Simulator, Geräte-Compile, Archiv,
+Apple-Signierung, IPA-Export und Pages bestanden. Der öffentliche HTTPS-
+Wiederabruf bestätigte Version 2.39.0, Build 157, Bundle `de.p1337.LoRaLab`,
+eingebettetes Profil, Mach-O-Programm, CodeResources, Changelog,
+Drittanbieterhinweise, Manifest/dynamischen Installationslink, 4.863.889 Byte
+und SHA-256
+`161fa13b1d6321fa784e9d9787f864e4dd120887c10897790fa68bf709583cc1`.
+Die Kartenruhe und die Zoomübergänge vor realen Manövern bleiben auf einem
+echten iPhone zu prüfen.
 Der unsigned Geräte-Compile und das anschließende manuell signierte Archiv
 verwenden denselben temporären Derived-Data-Pfad. Dadurch bleibt der getrennte
 Compile-Nachweis erhalten, ohne auf dem langsamen Intel-Runner alle Release-
