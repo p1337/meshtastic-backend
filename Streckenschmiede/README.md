@@ -202,6 +202,12 @@ Native iPhone- und später Apple-TV-App für Fahrradaufzeichnung und Indoor-Trai
   Berechtigung, bestätigten Einzelbefehlen, Wertebereichsprüfung, fünf Sekunden
   Timeout, ERG, Widerstand, Steigung/Simulation, Pause und sichtbarem Not-Stopp;
   die reale Abnahme mit dem Van Rysel D100 steht noch aus
+- Drei strukturierte Indoor-Vorlagen für Grundlage, Sweet Spot und VO₂max mit
+  großer Restzeit, Schrittfolge, FTP-Leistung, Kadenz, Pause/Fortsetzen,
+  Überspringen und bestätigtem Stopp. ERG wird ausschließlich bei vorhandener
+  FTMS-Kontrolle und innerhalb des gemeldeten Trainerbereichs übertragen;
+  eigene/persistierte Pläne, Relaunch-Wiederherstellung und echte D100-Abnahme
+  fehlen noch
 - Wiederverwendeter, von BLE und FTMS getrennter Click-V2-Kern mit strengem
   Wire-Decoder, Batterie, zwei festen Controller-Zuordnungen, Entprellung,
   Langdruck, begrenztem Reconnect und bestätigungspflichtigen virtuellen
@@ -235,8 +241,9 @@ Native iPhone- und später Apple-TV-App für Fahrradaufzeichnung und Indoor-Trai
   FIT-Fahrtexport sind referenzgetestet, Videoimport, Vision-Erkennung, reale
   Driftkorrektur und DJI-Mimo-Abnahme fehlen noch
 - Offline-Vektorkarten/OSM-Fahrradstil, Komoot-Kontosync und freiwillige Gruppenpositionen; Grenzen und Providerentscheidung sind dokumentiert
-- Trainingsplan-Bibliothek, Geistfahrt gegen eine eigene gespeicherte Fahrt,
-  Apple-TV-App und Apple Look Around
+- Eigene/persistierte Trainingspläne mit Kalenderfortschritt, Geistfahrt gegen
+  eine eigene gespeicherte Fahrt, Apple-TV-App und Apple Look Around; drei
+  ausführbare, referenzgetestete Vorlagen sind vorhanden
 - Dunkle Live Activity für Lock Screen und Dynamic Island während einer Fahrt;
   die ActivityKit-/WidgetKit-Erweiterung ist geplant, aber noch nicht gebaut
 - Freiwillige Gruppenfahrt mit eigener zeitlich begrenzter Standortfreigabe;

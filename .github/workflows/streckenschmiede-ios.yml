@@ -101,6 +101,10 @@ jobs:
         run: |
           xcrun swiftc Streckenschmiede/Sources/BikeProfile.swift Streckenschmiede/Tests/BikeProfileSelfTest.swift -o "$RUNNER_TEMP/bike-profile-tests"
           "$RUNNER_TEMP/bike-profile-tests"
+      - name: Test structured indoor workout plans and interval timing
+        run: |
+          xcrun swiftc Streckenschmiede/Sources/IndoorWorkoutCore.swift Streckenschmiede/Tests/IndoorWorkoutCoreSelfTest.swift -o "$RUNNER_TEMP/indoor-workout-tests"
+          "$RUNNER_TEMP/indoor-workout-tests"
       - name: Test foreground and recording location modes
         run: |
           xcrun swiftc Streckenschmiede/Sources/LocationModePolicy.swift Streckenschmiede/Tests/LocationModePolicySelfTest.swift -o "$RUNNER_TEMP/location-mode-tests"
