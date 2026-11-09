@@ -20,8 +20,14 @@
   Cockpit, Karte/Navigation, Historie/Statistik, Strecken/Dateien, Musik und
   App-Informationen.
 - Referenztests prüfen den eindeutigen Zielaustausch, den Erhalt und die
-  Nummerierung aller Zwischenziele sowie unabhängiger Wegpunkte. Signierter
-  OTA-Nachweis und echte iPhone-Gestenabnahme stehen noch aus.
+  Nummerierung aller Zwischenziele sowie unabhängiger Wegpunkte. CI-Lauf 155
+  bestand Syntax, alle Referenztests, Simulator/App-Start, Geräte-Compile,
+  Archiv, Apple-Signatur, IPA-Export und Pages. Der erneute öffentliche Abruf
+  bestätigte 4.858.702 Byte, Version 2.37.0/Build 155, Bundle
+  `de.p1337.LoRaLab`, Profil, ausführbare App, CodeResources, Changelog,
+  Manifest/Installationslink und SHA-256
+  `0d972f76be2afe2d57456efb59f6c1320f2a96dd1e631b1c9dd66f940b0eb77d`.
+  Die echte iPhone-Gestenabnahme steht noch aus.
 
 ## 2.36.0 – eigene Indoor-Trainingspläne
 
@@ -37,8 +43,8 @@
   Vorlagen-ID-Kollisionen, beschädigte oder übergroße Dateien schlagen
   geschlossen fehl. Ein Referenztest prüft Roundtrip, Bearbeitung,
   Duplizierung, Löschung und Fehlerfälle.
-- Release-Kandidat; signierter OTA-Nachweis und reale iPhone-/D100-Abnahme
-  stehen noch aus.
+- CI-Lauf 154 bestand einschließlich Apple-Signatur und OTA-/Pages-
+  Veröffentlichung; reale iPhone-/D100-Abnahme steht noch aus.
 
 ## 2.35.0 – erste strukturierte Indoor-Trainings
 

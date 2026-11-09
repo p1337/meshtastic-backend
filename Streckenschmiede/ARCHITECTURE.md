@@ -928,6 +928,16 @@ CodeResources, Changelog, Manifest/Installationslink, 4.801.124 Byte und
 SHA-256
 `98a5f7a15e8235e8ed94767ff23aa23034a1ce29a08c929c5fc54a6c1ca90206`.
 Reale iPhone-Bedienung und FTMS-/D100-Zielwirkung bleiben offen.
+Die direkte Routenbearbeitung, der eindeutige Zielaustausch und die gegliederte
+Einstellungsnavigation wurden in CI-Lauf 155 mit allen Referenztests,
+Simulator/App-Start, Geräte-Compile, Archiv, Apple-Signierung, IPA-Export und
+Pages geprüft. Der öffentliche Wiederabruf bestätigte Version 2.37.0, Build
+155, Bundle `de.p1337.LoRaLab`, eingebettetes Profil, Mach-O-Programm,
+CodeResources, Changelog, Manifest/Installationslink, 4.858.702 Byte und
+SHA-256
+`0d972f76be2afe2d57456efb59f6c1320f2a96dd1e631b1c9dd66f940b0eb77d`.
+Das Ziehen der Route und ihrer Marker muss weiterhin auf einem echten iPhone
+abgenommen werden.
 Der unsigned Geräte-Compile und das anschließende manuell signierte Archiv
 verwenden denselben temporären Derived-Data-Pfad. Dadurch bleibt der getrennte
 Compile-Nachweis erhalten, ohne auf dem langsamen Intel-Runner alle Release-

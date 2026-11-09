@@ -280,18 +280,18 @@ Screenshot ausschließlich beim Upload ausfiel. Die lokale Screenshot-Datei
 wird weiterhin in das abschließende Pages-Paket aufgenommen; dessen Upload und
 die Signatur-/OTA-Prüfung bleiben releasekritisch.
 
-Version 2.35.0, Build 153 ist der aktuelle signierte Referenzstand. Der
-[Workflow](https://github.com/p1337/meshtastic-backend/actions/runs/42645553404)
+Version 2.37.0, Build 155 ist der aktuelle signierte Referenzstand. Der
+[Workflow](https://github.com/p1337/meshtastic-backend/actions/runs/42676851483)
 bestand einschließlich Simulator, Geräte-Compile, Archiv, Apple-Signatur,
 Export und Pages-Deployment. Der öffentliche Wiederabruf bestätigte Bundle
 `de.p1337.LoRaLab`, Version/Build, eingebettetes Profil, ausführbare App, die
-Größe 4.801.124 Byte und SHA-256
-`98a5f7a15e8235e8ed94767ff23aa23034a1ce29a08c929c5fc54a6c1ca90206`.
+Größe 4.858.702 Byte und SHA-256
+`0d972f76be2afe2d57456efb59f6c1320f2a96dd1e631b1c9dd66f940b0eb77d`.
 Die IPA enthält außerdem Changelog und Drittanbieterhinweise des
 wiederverwendeten Click-Kerns.
 Der veröffentlichte Outdoor-Screenshot wurde zusätzlich visuell geprüft:
 Kompass und Moduswahl stehen getrennt oben, das Quellen-Cockpit liegt frei,
-der Positionspfeil bleibt oberhalb der unteren Kartenknöpfe. Build 153 enthält
+der Positionspfeil bleibt oberhalb der unteren Kartenknöpfe. Build 155 enthält
 zusätzlich bis zu zwölf geordnete, einzeln sortier- und entfernbaren
 Zwischenziele, die Wegpunktverwaltung, den begrenzten Click-BLE-Transport und
 seine Diagnose-UI sowie den zustandsbehafteten Vorwärtsfortschritt an
@@ -316,6 +316,12 @@ Segment-, Sensor-, CRC- und Strukturfehlerfälle. Echte Garmin-/Wahoo-/DJI-
 Dateien, DJI-Mimo-/Drittanbieter-, Statistik-UI-,
 iCloud-, Hintergrund-, Sperrbildschirm-, Headset- und Navigationsansagen-
 Abnahme bleibt offen.
+
+Build 155 ergänzt referenzgetesteten eindeutigen Zielaustausch unter Erhalt
+aller Zwischenziele und unabhängiger Wegpunkte, direkte Routenlinien-/Marker-
+Bearbeitung mit geschlossener Fehlerbehandlung sowie die native gegliederte
+Einstellungsnavigation. Die Ziehgesten benötigen weiterhin eine echte
+iPhone-Abnahme.
 
 Die strukturierten Indoor-Vorlagen bestanden zusätzlich ihre Planvalidierung,
 FTP-Zielskalierung, Schrittübergänge über große Zeitsprünge, Pause/
