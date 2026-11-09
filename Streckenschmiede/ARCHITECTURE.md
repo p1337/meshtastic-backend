@@ -409,6 +409,20 @@ Cache. Löschen benötigt eine Bestätigung, validiert den sicheren Dateinamen u
 entfernt erst die GPX und anschließend atomar den Historieneintrag; bei einem
 Dateifehler darf kein falscher Erfolg angezeigt werden.
 
+Die erste Fahrtdetailstufe liest ebenfalls ausschließlich diese referenzierte
+GPX und erzeugt mit `RideDetailSeriesBuilder` eine begrenzte, neu ableitbare
+Diagrammreihe. Zeit und kumulierte Distanz sind umschaltbare gemeinsame
+X-Achsen; Höhe, Geschwindigkeit, Herzfrequenz, Kadenz und Leistung werden nur
+angezeigt, wenn die GPX echte Werte oder eine aus zwei gültig zeitgestempelten
+Punkten plausibel ableitbare Geschwindigkeit besitzt. Tracksegmentgrenzen
+werden nicht durch eine erfundene Distanz oder Geschwindigkeit verbunden,
+nicht monotone Zeiten laufen niemals rückwärts und Werte außerhalb defensiver
+Grenzen bleiben leer. Zusammenfassungen entstehen vor der auf 1.800 Punkte
+begrenzten Darstellung; Anfang und Ende bleiben erhalten. Die Karte verwendet
+höchstens 4.000 Koordinaten als UI-Ableitung. GPX und Archivmetadaten bleiben
+unverändert und können nach späteren Algorithmusänderungen neu ausgewertet
+werden.
+
 ## Musik und Audio
 
 Musik ist ein optionales, standardmäßig ausgeschaltetes Cockpit-Modul. Nur die
@@ -730,12 +744,25 @@ Changelog und die Background-Modi `location`, `bluetooth-central`, `audio`,
 Ordnerwahl, iCloud-On-Demand, Wiedergabe, Unterbrechung, Sperrbildschirm,
 Bluetooth-/Headsetbefehle und Zusammenspiel mit Navigationsansagen müssen auf
 dem echten iPhone geprüft werden.
+Die Fahrtdetailstufe wurde nach dem korrekt geschlossenen 60-Minuten-Timeout
+von Lauf 141 in CI-Lauf 142 mit der belegten 90-Minuten-Grenze vollständig
+referenzgetestet, im Simulator gestartet, für das Gerät kompiliert, archiviert,
+Apple-signiert und über Pages veröffentlicht. Der unabhängige HTTPS-Wiederabruf
+bestätigte Version 2.29.0, Build 142, Bundle `de.p1337.LoRaLab`, eingebettetes
+Profil, Mach-O-Programm, CodeResources, Changelog, Manifest/Installationslink,
+4.674.499 Byte und SHA-256
+`dd1c44856554bf22ce97402e88f0c5640149aa0167d868a694f2776dda8f0005`.
+Diagramm- und iCloud-Musikwiedergabe müssen weiterhin auf dem echten iPhone
+geprüft werden.
 Der unsigned Geräte-Compile und das anschließende manuell signierte Archiv
 verwenden denselben temporären Derived-Data-Pfad. Dadurch bleibt der getrennte
 Compile-Nachweis erhalten, ohne auf dem langsamen Intel-Runner alle Release-
-Objekte ein zweites Mal neu zu erzeugen. Das Job-Limit von 60 Minuten ist eine
-harte Fehlergrenze; ein Timeout gilt weiterhin als fehlgeschlagener Release und
-darf die letzte verifizierte Pages-Version nicht überschreiben.
+Objekte absichtlich ein zweites Mal neu zu erzeugen. Build 141 zeigte dennoch,
+dass Xcode den signierten Archive-Pfad nach erfolgreichem Simulator- und
+unsigned Geräte-Build länger als die bisherige 60-Minuten-Gesamtgrenze
+fortsetzen kann. Das Job-Limit beträgt deshalb 90 Minuten und bleibt eine harte
+Fehlergrenze; ein Timeout gilt weiterhin als fehlgeschlagener Release und darf
+die letzte verifizierte Pages-Version nicht überschreiben.
 
 1. reproduzierbarer Xcode-Projekt-/Paket-Build,
 2. Simulator-Smoke-Test ohne erfundene Hardwareergebnisse,

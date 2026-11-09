@@ -2717,6 +2717,13 @@ struct RideHistoryView: View {
                         }
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                        NavigationLink {
+                            RideDetailView(ride: ride, entry: entry)
+                        } label: {
+                            Label("Karte und Diagramme", systemImage: "chart.xyaxis.line")
+                                .font(.subheadline.weight(.semibold))
+                        }
+                        .tint(.orange)
                     }
                     .padding(.vertical, 5)
                 }

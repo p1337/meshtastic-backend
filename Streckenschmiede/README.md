@@ -23,7 +23,10 @@ Native iPhone- und später Apple-TV-App für Fahrradaufzeichnung und Indoor-Trai
   Karten-Vorschau mit orangefarbener GPX-Linie und Datenkarte. Abgeschlossene
   Einträge lassen sich nach Bestätigung transaktional samt GPX löschen; eine
   gerade laufende Fahrt bleibt geschützt. Mehrere ausdrücklich gestoppte
-  Fahrten desselben Tages erhalten getrennte IDs und GPX-Dateien
+  Fahrten desselben Tages erhalten getrennte IDs und GPX-Dateien. Aus beiden
+  Historienlisten öffnet eine Fahrtdetailansicht dieselbe GPX als interaktive
+  Karte und als umschaltbare Zeit-/Distanzdiagramme für Höhe, Tempo, Puls,
+  Trittfrequenz und Leistung; fehlende Sensorreihen werden nicht vorgetäuscht
 - Einstellbare GPS-Auto-Pause: Geschwindigkeit und Verzögerung sind wählbar,
   Wiederanfahren setzt automatisch fort, und eine manuelle Pause kann durch
   Bewegung niemals aufgehoben werden; reale Stop-and-go-Testfahrt steht aus
@@ -195,7 +198,8 @@ Native iPhone- und später Apple-TV-App für Fahrradaufzeichnung und Indoor-Trai
 - Zielnavigation mit Radweg-/Straßenprofilen, Apple-Fahrradrouting und OSM/Valhalla
 - Reale Abnahme der GPS-Aufzeichnung bei gesperrtem Display und nach einem
   erzwungenen App-/Telefonneustart
-- Persistente Fahrtenbibliothek
+- Vollständige benannte Fahrtenbibliothek mit Fotos, Korrektur und Backup; die
+  lokale Historie, Indoor-Kartenbibliothek und erste Diagrammdetails sind vorhanden
 - Benannte, segmentierte Strecken statt der derzeitigen Tagesfahrten sowie
   persistierte Sensorzusammenfassungen für die Indoor-Streckenbibliothek
 - Apple-Watch-Begleit-App, HealthKit-Workout/-Route und Übergabe an Apple Fitness
@@ -224,22 +228,25 @@ Workflow: `.github/workflows/streckenschmiede-ios.yml`
 Die Pipeline nutzt die vorhandene GitHub-Environment `apple-signing` mit `IOS_DISTRIBUTION_P12_BASE64`, `IOS_P12_PASSWORD` und `IOS_ADHOC_PROFILE_BASE64`. Bundle-ID und Team-ID werden aus dem bestehenden Profil übernommen; dadurch ersetzt die App die frühere Werkbeleg-/LoRaLab-Test-App. Nach Compiler-, Profil- und Signaturprüfung werden IPA, Manifest und Store gemeinsam über GitHub Pages veröffentlicht. Ein fehlgeschlagener Build überschreibt den letzten funktionierenden Store nicht.
 
 Geräte-Compile und signiertes Archiv teilen denselben temporären Derived-Data-
-Pfad. Zusammen mit dem 60-Minuten-Limit verhindert dies, dass die langsamen
+Pfad. Zusammen mit dem 90-Minuten-Limit verhindert dies, dass die langsamen
 Intel-Runner einen bereits erfolgreich kompilierten Stand nur wegen einer
 doppelten Release-Kompilierung kurz vor der Signatur abbrechen.
+Die Grenze wurde nach CI-Lauf 141 von 60 auf 90 Minuten angehoben: Der Lauf
+bestand Fahrtdetail-Referenztest, Simulator und unsigned Geräte-Compile, wurde
+aber erst während des noch laufenden signierten Archivs zeitlich abgebrochen.
 Der zusätzliche Screenshot- und unsigned Diagnose-Upload ist fehlertolerant,
 weil GitHubs separater Artefaktdienst in Build 112 nach erfolgreich erzeugtem
 Screenshot ausschließlich beim Upload ausfiel. Die lokale Screenshot-Datei
 wird weiterhin in das abschließende Pages-Paket aufgenommen; dessen Upload und
 die Signatur-/OTA-Prüfung bleiben releasekritisch.
 
-Version 2.28.0, Build 140 ist der aktuelle signierte Referenzstand. Der
-[Workflow](https://github.com/p1337/meshtastic-backend/actions/runs/42518718018)
+Version 2.29.0, Build 142 ist der aktuelle signierte Referenzstand. Der
+[Workflow](https://github.com/p1337/meshtastic-backend/actions/runs/42527522083)
 bestand einschließlich Simulator, Geräte-Compile, Archiv, Apple-Signatur,
 Export und Pages-Deployment. Der öffentliche Wiederabruf bestätigte Bundle
 `de.p1337.LoRaLab`, Version/Build, eingebettetes Profil, ausführbare App, die
-Größe 4.641.737 Byte und SHA-256
-`9fc51c43b30cb4789bc57425fbb886c25d3e15fef904eb9e49ed6895639514b2`.
+Größe 4.674.499 Byte und SHA-256
+`dd1c44856554bf22ce97402e88f0c5640149aa0167d868a694f2776dda8f0005`.
 Die IPA enthält außerdem Changelog und Drittanbieterhinweise des
 wiederverwendeten Click-Kerns.
 Der veröffentlichte Outdoor-Screenshot wurde zusätzlich visuell geprüft:
@@ -257,7 +264,8 @@ Mehrpunktnavigation-, GPX-App-zu-App-, Click-, D100- und Kamera-Hardwaretests
 bleiben offen. Der GPX-Kern bestand zusätzlich seine GPX-1.0/1.1-, Namespace-,
 Segment-, Metadaten-, Extension-, Fehler- und Roundtrip-Fälle. Der Dateien-/
 iCloud-Musikplayer bestand Format-, Pfad-, Deduplizierungs-, Sortier- und
-Grenztests sowie Simulator- und Geräte-Compile; echte iCloud-, Hintergrund-,
+Grenztests. Die Fahrtdetailreihen bestanden zusätzlich ihre Tracksegment-,
+Zeit-, Distanz-, Sensorgrenz- und Reduktionsfälle. Echte iCloud-, Hintergrund-,
 Sperrbildschirm-, Headset- und Navigationsansagen-Abnahme bleibt offen.
 
 Vor dem Gerätebuild startet die Pipeline zusätzlich die App auf einem iPhone-

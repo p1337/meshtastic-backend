@@ -69,6 +69,9 @@ Verbindlicher Gesamtumfang und Abnahmestatus: [TODO.md](TODO.md) · Technische Z
   damit der Countdown keinen festen Synchronisierungsfehler verursacht;
   atomare Notfall-Wiederherstellung, Distanz und Tages-GPX-Export; Planung,
   Import, Teilen und Kamera-Sync liegen außerhalb der störungsfreien Fahrkarte;
+  Fahrtdetails öffnen die gespeicherte GPX mit interaktiver Karte sowie
+  umschaltbaren Zeit-/Distanzdiagrammen für Höhe, Tempo, Puls, Kadenz und
+  Leistung, ohne fehlende Sensorwerte zu erfinden;
   ein ausführliches, versionsbezogenes Changelog ist direkt in den
   Einstellungen lesbar
 - **Indoor:** gleichzeitige BLE-Sensorverbindungen mit Puls, Tempo,
@@ -104,12 +107,16 @@ Jeder Push auf `streckenschmiede-ios` oder `master` mit App-/Workflow-
 4. Validiert Bundle-ID, Profil, Ablaufdatum und die tatsächliche Apple-Code-Signatur mit [package_release.py](Streckenschmiede/scripts/package_release.py).
 5. Generiert `index.html`, `Streckenschmiede.ipa`, `manifest.plist`, `release.json`; veröffentlicht das Paket mit GitHub Pages **nur nach erfolgreicher Signaturprüfung**.
 
-Der macOS-Build darf bis zu 60 Minuten laufen. Simulator, Geräte-Compile und
+Der macOS-Build darf bis zu 90 Minuten laufen. Simulator, Geräte-Compile und
 signiertes Archiv schwanken auf den bereitgestellten Intel-Runnern; das frühere
 45-Minuten-Limit hat Build 111 trotz erfolgreicher Syntax-, Unit-, Simulator-
 und Geräteprüfung während des erneut kompilierten Archivs abgebrochen. Das
 Archiv verwendet deshalb jetzt denselben Derived-Data-Pfad wie der unmittelbar
-vorherige Geräte-Compile und erhält zusätzlich genügend Zeitreserve.
+vorherige Geräte-Compile und erhält zusätzlich genügend Zeitreserve. Build 141
+bestand bereits alle neuen Fahrtdetailtests, den Simulatorstart und den
+unsigned Geräte-Compile, wurde aber nach 60 Minuten im noch laufenden signierten
+Archiv abgebrochen. Die 90-Minuten-Grenze ist die daraus abgeleitete harte
+Fehlergrenze; sie macht einen hängenden Build weiterhin sichtbar.
 Eigenständige Screenshot- und unsigned Diagnose-Artefakte sind dabei bewusst
 nicht releasekritisch: Build 112 hatte die Simulator-App und den Screenshot
 erfolgreich erzeugt, wurde aber allein durch einen vorübergehenden Timeout des
@@ -117,14 +124,14 @@ GitHub-Artefaktdienstes beim zusätzlichen Screenshot-Upload abgebrochen. Diese
 beiden Diagnose-Uploads dürfen den signierten Pfad deshalb nicht mehr stoppen.
 Das abschließende signierte OTA-/Pages-Paket bleibt weiterhin zwingend.
 
-Der aktuelle verifizierte Stand ist **Version 2.28.0, Build 140** aus
-[CI-Lauf 140](https://github.com/p1337/meshtastic-backend/actions/runs/42518718018).
+Der aktuelle verifizierte Stand ist **Version 2.29.0, Build 142** aus
+[CI-Lauf 142](https://github.com/p1337/meshtastic-backend/actions/runs/42527522083).
 Alle Syntax-, Unit-, Simulator-, unsigned Geräte-, Signatur-, Export-, OTA- und
 Pages-Schritte waren erfolgreich. Die danach erneut über HTTPS abgerufene IPA
-ist 4.641.737 Byte groß, enthält Bundle `de.p1337.LoRaLab`, Version `2.28.0`,
-Build `140`, eingebettetes Profil, ausführbare App, das Changelog und die
+ist 4.674.499 Byte groß, enthält Bundle `de.p1337.LoRaLab`, Version `2.29.0`,
+Build `142`, eingebettetes Profil, ausführbare App, das Changelog und die
 mitgelieferten Drittanbieterhinweise; ihr SHA-256
-`9fc51c43b30cb4789bc57425fbb886c25d3e15fef904eb9e49ed6895639514b2`
+`dd1c44856554bf22ce97402e88f0c5640149aa0167d868a694f2776dda8f0005`
 stimmt mit `release.json` überein. Manifest und dynamischer `itms-services`-
 Installationslink wurden ebenfalls erneut geprüft. Das ist ein Release- und
 Simulatornachweis einschließlich geordneter Zwischenziele, des Click-BLE-
@@ -132,8 +139,9 @@ Transports, kreuzungsfestem zustandsbehaftetem Routenfortschritt und geprüfter
 deutscher/englischer Manöversymbole, kontrollierter Apple-Neuberechnung und
 entprellter, auf höchstens 30 Sekunden begrenzter Abweichungshaptik sowie
 abschaltbarer, nicht wiederholender iPhone-Sprachführung und robust gefilterter
-GPS-Steigung, des referenzgetesteten GPX-1.0/1.1-Import-/Exportkerns und der
-lokalen Musikbibliotheksfilterung mit Background-Audio-Konfiguration,
+GPS-Steigung, des referenzgetesteten GPX-1.0/1.1-Import-/Exportkerns, der
+lokalen Dateien-/iCloud-Musikbibliothek mit Background-Audio-Konfiguration und
+der Fahrtdetailreihen mit Karten-/Zeit-/Distanzdiagrammen,
 noch keine reale iPhone-/GPX-App-zu-App-/Steigungs-/Abweichungs-/Haptik-/
 Audio-/iCloud-/Headset-/Click-/D100-Abnahme.
 

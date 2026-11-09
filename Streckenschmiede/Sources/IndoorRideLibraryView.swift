@@ -125,6 +125,15 @@ private struct IndoorRideCard: View {
                 metric(String(format: "↑%.0f · ↓%.0f m", entry.ascentMeters, entry.descentMeters), "Höhe")
             }
 
+            NavigationLink {
+                RideDetailView(ride: ride, entry: entry)
+            } label: {
+                Label("Karte und Diagramme", systemImage: "chart.xyaxis.line")
+                    .frame(maxWidth: .infinity, minHeight: 42)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(.orange)
+
             Button(role: .destructive, action: requestDeletion) {
                 Label("Fahrt und GPX löschen", systemImage: "trash")
                     .frame(maxWidth: .infinity, minHeight: 42)
