@@ -131,14 +131,14 @@ GitHub-Artefaktdienstes beim zusätzlichen Screenshot-Upload abgebrochen. Diese
 beiden Diagnose-Uploads dürfen den signierten Pfad deshalb nicht mehr stoppen.
 Das abschließende signierte OTA-/Pages-Paket bleibt weiterhin zwingend.
 
-Der aktuelle verifizierte Stand ist **Version 2.31.0, Build 146** aus
-[CI-Lauf 146](https://github.com/p1337/meshtastic-backend/actions/runs/42598924740).
+Der aktuelle verifizierte Stand ist **Version 2.32.0, Build 148** aus
+[CI-Lauf 148](https://github.com/p1337/meshtastic-backend/actions/runs/42606724581).
 Alle Syntax-, Unit-, Simulator-, unsigned Geräte-, Signatur-, Export-, OTA- und
 Pages-Schritte waren erfolgreich. Die danach erneut über HTTPS abgerufene IPA
-ist 4.728.633 Byte groß, enthält Bundle `de.p1337.LoRaLab`, Version `2.31.0`,
-Build `146`, eingebettetes Profil, ausführbare App, das Changelog und die
+ist 4.744.069 Byte groß, enthält Bundle `de.p1337.LoRaLab`, Version `2.32.0`,
+Build `148`, eingebettetes Profil, ausführbare App, das Changelog und die
 mitgelieferten Drittanbieterhinweise; ihr SHA-256
-`c632a3cf1a9503b3655fe46de9e95ff3e53c9c8d5af69d500218aa0a88f45cc9`
+`749a4a6099c585b0a3168ef0f9545f4594a33def40e5e870bb578f8ece2c5bb4`
 stimmt mit `release.json` überein. Manifest und dynamischer `itms-services`-
 Installationslink wurden ebenfalls erneut geprüft. Das ist ein Release- und
 Simulatornachweis einschließlich geordneter Zwischenziele, des Click-BLE-
@@ -150,14 +150,10 @@ GPS-Steigung, des referenzgetesteten GPX-1.0/1.1-Import-/Exportkerns, der
 lokalen Dateien-/iCloud-Musikbibliothek mit Background-Audio-Konfiguration und
 der Fahrtdetailreihen mit Karten-/Zeit-/Distanzdiagrammen sowie der
 referenzgetesteten Zeitraumstatistik und persönlichen Rekorde und des
-TCX-/CSV-Fahrtexports mit Segment-, Sensor-, Fehler-, XML- und atomaren
-Schreibfällen, noch keine reale iPhone-/GPX-/TCX-/CSV-App-zu-App-/Steigungs-/
+TCX-/CSV-Exports und -Imports mit Segment-, Namespace-, Sensor-, Roundtrip-,
+Fehler-, XML- und atomaren Schreibfällen, noch keine reale iPhone-/GPX-/TCX-/
+CSV-App-zu-App-/Steigungs-/
 Abweichungs-/Haptik-/Audio-/iCloud-/Headset-/Click-/D100-Abnahme.
-
-Der Quellstand 2.32.0 enthält zusätzlich den begrenzten TCX-/CSV-Routenimport
-mit Segment-, Namespace-, Sensor-, Export/Import-Roundtrip- und geschlossenen
-Fehlerfällen. Bis dessen Apple-signierter CI-/OTA-Pfad vollständig belegt ist,
-bleibt 2.31.0 Build 146 die öffentliche Installationsreferenz.
 
 Der Store soll unter [p1337.github.io/meshtastic-backend](https://p1337.github.io/meshtastic-backend/) erreichbar sein. Die Datei `index.html` im Branch allein veröffentlicht **keine** App.
 

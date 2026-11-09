@@ -15,9 +15,12 @@
   Schema, unplausiblen Werten oder unsortierten Indizes geschlossen fehl.
   Dateien bleiben auf 50 MB und 250.000 Punkte begrenzt.
 - Referenztests prüfen TCX-Activity/Course, Namespaces, Segmente, Sensorwerte,
-  CSV-Export/Import-Roundtrip und geschlossene Fehlerfälle. Signierter
-  Geräte-/OTA-Nachweis und echter Austausch mit Drittanbieter-Apps stehen für
-  diesen Entwicklungsstand noch aus; FIT bleibt offen.
+  CSV-Export/Import-Roundtrip und geschlossene Fehlerfälle. Öffentlicher
+  signierter Referenzstand: Version 2.32.0, Build 148 aus
+  [CI-Lauf 148](https://github.com/p1337/meshtastic-backend/actions/runs/42606724581),
+  4.744.069 Byte, SHA-256
+  `749a4a6099c585b0a3168ef0f9545f4594a33def40e5e870bb578f8ece2c5bb4`.
+  Echter Austausch mit Drittanbieter-Apps und FIT bleiben offen.
 
 ## 2.31.0 – TCX- und CSV-Fahrtexport
 
