@@ -34,6 +34,12 @@ targets:
             LSHandlerRank: Owner
             LSItemContentTypes:
               - com.topografix.gpx
+          - CFBundleTypeName: TCX- oder CSV-Fahrradroute
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes:
+              - com.garmin.tcx
+              - public.comma-separated-values-text
         UTImportedTypeDeclarations:
           - UTTypeIdentifier: com.topografix.gpx
             UTTypeDescription: GPS Exchange Format
@@ -44,9 +50,18 @@ targets:
                 - gpx
               public.mime-type:
                 - application/gpx+xml
+          - UTTypeIdentifier: com.garmin.tcx
+            UTTypeDescription: Training Center XML
+            UTTypeConformsTo:
+              - public.xml
+            UTTypeTagSpecification:
+              public.filename-extension:
+                - tcx
+              public.mime-type:
+                - application/vnd.garmin.tcx+xml
     settings:
       PRODUCT_BUNDLE_IDENTIFIER: de.p1337.Streckenschmiede
-      MARKETING_VERSION: "2.31.0"
+      MARKETING_VERSION: "2.32.0"
       CURRENT_PROJECT_VERSION: "1"
       SWIFT_VERSION: "5.0"
       TARGETED_DEVICE_FAMILY: "1"

@@ -673,7 +673,7 @@ struct MainView: View {
             let restored = try RoutePlanStore.load()
             _routePlan = State(initialValue: restored)
             _routeMessage = State(initialValue:
-                restored?.summary ?? "Noch keine GPX-Strecke importiert"
+                restored?.summary ?? "Noch keine Strecke importiert"
             )
         } catch {
             try? RoutePlanStore.clear()
@@ -720,10 +720,13 @@ struct MainView: View {
             }
             .toolbar(.hidden, for: .navigationBar)
         }
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.gpx, .xml]) { result in
+        .fileImporter(
+            isPresented: $importing,
+            allowedContentTypes: [.gpx, .tcx, .commaSeparatedText, .xml]
+        ) { result in
             do {
                 let url = try result.get()
-                importGPX(from: url, source: "Dateien")
+                importRouteFile(from: url, source: "Dateien")
             } catch {
                 routeMessage = "Import fehlgeschlagen: \(error.localizedDescription)"
             }
@@ -741,7 +744,7 @@ struct MainView: View {
             CameraSyncView(ride: ride)
         }
         .onOpenURL { url in
-            importGPX(from: url, source: "Geteilt")
+            importRouteFile(from: url, source: "Geteilt")
         }
         .alert(
             "Kartenaktion fehlgeschlagen",
@@ -915,9 +918,9 @@ struct MainView: View {
         }
     }
 
-    private func importGPX(from url: URL, source: String) {
+    private func importRouteFile(from url: URL, source: String) {
         do {
-            let document = try GPXParser.loadDocument(url)
+            let document = try RideRouteFileLoader.loadDocument(url)
             let coordinates = document.primaryRoutePoints.map {
                 CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude)
             }
@@ -926,10 +929,11 @@ struct MainView: View {
             let points = coordinates.map {
                 RoutePoint(latitude: $0.latitude, longitude: $0.longitude)
             }
-            let summary = "\(name) · \(coordinates.count) Punkte · \(source)"
+            let format = url.pathExtension.uppercased()
+            let summary = "\(name) · \(coordinates.count) Punkte · \(format) · \(source)"
             activateRoute(RideRoutePlan(
                 destinationName: name,
-                providerName: "GPX",
+                providerName: format.isEmpty ? "Datei" : format,
                 summary: summary,
                 distanceMeters: NavigationProgressEngine.routeLengthMeters(points),
                 expectedTravelTime: 0,
@@ -2585,7 +2589,7 @@ struct SettingsView: View {
                     Label("Zielroute planen", systemImage: "point.topleft.down.to.point.bottomright.curvepath")
                 }
                 Button(action: importRoute) {
-                    Label("GPX aus Dateien oder Share Sheet importieren", systemImage: "square.and.arrow.down")
+                    Label("GPX, TCX oder CSV importieren", systemImage: "square.and.arrow.down")
                 }
                 if hasActiveRoute {
                     Button(role: .destructive, action: clearRoute) {

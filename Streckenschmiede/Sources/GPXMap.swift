@@ -9,6 +9,7 @@ import UniformTypeIdentifiers
 
 extension UTType {
     static let gpx = UTType(importedAs: "com.topografix.gpx", conformingTo: .xml)
+    static let tcx = UTType(importedAs: "com.garmin.tcx", conformingTo: .xml)
 }
 
 struct LiveRideMap: View {
@@ -500,6 +501,22 @@ enum GPXParser {
         try loadDocument(url).primaryRoutePoints.map {
             CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude)
         }
+    }
+}
+
+enum RideRouteFileLoader {
+    static func loadDocument(_ url: URL) throws -> GPXDocument {
+        let granted = url.startAccessingSecurityScopedResource()
+        defer { if granted { url.stopAccessingSecurityScopedResource() } }
+        let values = try url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
+        guard values.isRegularFile != false else {
+            throw RideFileImportError.unsupportedFormat
+        }
+        if let fileSize = values.fileSize, fileSize > RideFileImporter.maximumByteCount {
+            throw RideFileImportError.fileTooLarge
+        }
+        let data = try Data(contentsOf: url)
+        return try RideFileImporter.decode(data, fileExtension: url.pathExtension)
     }
 }
 

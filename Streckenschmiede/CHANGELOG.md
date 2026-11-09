@@ -1,5 +1,24 @@
 # Streckenschmiede – Changelog
 
+## 2.32.0 – TCX- und CSV-Routenimport
+
+- Der vorhandene Dateiimport und „Öffnen mit“/Share Sheet akzeptieren neben
+  GPX nun auch TCX sowie das dokumentierte Streckenschmiede-CSV-Format. Alle
+  drei Formate enden im vorhandenen `GPXDocument`-Rohdatenpfad; Karte und
+  Navigation besitzen keinen zweiten Sonderweg.
+- TCX liest Activity- und Course-Tracks samt Segmentgrenzen, Zeit, Position,
+  Höhe, Herzfrequenz, Kadenz, Geschwindigkeit und Leistung. Namespace-Präfixe
+  werden unterstützt, ungültige Positionspunkte nicht als Route erfunden und
+  externe XML-Entitäten bleiben deaktiviert.
+- CSV importiert ausschließlich die stabile exportierte Spaltenfolge,
+  bewahrt Segmentgrenzen und optionale Sensorwerte und schlägt bei falschem
+  Schema, unplausiblen Werten oder unsortierten Indizes geschlossen fehl.
+  Dateien bleiben auf 50 MB und 250.000 Punkte begrenzt.
+- Referenztests prüfen TCX-Activity/Course, Namespaces, Segmente, Sensorwerte,
+  CSV-Export/Import-Roundtrip und geschlossene Fehlerfälle. Signierter
+  Geräte-/OTA-Nachweis und echter Austausch mit Drittanbieter-Apps stehen für
+  diesen Entwicklungsstand noch aus; FIT bleibt offen.
+
 ## 2.31.0 – TCX- und CSV-Fahrtexport
 
 - In den Fahrtdetails öffnet der Teilen-Knopf jetzt ein kompaktes Formatmenü:

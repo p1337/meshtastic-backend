@@ -315,7 +315,14 @@ Spalten für Segment/Punkt, UTC, Position, Höhe und alle bekannten
 Sensorfelder; fehlende Messungen bleiben leer. Beide Formate begrenzen
 Punktzahl und Größe, validieren Koordinaten und schreiben ausschließlich in
 einen normalisierten temporären Exportnamen. Sie verändern weder GPX noch
-Archiv. Import und FIT bleiben getrennte Folgestufen im `ImportExport`-Modul.
+Archiv. `RideFileImporter` liest TCX-Activities und -Courses mit Namespace-
+Präfixen, Trackgrenzen und bekannten Sensorfeldern sowie ausschließlich das
+dokumentierte CSV-Spaltenschema zurück in dasselbe `GPXDocument`. Der
+Security-Scoped Datei-/Share-Sheet-Pfad wählt anhand der Erweiterung und bei
+XML anhand der Wurzel; Karte und Navigation erhalten weiterhin nur das
+gemeinsame Dokumentmodell. TCX-/CSV-Dateien bleiben auf 50 MB und 250.000
+Punkte begrenzt, XML-Entitäten deaktiviert und unbekannte oder unplausible
+CSV-Schemata schlagen geschlossen fehl. FIT bleibt eine getrennte Folgestufe.
 
 Kartenanzeige und Routing sind getrennt. Apple MapKit bleibt die sichere Standarddarstellung. Eine OSM-Darstellung benötigt sichtbare Attribution und einen geeigneten Vector-Tile-Anbieter oder eigene Kacheln. Die öffentlichen `tile.openstreetmap.org`-Server erlauben kein Offline-Prefetch und bieten keine Verfügbarkeitsgarantie; deshalb werden sie nicht als Offline-Backend verwendet.
 

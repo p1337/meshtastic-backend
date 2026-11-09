@@ -72,7 +72,9 @@ Verbindlicher Gesamtumfang und Abnahmestatus: [TODO.md](TODO.md) · Technische Z
   Fahrtdetails öffnen die gespeicherte GPX mit interaktiver Karte sowie
   umschaltbaren Zeit-/Distanzdiagrammen für Höhe, Tempo, Puls, Kadenz und
   Leistung, ohne fehlende Sensorwerte zu erfinden; ihr kompaktes Teilen-Menü
-  exportiert dieselbe Rohdatei zusätzlich als begrenztes TCX oder CSV;
+  exportiert dieselbe Rohdatei zusätzlich als begrenztes TCX oder CSV; der
+  gemeinsame Datei-/Share-Sheet-Pfad importiert GPX, TCX und das stabile
+  Streckenschmiede-CSV-Schema wieder als Route;
   Statistik und persönliche Rekorde werten dieselbe lokale Historie für
   Woche, Monat, Jahr oder einen frei gewählten inklusiven Datumsbereich aus;
   Distanz, Fahrzeit, gewichtetes Durchschnittstempo, Maximum und Höhenmeter
@@ -151,6 +153,11 @@ referenzgetesteten Zeitraumstatistik und persönlichen Rekorde und des
 TCX-/CSV-Fahrtexports mit Segment-, Sensor-, Fehler-, XML- und atomaren
 Schreibfällen, noch keine reale iPhone-/GPX-/TCX-/CSV-App-zu-App-/Steigungs-/
 Abweichungs-/Haptik-/Audio-/iCloud-/Headset-/Click-/D100-Abnahme.
+
+Der Quellstand 2.32.0 enthält zusätzlich den begrenzten TCX-/CSV-Routenimport
+mit Segment-, Namespace-, Sensor-, Export/Import-Roundtrip- und geschlossenen
+Fehlerfällen. Bis dessen Apple-signierter CI-/OTA-Pfad vollständig belegt ist,
+bleibt 2.31.0 Build 146 die öffentliche Installationsreferenz.
 
 Der Store soll unter [p1337.github.io/meshtastic-backend](https://p1337.github.io/meshtastic-backend/) erreichbar sein. Die Datei `index.html` im Branch allein veröffentlicht **keine** App.
 
