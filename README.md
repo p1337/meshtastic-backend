@@ -134,14 +134,14 @@ GitHub-Artefaktdienstes beim zusätzlichen Screenshot-Upload abgebrochen. Diese
 beiden Diagnose-Uploads dürfen den signierten Pfad deshalb nicht mehr stoppen.
 Das abschließende signierte OTA-/Pages-Paket bleibt weiterhin zwingend.
 
-Der aktuelle verifizierte Stand ist **Version 2.33.0, Build 150** aus
-[CI-Lauf 150](https://github.com/p1337/meshtastic-backend/actions/runs/42615891341).
+Der aktuelle verifizierte Stand ist **Version 2.34.0, Build 152** aus
+[CI-Lauf 152](https://github.com/p1337/meshtastic-backend/actions/runs/42626712639).
 Alle Syntax-, Unit-, Simulator-, unsigned Geräte-, Signatur-, Export-, OTA- und
 Pages-Schritte waren erfolgreich. Die danach erneut über HTTPS abgerufene IPA
-ist 4.753.116 Byte groß, enthält Bundle `de.p1337.LoRaLab`, Version `2.33.0`,
-Build `150`, eingebettetes Profil, ausführbare App, das Changelog und die
+ist 4.761.833 Byte groß, enthält Bundle `de.p1337.LoRaLab`, Version `2.34.0`,
+Build `152`, eingebettetes Profil, ausführbare App, das Changelog und die
 mitgelieferten Drittanbieterhinweise; ihr SHA-256
-`1aca3a1ad82474311a33f13616066450c40ace41ae49e295a42f2e71154de7b4`
+`91d39da1e44b75670d064ed733aeaa63bd3949ac2dfda0201c2afcbd486bc1db`
 stimmt mit `release.json` überein. Manifest und dynamischer `itms-services`-
 Installationslink wurden ebenfalls erneut geprüft. Das ist ein Release- und
 Simulatornachweis einschließlich geordneter Zwischenziele, des Click-BLE-
@@ -156,7 +156,8 @@ referenzgetesteten Zeitraumstatistik und persönlichen Rekorde und des
 TCX-/CSV-Exports und -Imports mit Segment-, Namespace-, Sensor-, Roundtrip-,
 Fehler-, XML- und atomaren Schreibfällen sowie des FIT-Fahrtexports mit
 Struktur-/CRC-Prüfung und unabhängiger Dekodierung durch Garmins offizielles
-FIT JavaScript SDK, noch keine reale iPhone-/GPX-/TCX-/CSV-/FIT-App-zu-App-/
+FIT JavaScript SDK und des FIT-Imports mit CRC-, Segment-, Sensor- und
+Export/Import-Roundtrip-Prüfung, noch keine reale iPhone-/GPX-/TCX-/CSV-/FIT-App-zu-App-/
 DJI-Mimo-/Steigungs-/
 Abweichungs-/Haptik-/Audio-/iCloud-/Headset-/Click-/D100-Abnahme.
 

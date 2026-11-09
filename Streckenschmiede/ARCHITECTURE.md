@@ -853,6 +853,16 @@ Geräte-Compile, Archiv, Apple-Signierung, IPA-Export und Pages bestanden. Der
 Changelog, Manifest/Installationslink, 4.753.116 Byte und SHA-256
 `1aca3a1ad82474311a33f13616066450c40ace41ae49e295a42f2e71154de7b4`.
 Der reale FIT-Import in DJI Mimo und andere Drittanbieter-Apps bleibt offen.
+Der FIT-Activity-Import wurde in CI-Lauf 152 zusätzlich mit dem zuvor durch
+Garmins offizielles SDK validierten Referenzexport, Segment-/Sensor-Roundtrip,
+CRC- und Strukturfehlerfällen geprüft. Simulator, Geräte-Compile, Archiv,
+Apple-Signierung, IPA-Export und Pages bestanden. Der öffentliche Wiederabruf
+bestätigte Version 2.34.0, Build 152, Bundle `de.p1337.LoRaLab`, registrierten
+FIT-Dokumenttyp, eingebettetes Profil, Mach-O-Programm, CodeResources,
+Changelog, Manifest/Installationslink, 4.761.833 Byte und SHA-256
+`91d39da1e44b75670d064ed733aeaa63bd3949ac2dfda0201c2afcbd486bc1db`.
+Reale Garmin-/Wahoo-/DJI-Dateien und der iPhone-Share-Sheet-Austausch bleiben
+offen.
 Der unsigned Geräte-Compile und das anschließende manuell signierte Archiv
 verwenden denselben temporären Derived-Data-Pfad. Dadurch bleibt der getrennte
 Compile-Nachweis erhalten, ohne auf dem langsamen Intel-Runner alle Release-
