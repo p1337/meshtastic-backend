@@ -1030,6 +1030,21 @@ Changelog, Drittanbieterhinweise, Manifest/dynamischen Installationslink,
 `7b79a941b39c082d0c8350cc08c98589eda783b4e79402f6900fdf9941b0f6b3`.
 Echte Action-5-Pro-Dateien, Fotos-/OTG-Auswahl, Vision-QR-Erkennung und die
 dauerhafte Fahrtverknüpfung bleiben zu prüfen.
+
+Die optische Videoerkennung bleibt absichtlich begrenzt und deterministisch:
+`CameraVideoScanPlan` erzeugt höchstens 240 eindeutige Präsentationszeiten,
+prüft die ersten und letzten 15 Sekunden im Halbsekundentakt und verteilt das
+verbleibende Budget adaptiv über den Mittelteil. Damit werden die verbindlichen
+Start-/Endcodes zuverlässig gesucht, ohne ein mehrstündiges 4K-Video
+unkontrolliert vollständig zu dekodieren; optionale Checkpoints in sehr langen
+Clips sind Stichproben und werden nicht garantiert. `CameraVideoQRScanner`
+verwendet für jeden gefundenen Code unverändert `CameraSyncPayload` samt
+Prüfsumme, verwirft fremde Nutzdaten, dedupliziert die mehrsekündige Sichtung
+auf den frühesten PTS und hält verschiedene Fahrt-IDs getrennt.
+`CameraVideoQRScanResult` übergibt mindestens zwei Anker ausschließlich an den
+vorhandenen robusten `CameraSyncAlignment`-Kern und zeigt Offset, Drift,
+Restfehler und Prüfbedarf. Das Security-Scoped Original bleibt unverändert;
+eine dauerhafte Medienreferenz entsteht in dieser Einheit noch nicht.
 Der unsigned Geräte-Compile und das anschließende manuell signierte Archiv
 verwenden denselben temporären Derived-Data-Pfad. Dadurch bleibt der getrennte
 Compile-Nachweis erhalten, ohne auf dem langsamen Intel-Runner alle Release-

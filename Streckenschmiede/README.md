@@ -272,7 +272,10 @@ Native iPhone- und später Apple-TV-App für Fahrradaufzeichnung und Indoor-Trai
   optionale Kamerasteuerung; das QR-Nutzdatenformat, Drift-Rechenkern und der
   FIT-Fahrtexport sind referenzgetestet. Eine erste dateibasierte
   AVFoundation-Inspektion zeigt Dauer, Auflösung, Bildrate, Codec,
-  Aufnahmedatum und Timecode-Track ohne Kopie des Originals; Vision-Erkennung,
+  Aufnahmedatum und Timecode-Track ohne Kopie des Originals. Eine begrenzte
+  Vision-Suche prüft Anfang und Ende dicht sowie den Mittelteil in Stichproben,
+  validiert nur eigene QR-Nutzdaten, dedupliziert wiederholt gefilmte Codes und
+  zeigt bei mindestens zwei plausiblen Ankern Offset, Drift und Restfehler;
   dauerhafte Video-/Fahrtverknüpfung, reale Driftkorrektur und DJI-Mimo-Abnahme
   fehlen noch
 - Offline-Vektorkarten/OSM-Fahrradstil, Komoot-Kontosync und freiwillige Gruppenpositionen; Grenzen und Providerentscheidung sind dokumentiert

@@ -77,6 +77,10 @@ Verbindlicher Gesamtumfang und Abnahmestatus: [TODO.md](TODO.md) · Technische Z
   damit der Countdown keinen festen Synchronisierungsfehler verursacht; eine
   erste AVFoundation-Videoprüfung liest Dauer, Auflösung, Bildrate, Codec,
   Aufnahmedatum und Timecode-Track ohne Kopie oder Veränderung des Originals;
+  eine begrenzte Apple-Vision-Suche prüft Anfang und Ende dicht sowie den
+  Mittelteil in Stichproben, validiert ausschließlich das eigene QR-Format,
+  fasst wiederholt gefilmte Codes zusammen und berechnet aus mindestens zwei
+  plausiblen Ankern Offset und Drift;
   atomare Notfall-Wiederherstellung, Distanz und Tages-GPX-Export; Planung,
   Import, Teilen und Kamera-Sync liegen außerhalb der störungsfreien Fahrkarte;
   Fahrtdetails öffnen die gespeicherte GPX mit interaktiver Karte sowie

@@ -120,12 +120,23 @@ Qualitätsstufen:
    Apple-Signierung, IPA-Export und OTA-/Pages-Deployment. Der öffentliche
    Wiederabruf bestätigte Version 2.41.0, Build 160, 4.947.942 Byte und SHA-256
    `7b79a941b39c082d0c8350cc08c98589eda783b4e79402f6900fdf9941b0f6b3`.
-5. Vision-QR-Erkennung auf zeitlich begrenzten Videoframes.
+5. 🟡 Vision-QR-Erkennung prüft höchstens 240 zeitlich begrenzte Frames. Die
+   ersten und letzten 15 Sekunden werden im Halbsekundentakt, der Mittelteil
+   mit einem an die Videolänge angepassten Stichprobenabstand geprüft. Nur
+   Nutzdaten, die denselben strikten `CameraSyncPayload`-Validator bestehen,
+   werden zu Ankern. Wiederholte Sichtungen desselben Codes behalten den
+   frühesten Präsentationszeitpunkt; mehrere Fahrt-IDs werden getrennt und
+   verhindern eine stillschweigende Verknüpfung. Zwei oder mehr plausible
+   Anker werden direkt dem robusten Offset-/Drift-Fit übergeben. Scanplan,
+   Obergrenze, Deduplizierung und Fit sind referenzgetestet; echte
+   Action-5-Pro-Clips und schwierige Licht-/Winkelbedingungen fehlen.
 6. 🟡 `CameraSyncAlignment` passt mindestens zwei monotone Anker robust auf
    `rideTime = a × videoPTS + b`, meldet Offset, Drift in ppm, RMS und
    Ausreißer, lehnt gemischte/fehlgeordnete Anker geschlossen ab und markiert
    unplausible Drift oder Restfehler für manuelle Prüfung. Die manuelle
-   Feinjustierung sowie die Anbindung an AVFoundation/Vision fehlen noch.
+   Feinjustierung und dauerhafte Fahrtverknüpfung fehlen noch; die begrenzte
+   AVFoundation/Vision-Suche liefert bereits ihre validierten Anker an diesen
+   Rechenkern.
 7. Verknüpfte Wiedergabe: Kartenposition und Fahrwerte folgen dem Video.
 8. Optionaler gerenderter Daten-Overlay-Export; Originalvideo bleibt unverändert.
 9. Direkte Kamerasteuerung nur nach dokumentierter, rechtlich nutzbarer Schnittstelle und Hardwareabnahme.

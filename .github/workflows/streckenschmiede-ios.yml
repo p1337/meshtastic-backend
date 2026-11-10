@@ -169,6 +169,10 @@ jobs:
         run: |
           xcrun swiftc Streckenschmiede/Sources/CameraVideoInspectionCore.swift Streckenschmiede/Tests/CameraVideoInspectionSelfTest.swift -o "$RUNNER_TEMP/camera-video-inspection-tests"
           "$RUNNER_TEMP/camera-video-inspection-tests"
+      - name: Test bounded camera video QR scan policy
+        run: |
+          xcrun swiftc Streckenschmiede/Sources/CameraSyncPayload.swift Streckenschmiede/Sources/CameraSyncAlignment.swift Streckenschmiede/Sources/CameraVideoQRScanCore.swift Streckenschmiede/Tests/CameraVideoQRScanCoreSelfTest.swift -o "$RUNNER_TEMP/camera-video-qr-scan-tests"
+          "$RUNNER_TEMP/camera-video-qr-scan-tests"
       - name: Generate project
         working-directory: Streckenschmiede
         run: xcodegen generate
