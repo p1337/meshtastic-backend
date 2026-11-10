@@ -331,8 +331,7 @@ struct RideVideoPlaybackView: View {
                     get: { controller.manualOffsetCorrectionSeconds },
                     set: { controller.setManualOffsetCorrectionSeconds($0) }
                 ),
-                in: (-RideVideoLink.maximumManualOffsetCorrectionSeconds)
-                    ...RideVideoLink.maximumManualOffsetCorrectionSeconds,
+                in: (-RideVideoLink.maximumManualOffsetCorrectionSeconds)...RideVideoLink.maximumManualOffsetCorrectionSeconds,
                 step: 0.1
             )
             .tint(.orange)
