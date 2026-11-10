@@ -165,6 +165,10 @@ jobs:
         run: |
           xcrun swiftc Streckenschmiede/Sources/CameraSyncPayload.swift Streckenschmiede/Sources/CameraSyncAlignment.swift Streckenschmiede/Tests/CameraSyncAlignmentSelfTest.swift -o "$RUNNER_TEMP/camera-sync-alignment-tests"
           "$RUNNER_TEMP/camera-sync-alignment-tests"
+      - name: Test camera video inspection policy
+        run: |
+          xcrun swiftc Streckenschmiede/Sources/CameraVideoInspectionCore.swift Streckenschmiede/Tests/CameraVideoInspectionSelfTest.swift -o "$RUNNER_TEMP/camera-video-inspection-tests"
+          "$RUNNER_TEMP/camera-video-inspection-tests"
       - name: Generate project
         working-directory: Streckenschmiede
         run: xcodegen generate

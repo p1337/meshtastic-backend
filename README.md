@@ -74,7 +74,9 @@ Verbindlicher Gesamtumfang und Abnahmestatus: [TODO.md](TODO.md) · Technische Z
   Sekunden vor und hält den QR-Code danach nachweislich mindestens fünf
   Sekunden mit optionaler Maximalhelligkeit sichtbar. UTC und monotone
   Fahrtzeit werden erst beim tatsächlichen Beginn der QR-Belichtung erzeugt,
-  damit der Countdown keinen festen Synchronisierungsfehler verursacht;
+  damit der Countdown keinen festen Synchronisierungsfehler verursacht; eine
+  erste AVFoundation-Videoprüfung liest Dauer, Auflösung, Bildrate, Codec,
+  Aufnahmedatum und Timecode-Track ohne Kopie oder Veränderung des Originals;
   atomare Notfall-Wiederherstellung, Distanz und Tages-GPX-Export; Planung,
   Import, Teilen und Kamera-Sync liegen außerhalb der störungsfreien Fahrkarte;
   Fahrtdetails öffnen die gespeicherte GPX mit interaktiver Karte sowie

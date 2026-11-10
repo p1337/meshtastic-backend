@@ -1,5 +1,18 @@
 # Streckenschmiede – Changelog
 
+## 2.41.0 – Action-5-Pro-Video prüfen
+
+- Im Kamera-Sync kann jetzt eine Videodatei aus dem iOS-Dateiauswahldialog
+  geöffnet und ohne Kopie oder Veränderung mit AVFoundation geprüft werden.
+- Die App zeigt Dauer, orientierte Auflösung, nominelle Bildrate, Codec,
+  Dateigröße, Aufnahmedatum und einen vorhandenen Timecode-Track an.
+- Bei mehr als 60 fps oder fehlendem Timecode weist die App ausdrücklich auf
+  die erforderlichen Start-/End-QR-Anker hin. Ungültige Dauer, Bildrate,
+  Abmessungen oder unlesbare Dateien werden geschlossen abgelehnt.
+- Die reine Prüfpolicy besitzt Referenzfälle für Timecode, fehlenden Timecode,
+  120 fps und ungültige Metadaten. Vision-QR-Erkennung, dauerhafte
+  Fahrtverknüpfung und die echte Prüfung eines Action-5-Pro-Clips bleiben offen.
+
 ## 2.40.0 – OSM-Fahrradrouting mit Radwegprofilen
 
 - Der Zielplaner kann jetzt wahlweise Apple Fahrrad oder OSM-basiertes

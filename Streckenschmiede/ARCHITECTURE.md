@@ -738,6 +738,18 @@ Verbindliches erstes Modell ist die **DJI Osmo Action 5 Pro**. Die detaillierte 
 
 Primär wird das Video nach der Fahrt mit der unabhängig aufgezeichneten Streckenschmiede-Spur verbunden. Ein gefilmter Start-QR liefert den Zeitversatz; ein Endcode oder weitere Checkpoints ermöglichen eine lineare Driftkorrektur. AVFoundation-Timecode und Aufnahmemetadaten sind zusätzliche Anker. Der standardkonforme Cycling-FIT-Export ermöglicht den von DJI dokumentierten Import in Mimo; Protokollstruktur und Dekodierung werden automatisiert geprüft, der reale Mimo-Import bleibt offen.
 
+Die erste Videoeingangsstufe verwendet ausschließlich den iOS-Dateiauswahldialog
+und den zeitlich begrenzten Security-Scoped-Zugriff auf das gewählte Original.
+Sie kopiert oder verändert die Datei nicht. `CameraVideoInspector` liest mit
+AVFoundation Dauer, orientierte Abmessungen, nominelle Bildrate,
+Formatbeschreibung/Codec, gemeinsames Aufnahmedatum und vorhandene
+Timecode-Tracks; Dateigröße kommt aus dem Dateisystem. Der reine
+`CameraVideoInspection`-Kern begrenzt unplausible Metadaten und entscheidet
+sichtbar zwischen Timecode+QR, QR mangels Timecode und zwingendem QR-Pfad über
+60 fps. Eine dauerhafte Medienreferenz entsteht erst mit einem widerrufbaren
+Security-Scoped-Bookmark im späteren `RideVideoLink`; die Inspektion allein
+behauptet noch keine Fahrtverknüpfung oder erkannte QR-Anker.
+
 `CameraSyncPayload` ist der reine, UI-unabhängige Protokollkern. Version 1
 bildet Version, kanonische kleingeschriebene Fahrt-UUID, Ereignis, Sequenz,
 UTC mit Millisekunden, monotone Fahrtzeit sowie optionale E7-Koordinaten und

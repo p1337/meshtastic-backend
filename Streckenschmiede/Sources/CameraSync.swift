@@ -4,6 +4,7 @@ import CoreLocation
 import Foundation
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 private enum CameraQRCodeGenerator {
     static let context = CIContext(options: [.useSoftwareRenderer: false])
@@ -28,6 +29,10 @@ struct CameraSyncView: View {
     @State private var payload: CameraSyncPayload?
     @State private var qrImage: UIImage?
     @State private var showingFullscreenCode = false
+    @State private var importingVideo = false
+    @State private var inspectingVideo = false
+    @State private var videoInspection: CameraVideoInspection?
+    @State private var videoInspectionError: String?
 
     var body: some View {
         NavigationStack {
@@ -111,6 +116,42 @@ struct CameraSyncView: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(.orange)
+
+                    Divider()
+
+                    VStack(alignment: .leading, spacing: 12) {
+                        Label("Action-5-Pro-Video prüfen", systemImage: "video.badge.magnifyingglass")
+                            .font(.headline)
+
+                        Text("Liest Dauer, Bildrate, Auflösung, Aufnahmedatum und einen vorhandenen Timecode-Track direkt aus der gewählten Datei. Das Originalvideo wird nicht kopiert oder verändert.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+
+                        Button {
+                            importingVideo = true
+                        } label: {
+                            Label("Video aus Fotos oder Dateien wählen", systemImage: "folder")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.bordered)
+                        .tint(.orange)
+                        .disabled(inspectingVideo)
+
+                        if inspectingVideo {
+                            HStack(spacing: 10) {
+                                ProgressView()
+                                    .tint(.orange)
+                                Text("Videometadaten werden geprüft …")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+
+                        if let videoInspection {
+                            CameraVideoInspectionCard(inspection: videoInspection)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .padding()
             }
@@ -147,6 +188,47 @@ struct CameraSyncView: View {
                     boostBrightness: boostBrightness
                 )
             }
+            .fileImporter(
+                isPresented: $importingVideo,
+                allowedContentTypes: [.movie, .mpeg4Movie, .quickTimeMovie]
+            ) { result in
+                switch result {
+                case let .success(url):
+                    inspectVideo(at: url)
+                case let .failure(error):
+                    videoInspectionError = error.localizedDescription
+                }
+            }
+            .alert(
+                "Video konnte nicht geprüft werden",
+                isPresented: Binding(
+                    get: { videoInspectionError != nil },
+                    set: { if !$0 { videoInspectionError = nil } }
+                )
+            ) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(videoInspectionError ?? "Unbekannter Fehler")
+            }
+        }
+    }
+
+    private func inspectVideo(at url: URL) {
+        inspectingVideo = true
+        videoInspection = nil
+        Task {
+            do {
+                let inspection = try await CameraVideoInspector.inspect(url: url)
+                await MainActor.run {
+                    videoInspection = inspection
+                    inspectingVideo = false
+                }
+            } catch {
+                await MainActor.run {
+                    videoInspectionError = error.localizedDescription
+                    inspectingVideo = false
+                }
+            }
         }
     }
 
@@ -168,6 +250,64 @@ struct CameraSyncView: View {
         } else {
             qrImage = nil
         }
+    }
+}
+
+private struct CameraVideoInspectionCard: View {
+    let inspection: CameraVideoInspection
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Text(inspection.fileName)
+                .font(.subheadline.weight(.semibold))
+                .lineLimit(1)
+
+            Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
+                row("Dauer", formatVideoDuration(inspection.durationSeconds))
+                row("Video", "\(inspection.widthPixels) × \(inspection.heightPixels) · \(formatFrameRate(inspection.nominalFrameRate)) fps")
+                row("Codec", inspection.codec ?? "Unbekannt")
+                row("Timecode", inspection.hasTimecodeTrack ? "Vorhanden" : "Nicht gefunden")
+                row("Dateigröße", ByteCountFormatter.string(fromByteCount: inspection.fileSizeBytes, countStyle: .file))
+                if let creationDate = inspection.creationDate {
+                    row("Aufnahme", creationDate.formatted(date: .abbreviated, time: .standard))
+                }
+            }
+            .font(.caption.monospacedDigit())
+
+            Label(inspection.syncReadiness.title, systemImage: readinessIcon)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(readinessColor)
+
+            Text(inspection.syncReadiness.detail)
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+
+            Text("QR-Erkennung und dauerhafte Fahrtverknüpfung folgen als getrennte, getestete Stufe.")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+        }
+        .padding(14)
+        .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(.white.opacity(0.12)))
+    }
+
+    @ViewBuilder
+    private func row(_ title: String, _ value: String) -> some View {
+        GridRow {
+            Text(title)
+                .foregroundStyle(.secondary)
+            Text(value)
+        }
+    }
+
+    private var readinessIcon: String {
+        inspection.syncReadiness == .timecodeAndQR
+            ? "checkmark.circle.fill"
+            : "qrcode.viewfinder"
+    }
+
+    private var readinessColor: Color {
+        inspection.syncReadiness == .timecodeAndQR ? .green : .orange
     }
 }
 
@@ -381,5 +521,20 @@ private func formatCameraDuration(_ milliseconds: Int64) -> String {
     let minutes = (totalSeconds % 3_600) / 60
     let seconds = totalSeconds % 60
     return String(format: "%02d:%02d:%02d", Int(hours), Int(minutes), Int(seconds))
+}
+
+private func formatVideoDuration(_ seconds: Double) -> String {
+    let totalSeconds = max(0, Int(seconds.rounded()))
+    let hours = totalSeconds / 3_600
+    let minutes = (totalSeconds % 3_600) / 60
+    let remainder = totalSeconds % 60
+    return String(format: "%02d:%02d:%02d", hours, minutes, remainder)
+}
+
+private func formatFrameRate(_ frameRate: Double) -> String {
+    if abs(frameRate.rounded() - frameRate) < 0.01 {
+        return String(format: "%.0f", frameRate)
+    }
+    return String(format: "%.2f", frameRate)
 }
 

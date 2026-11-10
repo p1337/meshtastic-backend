@@ -109,7 +109,13 @@ Qualitätsstufen:
    vorhanden. Struktur, CRC, Segment-Runden und Sensorwerte werden intern und
    durch Garmins offiziellen FIT JavaScript Decoder geprüft; echter Import in
    DJI Mimo mit dem Action-5-Pro-Workflow steht aus.
-4. Videoimport und AVFoundation-Metadaten-/Timecode-Inspektion.
+4. 🟡 Videoauswahl und AVFoundation-Metadaten-/Timecode-Inspektion lesen die
+   gewählte Datei über ihren Security-Scoped-Zugriff, ohne das Original zu
+   kopieren oder zu verändern. Dauer, orientierte Auflösung, nominelle
+   Bildrate, Codec, Dateigröße, Aufnahmedatum und vorhandene Timecode-Tracks
+   werden validiert und angezeigt. Mehr als 60 fps sowie fehlender Timecode
+   verlangen sichtbar den QR-Pfad. Reale Action-5-Pro-Clips, Fotos-Auswahl und
+   persistente Medienreferenzen stehen noch aus.
 5. Vision-QR-Erkennung auf zeitlich begrenzten Videoframes.
 6. 🟡 `CameraSyncAlignment` passt mindestens zwei monotone Anker robust auf
    `rideTime = a × videoPTS + b`, meldet Offset, Drift in ppm, RMS und
