@@ -14,6 +14,11 @@
 - Ein Foundation-Referenztest deckt automatische Wahl, Vorrang, Ausfall,
   deterministische Gleichstände, Speicherung und beschädigte Voreinstellungen
   ab. Die reale Abnahme mit mehreren gleichartigen BLE-Sensoren bleibt offen.
+- CI-Lauf 169 bestand Referenztests, Swift-Syntax, Simulatorstart, unsigned
+  Geräte-Compile, Archiv, Apple-Signierung, IPA-Export und OTA-/Pages-
+  Deployment. Der öffentliche Wiederabruf bestätigte Version 2.49.0, Build 169,
+  5.114.643 Byte und SHA-256
+  `dafe637b8f8a4ed72471d16b0513f5597fb2dbb3a66124943a5f5cc7994d19c5`.
 
 ## 2.48.0 – Trainer-Kalorien ohne Schätzung
 

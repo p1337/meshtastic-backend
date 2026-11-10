@@ -332,13 +332,13 @@ Screenshot ausschließlich beim Upload ausfiel. Die lokale Screenshot-Datei
 wird weiterhin in das abschließende Pages-Paket aufgenommen; dessen Upload und
 die Signatur-/OTA-Prüfung bleiben releasekritisch.
 
-Version 2.48.0, Build 168 ist der aktuelle signierte Referenzstand. Der
-[Workflow](https://github.com/p1337/meshtastic-backend/actions/runs/42896345472)
+Version 2.49.0, Build 169 ist der aktuelle signierte Referenzstand. Der
+[Workflow](https://github.com/p1337/meshtastic-backend/actions/runs/42907154048)
 bestand einschließlich Simulator, Geräte-Compile, Archiv, Apple-Signatur,
 Export und Pages-Deployment. Der öffentliche Wiederabruf bestätigte Bundle
 `de.p1337.LoRaLab`, Version/Build, eingebettetes Profil, ausführbare App, die
-Größe 5.090.424 Byte und SHA-256
-`6350175ba48beb1658b039cbeb1cba1afb6285ab2ef1f4f42864697c6bf7279f`.
+Größe 5.114.643 Byte und SHA-256
+`dafe637b8f8a4ed72471d16b0513f5597fb2dbb3a66124943a5f5cc7994d19c5`.
 Die IPA enthält außerdem Changelog und Drittanbieterhinweise des
 wiederverwendeten Click-Kerns.
 Die Kamera-Videoprüfpolicy ist in diesem Build zusätzlich für Timecode,

@@ -1182,6 +1182,15 @@ Der Nachweis gilt nur für echte vom Trainer gemeldete Energie; die D100-
 Ausgabe, ein Trainer-Neustart sowie Outdoor-/HealthKit-Kalorien bleiben auf
 echter Hardware beziehungsweise mit der HealthKit-Zielkonfiguration zu
 prüfen.
+CI-Lauf 169 bestand zusätzlich die reine Auswahl-/Fallback-Referenzmatrix für
+mehrere gleichartige Sensorquellen, Speicherung und beschädigte Einstellungen,
+Swift-Syntax, Simulatorstart, unsigned Geräte-Compile, Archiv,
+Apple-Signierung, IPA-Export und Pages. Der öffentliche HTTPS-Wiederabruf
+bestätigte Version 2.49.0, Build 169, Bundle `de.p1337.LoRaLab`, 5.114.643 Byte
+und SHA-256
+`dafe637b8f8a4ed72471d16b0513f5597fb2dbb3a66124943a5f5cc7994d19c5`.
+Die Auswahl und Umschaltung mit mehreren physischen BLE-Sensoren ist damit
+noch nicht als Hardwaretest nachgewiesen.
 Der unsigned Geräte-Compile und das anschließende manuell signierte Archiv
 verwenden denselben temporären Derived-Data-Pfad. Dadurch bleibt der getrennte
 Compile-Nachweis erhalten, ohne auf dem langsamen Intel-Runner alle Release-

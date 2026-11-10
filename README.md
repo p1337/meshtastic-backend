@@ -164,17 +164,18 @@ GitHub-Artefaktdienstes beim zusätzlichen Screenshot-Upload abgebrochen. Diese
 beiden Diagnose-Uploads dürfen den signierten Pfad deshalb nicht mehr stoppen.
 Das abschließende signierte OTA-/Pages-Paket bleibt weiterhin zwingend.
 
-Der aktuelle verifizierte Stand ist **Version 2.48.0, Build 168** aus
-[CI-Lauf 168](https://github.com/p1337/meshtastic-backend/actions/runs/42896345472).
+Der aktuelle verifizierte Stand ist **Version 2.49.0, Build 169** aus
+[CI-Lauf 169](https://github.com/p1337/meshtastic-backend/actions/runs/42907154048).
 Alle Syntax-, Unit-, Simulator-, unsigned Geräte-, Signatur-, Export-, OTA- und
 Pages-Schritte waren erfolgreich. Die danach erneut über HTTPS abgerufene IPA
-ist 5.090.424 Byte groß, enthält Bundle `de.p1337.LoRaLab`, Version `2.48.0`,
-Build `168`, eingebettetes Profil, ausführbare App, das Changelog und die
+ist 5.114.643 Byte groß, enthält Bundle `de.p1337.LoRaLab`, Version `2.49.0`,
+Build `169`, eingebettetes Profil, ausführbare App, das Changelog und die
 mitgelieferten Drittanbieterhinweise; ihr SHA-256
-`6350175ba48beb1658b039cbeb1cba1afb6285ab2ef1f4f42864697c6bf7279f`
+`dafe637b8f8a4ed72471d16b0513f5597fb2dbb3a66124943a5f5cc7994d19c5`
 stimmt mit `release.json` überein. Manifest und dynamischer `itms-services`-
 Installationslink wurden ebenfalls erneut geprüft. Das ist ein Release- und
-Simulatornachweis einschließlich der vollständig referenzgetesteten FTMS-
+Simulatornachweis einschließlich der referenzgetesteten bevorzugten
+Messquellenwahl mit automatischem Mehrsensor-Fallback, der vollständigen FTMS-
 Energie-/MET-/Zeitfelder und der als Trainerwert ausgewiesenen Kalorien,
 geordneter Zwischenziele, des Click-BLE-
 Transports, kreuzungsfestem zustandsbehaftetem Routenfortschritt und geprüfter
