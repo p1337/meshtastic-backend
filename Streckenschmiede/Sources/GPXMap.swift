@@ -500,6 +500,12 @@ enum RideMapLayer: String, CaseIterable, Identifiable {
               key.allSatisfy({ $0.isLetter || $0.isNumber }) else { return nil }
         return key
     }
+
+    static var availableLayers: [RideMapLayer] {
+        allCases.filter { layer in
+            layer != .openCycleMap || openCycleMapKey != nil
+        }
+    }
 }
 
 enum GPXParser {

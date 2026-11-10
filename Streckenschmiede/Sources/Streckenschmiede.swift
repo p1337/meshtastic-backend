@@ -670,6 +670,8 @@ struct MainView: View {
     @State private var confirmingRouteClear = false
     @State private var rideScreenIsVisible = false
     @AppStorage("rideKeepDisplayAwake") private var rideKeepDisplayAwake = false
+    @AppStorage("rideRoutingProfile") private var rideRoutingProfileRaw = BicycleRoutingProfile.preferCycleways.rawValue
+    @AppStorage("valhallaEndpoint") private var valhallaEndpoint = ValhallaEndpointPolicy.publicTestEndpoint
 
     init() {
         do {
@@ -750,6 +752,7 @@ struct MainView: View {
             RoutePlannerView(
                 origin: ride.currentCoordinate,
                 initialDestinationCoordinate: plannedMapDestination,
+                bikeKind: bikeProfiles.activeProfile?.kind,
                 onSelectRoute: selectPlannedRoute
             )
         }
@@ -1041,7 +1044,7 @@ struct MainView: View {
             if intermediates.isEmpty {
                 updatedPlan = selectedPlan
             } else {
-                updatedPlan = try await calculateAppleRoutePlan(
+                updatedPlan = try await calculateRoutePlan(
                     currentPlan: selectedPlan,
                     orderedStops: orderedStops
                 )
@@ -1096,7 +1099,7 @@ struct MainView: View {
               marker.kind != .waypoint,
               let currentDestination = currentPlan.points.last,
               let origin = ride.currentCoordinate else {
-            mapActionError = "Nur Ziel und Zwischenziele einer Apple-Fahrradroute können verschoben werden."
+            mapActionError = "Nur Ziel und Zwischenziele einer berechneten Fahrradroute können verschoben werden."
             return
         }
         var intermediates = routeIntermediates(currentPlan)
@@ -1126,7 +1129,7 @@ struct MainView: View {
                 intermediates: intermediates,
                 destination: destination
             )
-            let updatedPlan = try await calculateAppleRoutePlan(
+            let updatedPlan = try await calculateRoutePlan(
                 currentPlan: currentPlan,
                 orderedStops: stops
             )
@@ -1199,7 +1202,7 @@ struct MainView: View {
             intermediates: intermediates,
             destination: finalPoint
         )
-        let updatedPlan = try await calculateAppleRoutePlan(
+        let updatedPlan = try await calculateRoutePlan(
             currentPlan: currentPlan,
             orderedStops: orderedStops
         )
@@ -1263,7 +1266,7 @@ struct MainView: View {
             return false
         }
         do {
-            let updatedPlan = try await calculateAppleRoutePlan(
+            let updatedPlan = try await calculateRoutePlan(
                 currentPlan: currentPlan,
                 orderedStops: orderedStops
             )
@@ -1284,10 +1287,25 @@ struct MainView: View {
     }
 
     @MainActor
-    private func calculateAppleRoutePlan(
+    private func calculateRoutePlan(
         currentPlan: RideRoutePlan,
         orderedStops: [RoutePoint]
     ) async throws -> RideRoutePlan {
+        if routingProvider(for: currentPlan) == .osmValhalla {
+            let profile = routingProfile(for: currentPlan)
+            let provider = try ValhallaRouteProvider(endpointString: valhallaEndpoint)
+            guard let plan = try await provider.routes(
+                stops: orderedStops,
+                destinationName: currentPlan.destinationName,
+                profile: profile,
+                bikeKind: bikeProfiles.activeProfile?.kind,
+                alternateCount: 0
+            ).first else {
+                throw mapRouteError(code: 9, message: "Valhalla lieferte keine OSM-Fahrradroute")
+            }
+            return plan
+        }
+
         var routes: [MKRoute] = []
         for index in 0..<(orderedStops.count - 1) {
             let start = orderedStops[index]
@@ -1342,8 +1360,25 @@ struct MainView: View {
             expectedTravelTime: duration,
             points: points,
             maneuvers: maneuvers,
-            intermediatePoints: intermediates
+            intermediatePoints: intermediates,
+            routingProviderID: RoutingProviderKind.appleCycling.rawValue
         )
+    }
+
+    private func routingProvider(for plan: RideRoutePlan) -> RoutingProviderKind {
+        if let rawValue = plan.routingProviderID,
+           let provider = RoutingProviderKind(rawValue: rawValue) {
+            return provider
+        }
+        return plan.providerName.hasPrefix("OSM Valhalla") ? .osmValhalla : .appleCycling
+    }
+
+    private func routingProfile(for plan: RideRoutePlan) -> BicycleRoutingProfile {
+        if let rawValue = plan.routingProfileID,
+           let profile = BicycleRoutingProfile(rawValue: rawValue) {
+            return profile
+        }
+        return BicycleRoutingProfile(rawValue: rideRoutingProfileRaw) ?? .preferCycleways
     }
 
     private func persistRouteUpdate(
@@ -2539,6 +2574,9 @@ struct SettingsView: View {
     @AppStorage("rideMapTiltDegrees") private var rideMapTiltDegrees = 30.0
     @AppStorage("rideMapTrafficEnabled") private var rideMapTrafficEnabled = false
     @AppStorage("rideMapStickToRoute") private var rideMapStickToRoute = false
+    @AppStorage("rideRoutingProvider") private var rideRoutingProviderRaw = RoutingProviderKind.osmValhalla.rawValue
+    @AppStorage("rideRoutingProfile") private var rideRoutingProfileRaw = BicycleRoutingProfile.preferCycleways.rawValue
+    @AppStorage("valhallaEndpoint") private var valhallaEndpoint = ValhallaEndpointPolicy.publicTestEndpoint
     @AppStorage("navigationAutomaticReroutingEnabled") private var automaticReroutingEnabled = true
     @AppStorage("navigationDeviationHapticsEnabled") private var deviationHapticsEnabled = true
     @AppStorage("navigationSpokenGuidanceEnabled") private var spokenGuidanceEnabled = false
@@ -2753,11 +2791,14 @@ struct SettingsView: View {
     private var mapAndNavigationSettings: some View {
         Form {
             Section("Kartendarstellung") {
-                Picker("Karte", selection: $rideMapLayerRaw) {
-                    ForEach(availableMapLayers) { layer in
+                Picker("Standardkarte", selection: $rideMapLayerRaw) {
+                    ForEach(RideMapLayer.availableLayers) { layer in
                         Label(layer.title, systemImage: layer.systemImage).tag(layer.rawValue)
                     }
                 }
+                Text("Diese Karte erscheint standardmäßig im Fahrtcockpit. Beim Übernehmen einer neuen Route fragt die App nochmals nach der sichtbaren Karte.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 Toggle("Automatischer Zoom", isOn: $rideMapAutoZoom)
                 Text("Passt den Ausschnitt an das Tempo an und zoomt vor dem nächsten bestätigten Abbiegehinweis stufenweise näher heran.")
                     .font(.caption)
@@ -2778,6 +2819,51 @@ struct SettingsView: View {
                 Text(rideMapStickToRoute
                      ? "Nur der sichtbare Pfeil wird bis 50 m an die aktive Route gelegt; Roh-GPS und Aufzeichnung bleiben unverändert."
                      : "Roh-GPS bleibt sichtbar und wird nicht auf eine Nachbarstraße verschoben.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Section("Routenberechnung") {
+                Picker("Standard-Routing", selection: $rideRoutingProviderRaw) {
+                    ForEach(RoutingProviderKind.allCases) { provider in
+                        Label(provider.title, systemImage: provider.systemImage)
+                            .tag(provider.rawValue)
+                    }
+                }
+                if selectedRoutingProvider == .osmValhalla {
+                    Picker("Fahrradprofil", selection: $rideRoutingProfileRaw) {
+                        ForEach(BicycleRoutingProfile.allCases) { profile in
+                            Text(profile.title).tag(profile.rawValue)
+                        }
+                    }
+                    Text(selectedRoutingProfile.detail)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    TextField("Valhalla-HTTPS-Endpunkt", text: $valhallaEndpoint)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .font(.caption.monospaced())
+                    Label(
+                        isValhallaEndpointValid
+                            ? "Routingserver-Adresse ist formal gültig."
+                            : "Ungültige Adresse – erforderlich ist HTTPS ohne Zugangsdaten oder Abfrageparameter.",
+                        systemImage: isValhallaEndpointValid
+                            ? "checkmark.shield.fill"
+                            : "exclamationmark.triangle.fill"
+                    )
+                    .font(.caption)
+                    .foregroundStyle(isValhallaEndpointValid ? Color.green : Color.orange)
+                    Button("Öffentlichen Testserver wiederherstellen") {
+                        valhallaEndpoint = ValhallaEndpointPolicy.publicTestEndpoint
+                    }
+                    Text("Der voreingestellte FOSSGIS-Valhalla-Dienst ist ein öffentlicher, begrenzter Testdienst ohne Verfügbarkeitsgarantie. Anfragen werden nur durch eine Routenaktion ausgelöst, gekennzeichnet, gedrosselt und eine Stunde lokal zwischengespeichert. Für einen öffentlichen Produktivbetrieb ist ein eigener oder beauftragter Valhalla-Dienst erforderlich.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text("Apple berechnet eine allgemeine Fahrradroute, bietet aber keine Regler für Radweganteil, Hauptstraßen, Untergrund oder Fahrradtyp.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Text("Die gewählte Kartenansicht bestimmt nicht den Routingmotor. OSM- und CyclOSM-Kacheln allein berechnen keine Route.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -2983,10 +3069,16 @@ struct SettingsView: View {
         return "\(version) (\(build))"
     }
 
-    private var availableMapLayers: [RideMapLayer] {
-        RideMapLayer.allCases.filter { layer in
-            layer != .openCycleMap || RideMapLayer.openCycleMapKey != nil
-        }
+    private var selectedRoutingProvider: RoutingProviderKind {
+        RoutingProviderKind(rawValue: rideRoutingProviderRaw) ?? .osmValhalla
+    }
+
+    private var selectedRoutingProfile: BicycleRoutingProfile {
+        BicycleRoutingProfile(rawValue: rideRoutingProfileRaw) ?? .preferCycleways
+    }
+
+    private var isValhallaEndpointValid: Bool {
+        (try? ValhallaEndpointPolicy.routeURL(from: valhallaEndpoint)) != nil
     }
 }
 
