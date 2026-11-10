@@ -94,7 +94,8 @@ struct RoutingProviderSelfTest {
             RoutePoint(latitude: 48.833800, longitude: 9.295800)
         ]
         let encoded = encodePolyline6(points)
-        routingExpect(try ValhallaRouteCodec.decodePolyline6(encoded) == points, "polyline6 roundtrip")
+        let decodedPoints = try ValhallaRouteCodec.decodePolyline6(encoded)
+        routingExpect(decodedPoints == points, "polyline6 roundtrip")
 
         let response: [String: Any] = [
             "trip": [
