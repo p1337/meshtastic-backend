@@ -312,13 +312,13 @@ Screenshot ausschließlich beim Upload ausfiel. Die lokale Screenshot-Datei
 wird weiterhin in das abschließende Pages-Paket aufgenommen; dessen Upload und
 die Signatur-/OTA-Prüfung bleiben releasekritisch.
 
-Version 2.43.0, Build 162 ist der aktuelle signierte Referenzstand. Der
-[Workflow](https://github.com/p1337/meshtastic-backend/actions/runs/42843871866)
+Version 2.44.0, Build 163 ist der aktuelle signierte Referenzstand. Der
+[Workflow](https://github.com/p1337/meshtastic-backend/actions/runs/42854688132)
 bestand einschließlich Simulator, Geräte-Compile, Archiv, Apple-Signatur,
 Export und Pages-Deployment. Der öffentliche Wiederabruf bestätigte Bundle
 `de.p1337.LoRaLab`, Version/Build, eingebettetes Profil, ausführbare App, die
-Größe 5.030.413 Byte und SHA-256
-`1cc1c79511336317ef1d686b440c40047e696fcf111d05ea2f9f5c10ad3408c3`.
+Größe 5.065.857 Byte und SHA-256
+`4c31793b250c12a605a3c2d21640b98db2809fd697eb19ddf1427729fa0c08d2`.
 Die IPA enthält außerdem Changelog und Drittanbieterhinweise des
 wiederverwendeten Click-Kerns.
 Die Kamera-Videoprüfpolicy ist in diesem Build zusätzlich für Timecode,
@@ -326,8 +326,10 @@ fehlenden Timecode, 120 fps und ungültige Metadaten referenzgetestet. Der
 begrenzte Vision-QR-Scanplan bestand außerdem Randabdeckung, Frame-Obergrenze,
 Deduplizierung und Übergabe an den robusten Alignmentkern. Der atomare
 `RideVideoLink`-Store bestand Roundtrip, Ersatz, getrennte Fahrten, Löschen und
-beschädigte Daten. Eine echte Action-5-Pro-Datei sowie Fotos-/OTG-Auswahl,
-Berechtigungswiederherstellung und zeitgekoppelte Wiedergabe bleiben offen.
+beschädigte Daten. Die zeitgekoppelte Wiedergabe bestand zusätzlich Offset-/
+Drift-, GPX-/Sensor-, Interpolations-, GPS-Lücken- und Randfälle. Eine echte
+Action-5-Pro-Datei sowie Fotos-/OTG-Auswahl, Berechtigungswiederherstellung und
+optische Wiedergabeabnahme bleiben offen.
 Der veröffentlichte Outdoor-Screenshot wurde zusätzlich visuell geprüft:
 Kompass und Moduswahl stehen getrennt oben, das Quellen-Cockpit liegt frei,
 der Positionspfeil bleibt oberhalb der unteren Kartenknöpfe. Build 155 enthält

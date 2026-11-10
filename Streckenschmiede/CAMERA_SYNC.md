@@ -162,7 +162,10 @@ Qualitätsstufen:
    Offset-/Drift-, Interpolations-, Sensor-, Rand- und Lückenfälle sind rein
    referenzgetestet. Echte Action-5-Pro-/iCloud-Wiedergabe,
    Berechtigungswiederherstellung und optische Synchronität auf dem iPhone
-   fehlen.
+   fehlen. CI-Lauf 163 bestand Referenztests, Simulator, Geräte-Compile,
+   Apple-Signierung, IPA-Export und Pages. Der öffentliche Wiederabruf
+   bestätigte Version 2.44.0, Build 163, 5.065.857 Byte und SHA-256
+   `4c31793b250c12a605a3c2d21640b98db2809fd697eb19ddf1427729fa0c08d2`.
 9. Optionaler gerenderter Daten-Overlay-Export; Originalvideo bleibt unverändert.
 10. Direkte Kamerasteuerung nur nach dokumentierter, rechtlich nutzbarer Schnittstelle und Hardwareabnahme.
 
