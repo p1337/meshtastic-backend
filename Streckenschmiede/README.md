@@ -270,8 +270,11 @@ Native iPhone- und später Apple-TV-App für Fahrradaufzeichnung und Indoor-Trai
   Protokollkern, begrenzter SensorHub-BLE-Transport und Diagnose-UI sind vorhanden
 - DJI Osmo Action 5 Pro Videoimport, QR-/Timecode-/FIT-Synchronisierung und
   optionale Kamerasteuerung; das QR-Nutzdatenformat, Drift-Rechenkern und der
-  FIT-Fahrtexport sind referenzgetestet, Videoimport, Vision-Erkennung, reale
-  Driftkorrektur und DJI-Mimo-Abnahme fehlen noch
+  FIT-Fahrtexport sind referenzgetestet. Eine erste dateibasierte
+  AVFoundation-Inspektion zeigt Dauer, Auflösung, Bildrate, Codec,
+  Aufnahmedatum und Timecode-Track ohne Kopie des Originals; Vision-Erkennung,
+  dauerhafte Video-/Fahrtverknüpfung, reale Driftkorrektur und DJI-Mimo-Abnahme
+  fehlen noch
 - Offline-Vektorkarten/OSM-Fahrradstil, Komoot-Kontosync und freiwillige Gruppenpositionen; Grenzen und Providerentscheidung sind dokumentiert
 - Kalenderfortschritt, Wiederherstellung einer laufenden Einheit, Geistfahrt
   gegen eine eigene gespeicherte Fahrt, Apple-TV-App und Apple Look Around;
