@@ -310,21 +310,22 @@ Screenshot ausschließlich beim Upload ausfiel. Die lokale Screenshot-Datei
 wird weiterhin in das abschließende Pages-Paket aufgenommen; dessen Upload und
 die Signatur-/OTA-Prüfung bleiben releasekritisch.
 
-Version 2.42.0, Build 161 ist der aktuelle signierte Referenzstand. Der
-[Workflow](https://github.com/p1337/meshtastic-backend/actions/runs/42823651999)
+Version 2.43.0, Build 162 ist der aktuelle signierte Referenzstand. Der
+[Workflow](https://github.com/p1337/meshtastic-backend/actions/runs/42843871866)
 bestand einschließlich Simulator, Geräte-Compile, Archiv, Apple-Signatur,
 Export und Pages-Deployment. Der öffentliche Wiederabruf bestätigte Bundle
 `de.p1337.LoRaLab`, Version/Build, eingebettetes Profil, ausführbare App, die
-Größe 4.989.429 Byte und SHA-256
-`dab156d1fc8b2785af5e4678d9da15c80c6b3ff622d5fe16355f0f58482046d6`.
+Größe 5.030.413 Byte und SHA-256
+`1cc1c79511336317ef1d686b440c40047e696fcf111d05ea2f9f5c10ad3408c3`.
 Die IPA enthält außerdem Changelog und Drittanbieterhinweise des
 wiederverwendeten Click-Kerns.
 Die Kamera-Videoprüfpolicy ist in diesem Build zusätzlich für Timecode,
 fehlenden Timecode, 120 fps und ungültige Metadaten referenzgetestet. Der
 begrenzte Vision-QR-Scanplan bestand außerdem Randabdeckung, Frame-Obergrenze,
-Deduplizierung und Übergabe an den robusten Alignmentkern. Eine echte
-Action-5-Pro-Datei sowie Fotos-/OTG-Auswahl und dauerhafte Fahrtverknüpfung
-bleiben offen.
+Deduplizierung und Übergabe an den robusten Alignmentkern. Der atomare
+`RideVideoLink`-Store bestand Roundtrip, Ersatz, getrennte Fahrten, Löschen und
+beschädigte Daten. Eine echte Action-5-Pro-Datei sowie Fotos-/OTG-Auswahl,
+Berechtigungswiederherstellung und zeitgekoppelte Wiedergabe bleiben offen.
 Der veröffentlichte Outdoor-Screenshot wurde zusätzlich visuell geprüft:
 Kompass und Moduswahl stehen getrennt oben, das Quellen-Cockpit liegt frei,
 der Positionspfeil bleibt oberhalb der unteren Kartenknöpfe. Build 155 enthält
