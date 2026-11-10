@@ -43,6 +43,7 @@ final class RideTracker: NSObject, ObservableObject, CLLocationManagerDelegate {
     private var pendingActionAfterAuthorization: PendingAction?
     private var elapsedTimer: Timer?
     private var applicationIsActive = true
+    private var sensorSnapshotProvider: ((Date) -> RideSensorSnapshot)?
     private static let manualStopDateKey = "rideManualStopDate"
     private static let manualStopRideIDKey = "rideManualStopRideID"
 
@@ -77,6 +78,10 @@ final class RideTracker: NSObject, ObservableObject, CLLocationManagerDelegate {
 
     var elapsedMilliseconds: Int64 {
         Int64(elapsedSeconds) * 1_000
+    }
+
+    func useSensorSnapshotProvider(_ provider: @escaping (Date) -> RideSensorSnapshot) {
+        sensorSnapshotProvider = provider
     }
 
     override init() {
@@ -441,6 +446,7 @@ final class RideTracker: NSObject, ObservableObject, CLLocationManagerDelegate {
         let recordingUpdates = autoPauseAction == .resume ? [point] : updates
         var acceptedPoint = false
         for point in recordingUpdates {
+            let sensorSnapshot = sensorSnapshotProvider?(point.timestamp) ?? .empty
             let sample = RideSample(
                 latitude: point.coordinate.latitude,
                 longitude: point.coordinate.longitude,
@@ -449,7 +455,11 @@ final class RideTracker: NSObject, ObservableObject, CLLocationManagerDelegate {
                 verticalAccuracy: point.verticalAccuracy,
                 speedMetersPerSecond: point.speed,
                 courseDegrees: point.course,
-                timestamp: point.timestamp
+                timestamp: point.timestamp,
+                heartRateBpm: sensorSnapshot.heartRateBpm,
+                cadenceRpm: sensorSnapshot.cadenceRpm,
+                powerWatts: sensorSnapshot.powerWatts,
+                temperatureCelsius: sensorSnapshot.temperatureCelsius
             )
             if sessionEngine.append(sample, now: Date()) {
                 gradeEstimator.append(sample)
@@ -547,19 +557,9 @@ final class RideTracker: NSObject, ObservableObject, CLLocationManagerDelegate {
             tracks: [GPXTrack(
                 name: "Streckenschmiede Fahrt",
                 detail: nil,
-                segments: [GPXTrackSegment(points: sessionEngine.samples.map { sample in
-                    var extensions = GPXPointExtensions()
-                    if sample.speedMetersPerSecond >= 0 {
-                        extensions.speedMetersPerSecond = sample.speedMetersPerSecond
-                    }
-                    return GPXPoint(
-                        latitude: sample.latitude,
-                        longitude: sample.longitude,
-                        elevationMeters: sample.verticalAccuracy >= 0 ? sample.altitude : nil,
-                        timestamp: sample.timestamp,
-                        extensions: extensions
-                    )
-                })]
+                segments: [GPXTrackSegment(points: sessionEngine.samples.map(
+                    RideSampleGPXMapper.point(from:)
+                ))]
             )]
         )
         let gpxData = try GPXCodec.encode(gpxDocument)
@@ -785,7 +785,12 @@ struct MainView: View {
         } message: {
             Text("Ziel und Zwischenziele verschwinden von der Karte. Gespeicherte Wegpunkte bleiben erhalten.")
         }
-        .onAppear { ride.activateDailyTracking() }
+        .onAppear {
+            ride.useSensorSnapshotProvider { timestamp in
+                sensors.recordingSnapshot(at: timestamp)
+            }
+            ride.activateDailyTracking()
+        }
         .onAppear { applyActiveBikeProfile() }
         .onAppear { removeOrphanedRouteMarkers() }
         .onChange(of: bikeProfiles.activeProfile) { _, _ in
