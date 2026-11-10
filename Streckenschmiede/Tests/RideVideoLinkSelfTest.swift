@@ -26,6 +26,18 @@ enum RideVideoLinkSelfTest {
         let rideLinks = try RideVideoLinkStore.links(for: rideID, storeURL: storeURL)
         videoLinkExpect(rideLinks == [first], "ride lookup")
 
+        let adjusted = first.replacingManualOffsetCorrectionSeconds(1.2)
+        videoLinkExpect(adjusted.isValid, "bounded manual correction accepted")
+        videoLinkExpect(
+            abs(adjusted.effectiveOffsetSeconds - 11.2) < 0.000_001,
+            "manual correction contributes to effective offset"
+        )
+        let adjustedRoundtrip = try RideVideoLinkStore.upsert(adjusted, storeURL: storeURL)
+        videoLinkExpect(adjustedRoundtrip == [adjusted], "manual correction roundtrip")
+
+        let excessiveCorrection = first.replacingManualOffsetCorrectionSeconds(30.1)
+        videoLinkExpect(!excessiveCorrection.isValid, "excessive manual correction rejected")
+
         let replacement = makeLink(
             id: UUID(),
             rideID: rideID,
@@ -52,6 +64,7 @@ enum RideVideoLinkSelfTest {
             anchors: invalid.anchors,
             scale: invalid.scale,
             offsetSeconds: invalid.offsetSeconds,
+            manualOffsetCorrectionSeconds: invalid.manualOffsetCorrectionSeconds,
             driftPPM: invalid.driftPPM,
             rmsResidualSeconds: invalid.rmsResidualSeconds,
             quality: invalid.quality
@@ -107,6 +120,7 @@ enum RideVideoLinkSelfTest {
             ],
             scale: 1,
             offsetSeconds: 10,
+            manualOffsetCorrectionSeconds: nil,
             driftPPM: 0,
             rmsResidualSeconds: 0,
             quality: .exact

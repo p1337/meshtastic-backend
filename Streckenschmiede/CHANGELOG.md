@@ -1,5 +1,20 @@
 # Streckenschmiede – Changelog
 
+## 2.46.0 – Action-Video manuell feinjustieren
+
+- Im zeitgekoppelten Action-Video-Player lässt sich die automatisch aus den
+  QR-Ankern berechnete Synchronisation jetzt während der Wiedergabe in
+  0,1-Sekunden-Schritten feinjustieren. Zusätzliche 1-Sekunden-Tasten und ein
+  Regler bis ±30 Sekunden erleichtern den sichtbaren Abgleich.
+- Karte und Fahrwerte reagieren sofort auf die Vorschau. Erst **Speichern**
+  übernimmt die Korrektur atomar in die vorhandene `RideVideoLink`-
+  Verknüpfung; **Zurücksetzen** entfernt sie wieder. QR-Offset, Drift,
+  Restfehler und das unveränderte Video-Original bleiben erhalten.
+- Das optionale Feld ist abwärtskompatibel zu bestehenden V1-
+  Verknüpfungen. Der Speichertest prüft Grenzwerte, wirksamen Offset und den
+  Roundtrip. Die optische Synchronität mit einem echten Action-5-Pro-Clip
+  muss weiterhin auf dem iPhone geprüft werden.
+
 ## 2.45.0 – Sensorwerte werden mit der Fahrt gespeichert
 
 - Während der GPS-Aufzeichnung übernimmt die Fahrt jetzt zeitlich passende

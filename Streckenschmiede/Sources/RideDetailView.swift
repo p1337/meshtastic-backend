@@ -159,12 +159,28 @@ struct RideDetailView: View {
                         .font(.caption2)
                         .foregroundStyle(.secondary)
 
+                        if let correction = link.manualOffsetCorrectionSeconds {
+                            Label(
+                                String(format: "Manuelle Zeitkorrektur %+.1f s", correction),
+                                systemImage: "slider.horizontal.3"
+                            )
+                            .font(.caption2.monospacedDigit())
+                            .foregroundStyle(.orange)
+                        }
+
                         if let payload, let timeline = payload.videoTimeline {
                             NavigationLink {
                                 RideVideoPlaybackView(
                                     link: link,
                                     routeCoordinates: payload.coordinates,
-                                    timeline: timeline
+                                    timeline: timeline,
+                                    onLinkUpdated: { updatedLink in
+                                        if let index = videoLinks.firstIndex(where: {
+                                            $0.id == updatedLink.id
+                                        }) {
+                                            videoLinks[index] = updatedLink
+                                        }
+                                    }
                                 )
                             } label: {
                                 Label("Video mit Fahrt öffnen", systemImage: "play.rectangle.fill")
