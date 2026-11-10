@@ -33,7 +33,9 @@ Verbindlicher Gesamtumfang und Abnahmestatus: [TODO.md](TODO.md) · Technische Z
   Radwege bevorzugt, ausgewogen und Straße/schnell und übernimmt den aktiven
   Fahrradtyp; Standard-Routing, Profil, sichtbare Standardkarte und ein
   austauschbarer HTTPS-Endpunkt liegen in Einstellungen, beim Aktivieren wird
-  die sichtbare Karte erneut abgefragt;
+  die sichtbare Karte erneut abgefragt; danach zeigt eine letzte ausdrückliche
+  Startbestätigung Ziel, Distanz, Zeit, Routinganbieter und Karte, bevor die
+  Route die bisherige Navigation ersetzt;
   kompakte Live-Führung mit nächstem Apple-Manöver, Entfernung, Reststrecke,
   Restzeit, kreuzungsfestem zustandsbehaftetem Vorwärtsfortschritt und zeitlich
   entprellter Routenabweichung: Erst zehn Sekunden

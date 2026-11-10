@@ -266,7 +266,12 @@ ausdrückliche Bestätigung übernimmt die
 Polyline in das gemeinsame Kartenmodell; dadurch erscheint sie identisch auf
 Apple-, OSM- und CyclOSM-Ebenen. Vor der Aktivierung fragt die App nochmals,
 welche Kartenebene sichtbar sein soll; diese Wahl ändert den Routingprovider
-nicht. Apple bietet keine Streckenschmiede-Regler für Gravel, Untergrund oder
+nicht. `RouteActivationConfirmation` hält den ausgewählten Plan und die Karte
+anschließend nur als flüchtigen Entwurf. Eine getrennte letzte Bestätigung
+zeigt Ziel, Distanz, Zeit, Routinganbieter und Karte; erst danach darf die UI
+den Plan aktivieren. Abbrechen oder ein neuer Entwurf verwerfen alle
+vorgemerkten Werte und lassen eine bisherige Route unverändert.
+Apple bietet keine Streckenschmiede-Regler für Gravel, Untergrund oder
 Straßenanteil; dort werden sie nicht simuliert.
 
 `RideRoutePlan` speichert zusätzlich stabile Provider- und Profilkennungen.

@@ -28,8 +28,9 @@ struct RoutePlannerView: View {
     @State private var isRouting = false
     @State private var errorMessage: String?
     @State private var didLoadInitialDestination = false
-    @State private var pendingRoute: RideRoutePlan?
+    @State private var routeActivation = RouteActivationConfirmation()
     @State private var showingMapChoice = false
+    @State private var showingStartConfirmation = false
 
     var body: some View {
         NavigationStack {
@@ -62,7 +63,7 @@ struct RoutePlannerView: View {
                             Label(layer.title, systemImage: layer.systemImage).tag(layer.rawValue)
                         }
                     }
-                    Text("Beim Übernehmen der Route fragt Streckenschmiede die sichtbare Karte nochmals ab. Die Kartenansicht und der Routingmotor bleiben getrennt.")
+                    Text("Beim Übernehmen fragt Streckenschmiede die sichtbare Karte ab und verlangt danach eine letzte Startbestätigung. Kartenansicht und Routingmotor bleiben getrennt.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -246,11 +247,20 @@ struct RoutePlannerView: View {
             titleVisibility: .visible
         ) {
             ForEach(RideMapLayer.availableLayers) { layer in
-                Button(layer.title) { activatePendingRoute(on: layer) }
+                Button(layer.title) { reviewPendingRoute(on: layer) }
             }
-            Button("Abbrechen", role: .cancel) { pendingRoute = nil }
+            Button("Abbrechen", role: .cancel) { cancelPendingRoute() }
         } message: {
             Text("Das ändert nur die sichtbare Karte. Die Route wurde mit \(routingProvider.title) berechnet.")
+        }
+        .alert(
+            "Navigation wirklich starten?",
+            isPresented: $showingStartConfirmation
+        ) {
+            Button("Navigation starten") { confirmPendingRoute() }
+            Button("Abbrechen", role: .cancel) { cancelPendingRoute() }
+        } message: {
+            Text(routeActivationSummary)
         }
     }
 
@@ -424,16 +434,49 @@ struct RoutePlannerView: View {
     }
 
     private func use(route: RoutePlannerCandidate) {
-        pendingRoute = route.plan
+        routeActivation.begin(with: route.plan)
         showingMapChoice = true
     }
 
-    private func activatePendingRoute(on layer: RideMapLayer) {
-        guard let pendingRoute else { return }
-        rideMapLayerRaw = layer.rawValue
-        onSelectRoute(pendingRoute)
-        self.pendingRoute = nil
-        dismiss()
+    private func reviewPendingRoute(on layer: RideMapLayer) {
+        do {
+            try routeActivation.selectMapLayer(rawValue: layer.rawValue)
+            Task { @MainActor in
+                await Task.yield()
+                showingStartConfirmation = true
+            }
+        } catch {
+            errorMessage = error.localizedDescription
+            routeActivation.cancel()
+        }
+    }
+
+    private func confirmPendingRoute() {
+        do {
+            let confirmed = try routeActivation.confirm()
+            guard let layer = RideMapLayer(rawValue: confirmed.mapLayerRawValue) else {
+                throw RouteActivationConfirmationError.invalidMapLayer
+            }
+            rideMapLayerRaw = layer.rawValue
+            onSelectRoute(confirmed.plan)
+            dismiss()
+        } catch {
+            errorMessage = error.localizedDescription
+            routeActivation.cancel()
+        }
+    }
+
+    private func cancelPendingRoute() {
+        routeActivation.cancel()
+    }
+
+    private var routeActivationSummary: String {
+        guard let plan = routeActivation.pendingPlan,
+              let mapLayerRawValue = routeActivation.pendingMapLayerRawValue,
+              let mapLayer = RideMapLayer(rawValue: mapLayerRawValue) else {
+            return "Die Route wird erst nach deiner Bestätigung aktiviert."
+        }
+        return "\(plan.destinationName) · \(formatDistance(plan.distanceMeters)) · \(formatDuration(plan.expectedTravelTime))\n\(plan.providerName) · \(mapLayer.title)"
     }
 
     private func recalculateCurrentDestination() {
