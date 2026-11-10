@@ -1068,6 +1068,13 @@ Changelog, Drittanbieterhinweise, Manifest/dynamischen Installationslink,
 `dab156d1fc8b2785af5e4678d9da15c80c6b3ff622d5fe16355f0f58482046d6`.
 Echte Action-5-Pro-Dateien, Berechtigungswiederherstellung und zeitgekoppelte
 Wiedergabe bleiben offen.
+CI-Lauf 162 bestand zusätzlich den reinen `RideVideoLink`-Speichertest,
+Swift-Syntax, Simulatorstart, unsigned Geräte-Compile, Archiv,
+Apple-Signierung, IPA-Export und Pages. Der öffentliche HTTPS-Wiederabruf
+bestätigte Version 2.43.0, Build 162, Bundle `de.p1337.LoRaLab`, eingebettetes
+Profil, Mach-O-Programm, Changelog, Drittanbieterhinweise,
+Manifest/dynamischen Installationslink, 5.030.413 Byte und SHA-256
+`1cc1c79511336317ef1d686b440c40047e696fcf111d05ea2f9f5c10ad3408c3`.
 Der unsigned Geräte-Compile und das anschließende manuell signierte Archiv
 verwenden denselben temporären Derived-Data-Pfad. Dadurch bleibt der getrennte
 Compile-Nachweis erhalten, ohne auf dem langsamen Intel-Runner alle Release-

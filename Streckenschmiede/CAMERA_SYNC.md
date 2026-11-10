@@ -148,6 +148,11 @@ Qualitätsstufen:
    unplausible Anker werden geschlossen abgelehnt. Fahrtdetails zeigen und
    lösen den Link, ohne das Original zu löschen. Reale Action-5-Pro-/iCloud-
    Dateien und wiederhergestellte Berechtigungen auf dem iPhone fehlen.
+   CI-Lauf 162 bestand den Speichertest, sämtliche übrigen Referenztests,
+   Simulatorstart, Geräte-Compile, Apple-Signierung, IPA-Export und Pages. Der
+   öffentliche Wiederabruf bestätigte Version 2.43.0, Build 162, 5.030.413 Byte
+   und SHA-256
+   `1cc1c79511336317ef1d686b440c40047e696fcf111d05ea2f9f5c10ad3408c3`.
 8. Verknüpfte Wiedergabe: Kartenposition und Fahrwerte folgen dem Video.
 9. Optionaler gerenderter Daten-Overlay-Export; Originalvideo bleibt unverändert.
 10. Direkte Kamerasteuerung nur nach dokumentierter, rechtlich nutzbarer Schnittstelle und Hardwareabnahme.

@@ -17,6 +17,11 @@
   getrennte Fahrten, Entfernen, ungültige Bookmarks und beschädigte Daten.
   Zeitgekoppelte Wiedergabe, echte Action-5-Pro-/iCloud-Dateien und reale
   Berechtigungswiederherstellung auf dem iPhone bleiben offen.
+- CI-Lauf 162 bestand diese Tests, Swift-Syntax, Simulator, unsigned
+  Geräte-Compile, Apple-Signatur, IPA-Export und OTA-/Pages-Deployment. Der
+  öffentliche Wiederabruf bestätigte Version 2.43.0, Build 162, 5.030.413 Byte
+  und SHA-256
+  `1cc1c79511336317ef1d686b440c40047e696fcf111d05ea2f9f5c10ad3408c3`.
 
 ## 2.42.0 – QR-Anker im Action-5-Video erkennen
 
