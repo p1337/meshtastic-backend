@@ -328,13 +328,13 @@ Screenshot ausschließlich beim Upload ausfiel. Die lokale Screenshot-Datei
 wird weiterhin in das abschließende Pages-Paket aufgenommen; dessen Upload und
 die Signatur-/OTA-Prüfung bleiben releasekritisch.
 
-Version 2.47.0, Build 167 ist der aktuelle signierte Referenzstand. Der
-[Workflow](https://github.com/p1337/meshtastic-backend/actions/runs/42886281192)
+Version 2.48.0, Build 168 ist der aktuelle signierte Referenzstand. Der
+[Workflow](https://github.com/p1337/meshtastic-backend/actions/runs/42896345472)
 bestand einschließlich Simulator, Geräte-Compile, Archiv, Apple-Signatur,
 Export und Pages-Deployment. Der öffentliche Wiederabruf bestätigte Bundle
 `de.p1337.LoRaLab`, Version/Build, eingebettetes Profil, ausführbare App, die
-Größe 5.088.560 Byte und SHA-256
-`66643338aece612a5d2911202e731f9f64403c41aea9fba9c8570dfd447857c7`.
+Größe 5.090.424 Byte und SHA-256
+`6350175ba48beb1658b039cbeb1cba1afb6285ab2ef1f4f42864697c6bf7279f`.
 Die IPA enthält außerdem Changelog und Drittanbieterhinweise des
 wiederverwendeten Click-Kerns.
 Die Kamera-Videoprüfpolicy ist in diesem Build zusätzlich für Timecode,
@@ -386,6 +386,13 @@ Build 167 ergänzte den referenzgetesteten zweistufigen Routenstart: Kartenwahl
 und finale Startbestätigung sind getrennt, Abbrechen erhält eine laufende
 Route und ein neuer Entwurf erbt keine alte Kartenwahl. Die konkrete Abfolge
 muss weiterhin auf einem echten iPhone geprüft werden.
+
+Build 168 ergänzte die vollständige standardisierte FTMS-Auswertung von
+Gesamtenergie, Energie pro Stunde/Minute, MET sowie verstrichener und
+verbleibender Zeit. Nur eine tatsächlich vom Trainer gemeldete Gesamtenergie
+wird als Kalorienwert mit FTMS-Quelle angezeigt; Outdoor- und HealthKit-
+Kalorien werden nicht geschätzt. Die reale D100-Ausgabe und das Verhalten nach
+einem Trainer-Neustart bleiben auf echter Hardware zu prüfen.
 
 Build 156 ergänzt die referenzgetestete Display-Wachhaltepolicy: Der Idle-Timer
 darf nur nach ausdrücklicher Einstellung bei sichtbarem Cockpit, aktiver App und

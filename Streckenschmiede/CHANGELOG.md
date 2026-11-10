@@ -13,6 +13,12 @@
 - Referenzvektoren prüfen alle neuen FTMS-Felder, die Byte-Reihenfolge und die
   ungültigen Energiekennungen. Die reale Ausgabe des D100 und das Verhalten
   nach einem Trainer-Neustart bleiben auf echter Hardware zu prüfen.
+- CI-Lauf 168 bestand diese Referenzvektoren, Swift-Syntax, sämtliche übrigen
+  Referenztests, Simulatorstart, unsigned Geräte-Compile, Archiv,
+  Apple-Signatur, IPA-Export und OTA-/Pages-Deployment. Der öffentliche
+  Wiederabruf bestätigte Version 2.48.0, Build 168, 5.090.424 Byte und
+  SHA-256
+  `6350175ba48beb1658b039cbeb1cba1afb6285ab2ef1f4f42864697c6bf7279f`.
 
 ## 2.47.0 – Navigation bewusst starten
 
