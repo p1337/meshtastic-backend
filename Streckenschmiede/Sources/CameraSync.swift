@@ -32,6 +32,7 @@ struct CameraSyncView: View {
     @State private var importingVideo = false
     @State private var inspectingVideo = false
     @State private var videoInspection: CameraVideoInspection?
+    @State private var videoQRScanResult: CameraVideoQRScanResult?
     @State private var videoInspectionError: String?
 
     var body: some View {
@@ -123,7 +124,7 @@ struct CameraSyncView: View {
                         Label("Action-5-Pro-Video prüfen", systemImage: "video.badge.magnifyingglass")
                             .font(.headline)
 
-                        Text("Liest Dauer, Bildrate, Auflösung, Aufnahmedatum und einen vorhandenen Timecode-Track direkt aus der gewählten Datei. Das Originalvideo wird nicht kopiert oder verändert.")
+                        Text("Liest Metadaten und sucht mit Apple Vision begrenzt in Anfang, Ende und Stichproben nach gültigen Streckenschmiede-QR-Ankern. Das Originalvideo wird nicht kopiert oder verändert.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
 
@@ -141,7 +142,7 @@ struct CameraSyncView: View {
                             HStack(spacing: 10) {
                                 ProgressView()
                                     .tint(.orange)
-                                Text("Videometadaten werden geprüft …")
+                                Text("Video und QR-Anker werden geprüft …")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
@@ -149,6 +150,10 @@ struct CameraSyncView: View {
 
                         if let videoInspection {
                             CameraVideoInspectionCard(inspection: videoInspection)
+                        }
+
+                        if let videoQRScanResult {
+                            CameraVideoQRScanCard(result: videoQRScanResult)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -216,11 +221,19 @@ struct CameraSyncView: View {
     private func inspectVideo(at url: URL) {
         inspectingVideo = true
         videoInspection = nil
+        videoQRScanResult = nil
         Task {
             do {
                 let inspection = try await CameraVideoInspector.inspect(url: url)
                 await MainActor.run {
                     videoInspection = inspection
+                }
+                let scanResult = try await CameraVideoQRScanner.scan(
+                    url: url,
+                    durationSeconds: inspection.durationSeconds
+                )
+                await MainActor.run {
+                    videoQRScanResult = scanResult
                     inspectingVideo = false
                 }
             } catch {
@@ -282,7 +295,7 @@ private struct CameraVideoInspectionCard: View {
                 .font(.caption2)
                 .foregroundStyle(.secondary)
 
-            Text("QR-Erkennung und dauerhafte Fahrtverknüpfung folgen als getrennte, getestete Stufe.")
+            Text("Die Metadaten ergänzen die optischen QR-Anker. Das Video bleibt unverändert; eine dauerhafte Fahrtverknüpfung folgt getrennt.")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
         }
@@ -308,6 +321,99 @@ private struct CameraVideoInspectionCard: View {
 
     private var readinessColor: Color {
         inspection.syncReadiness == .timecodeAndQR ? .green : .orange
+    }
+}
+
+private struct CameraVideoQRScanCard: View {
+    let result: CameraVideoQRScanResult
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Label(title, systemImage: result.anchorCount > 0 ? "qrcode.viewfinder" : "qrcode")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(result.anchorCount > 0 ? .green : .orange)
+
+            Text("\(result.scannedFrameCount) begrenzte Videobilder geprüft")
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.secondary)
+
+            if let ride = result.primaryRide {
+                Text("Fahrt \(ride.rideID.uuidString.lowercased().prefix(8)) · \(ride.anchors.count) eindeutige Anker")
+                    .font(.caption.monospaced())
+
+                ForEach(Array(ride.anchors.enumerated()), id: \.offset) { _, anchor in
+                    HStack {
+                        Text(anchor.event.title)
+                        Spacer()
+                        Text("Video \(formatVideoDuration(anchor.videoPTSSeconds))")
+                            .monospacedDigit()
+                    }
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                }
+
+                if let alignment = ride.alignment {
+                    Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 5) {
+                        qrRow("Sync", alignment.quality == .exact ? "Exakt" : "Manuell prüfen")
+                        qrRow("Offset", String(format: "%+.3f s", alignment.offsetSeconds))
+                        qrRow("Drift", String(format: "%+.0f ppm", alignment.driftPPM))
+                        qrRow("Restfehler", String(format: "%.3f s", alignment.rmsResidualSeconds))
+                    }
+                    .font(.caption2.monospacedDigit())
+                } else if ride.anchors.count == 1 {
+                    Text("Ein Anker bestimmt nur den Offset. Für Driftkorrektur auch den Endcode filmen.")
+                        .font(.caption2)
+                        .foregroundStyle(.orange)
+                } else {
+                    Text("Die erkannten Anker sind nicht plausibel ausrichtbar und müssen manuell geprüft werden.")
+                        .font(.caption2)
+                        .foregroundStyle(.orange)
+                }
+            } else {
+                Text("Kein gültiger Streckenschmiede-Code gefunden. Filme Start und Ende jeweils mindestens fünf Sekunden bildfüllend und wähle das Video erneut.")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+
+            if result.rides.count > 1 {
+                Label("Codes mehrerer Fahrten erkannt – keine automatische Verknüpfung.", systemImage: "exclamationmark.triangle")
+                    .font(.caption2)
+                    .foregroundStyle(.orange)
+            }
+
+            if result.ignoredQRCodeCount > 0 {
+                Text("\(result.ignoredQRCodeCount) fremde oder ungültige QR-Codes ignoriert")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+
+            Text("Lange Videos werden absichtlich nicht vollständig Bild für Bild dekodiert: Anfang und Ende sind dicht, dazwischen liegen begrenzte Stichproben.")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+        }
+        .padding(14)
+        .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(.white.opacity(0.12)))
+    }
+
+    private var title: String {
+        switch result.anchorCount {
+        case 0:
+            return "Keine gültigen QR-Anker gefunden"
+        case 1:
+            return "1 gültiger QR-Anker erkannt"
+        default:
+            return "\(result.anchorCount) gültige QR-Anker erkannt"
+        }
+    }
+
+    @ViewBuilder
+    private func qrRow(_ title: String, _ value: String) -> some View {
+        GridRow {
+            Text(title)
+                .foregroundStyle(.secondary)
+            Text(value)
+        }
     }
 }
 

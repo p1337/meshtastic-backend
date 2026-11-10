@@ -1,5 +1,24 @@
 # Streckenschmiede – Changelog
 
+## 2.42.0 – QR-Anker im Action-5-Video erkennen
+
+- Die Videoauswahl sucht jetzt mit Apple Vision nach den gefilmten
+  Streckenschmiede-QR-Codes. Anfang und Ende werden dicht geprüft, lange
+  Mittelteile adaptiv in begrenzten Stichproben; maximal 240 Frames verhindern
+  unkontrollierte Laufzeit und Speicherlast.
+- Nur QR-Nutzdaten mit gültiger Fahrt-ID, Zeit, Sequenz und eigener SHA-256-
+  Prüfsumme werden übernommen. Wiederholte Sichtungen desselben fünf Sekunden
+  gefilmten Codes werden auf den frühesten Videopunkt zusammengeführt;
+  fremde/ungültige Codes und mehrere Fahrt-IDs werden sichtbar behandelt.
+- Ein Anker zeigt den einfachen Offset-Pfad. Ab zwei plausiblen Ankern zeigt
+  die App Offset, Kameradrift, Restfehler und die Entscheidung, ob eine
+  manuelle Prüfung nötig ist. Das Originalvideo wird weder kopiert noch
+  verändert.
+- Scanplan, Frame-Obergrenze, Anfangs-/Endabdeckung, Deduplizierung und
+  Übergabe an den robusten Alignmentkern besitzen reine Referenztests. Eine
+  echte Action-5-Pro-Datei, schwierige Licht-/Winkelbedingungen und die
+  dauerhafte Fahrt-/Videoverknüpfung bleiben offen.
+
 ## 2.41.0 – Action-5-Pro-Video prüfen
 
 - Im Kamera-Sync kann jetzt eine Videodatei aus dem iOS-Dateiauswahldialog
