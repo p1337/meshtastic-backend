@@ -12,6 +12,12 @@
   bleiben, ein neuer Entwurf keine alte Kartenwahl erbt und Bestätigen oder
   Abbrechen alle vorgemerkten Daten verbraucht. Die Bedienung auf dem echten
   iPhone bleibt zu prüfen.
+- CI-Lauf 167 bestand diesen Zustandsautomat, Swift-Syntax, sämtliche übrigen
+  Referenztests, Simulatorstart, unsigned Geräte-Compile, Archiv,
+  Apple-Signatur, IPA-Export und OTA-/Pages-Deployment. Der öffentliche
+  Wiederabruf bestätigte Version 2.47.0, Build 167, 5.088.560 Byte und
+  SHA-256
+  `66643338aece612a5d2911202e731f9f64403c41aea9fba9c8570dfd447857c7`.
 
 ## 2.46.0 – Action-Video manuell feinjustieren
 

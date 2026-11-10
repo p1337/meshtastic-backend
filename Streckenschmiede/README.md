@@ -324,13 +324,13 @@ Screenshot ausschließlich beim Upload ausfiel. Die lokale Screenshot-Datei
 wird weiterhin in das abschließende Pages-Paket aufgenommen; dessen Upload und
 die Signatur-/OTA-Prüfung bleiben releasekritisch.
 
-Version 2.46.0, Build 166 ist der aktuelle signierte Referenzstand. Der
-[Workflow](https://github.com/p1337/meshtastic-backend/actions/runs/42876551010)
+Version 2.47.0, Build 167 ist der aktuelle signierte Referenzstand. Der
+[Workflow](https://github.com/p1337/meshtastic-backend/actions/runs/42886281192)
 bestand einschließlich Simulator, Geräte-Compile, Archiv, Apple-Signatur,
 Export und Pages-Deployment. Der öffentliche Wiederabruf bestätigte Bundle
 `de.p1337.LoRaLab`, Version/Build, eingebettetes Profil, ausführbare App, die
-Größe 5.082.863 Byte und SHA-256
-`c075febb2012a74bd84d6b2a1760c1ae873d0057820a8ff69a988510ddc076b1`.
+Größe 5.088.560 Byte und SHA-256
+`66643338aece612a5d2911202e731f9f64403c41aea9fba9c8570dfd447857c7`.
 Die IPA enthält außerdem Changelog und Drittanbieterhinweise des
 wiederverwendeten Click-Kerns.
 Die Kamera-Videoprüfpolicy ist in diesem Build zusätzlich für Timecode,
@@ -377,6 +377,11 @@ aller Zwischenziele und unabhängiger Wegpunkte, direkte Routenlinien-/Marker-
 Bearbeitung mit geschlossener Fehlerbehandlung sowie die native gegliederte
 Einstellungsnavigation. Die Ziehgesten benötigen weiterhin eine echte
 iPhone-Abnahme.
+
+Build 167 ergänzte den referenzgetesteten zweistufigen Routenstart: Kartenwahl
+und finale Startbestätigung sind getrennt, Abbrechen erhält eine laufende
+Route und ein neuer Entwurf erbt keine alte Kartenwahl. Die konkrete Abfolge
+muss weiterhin auf einem echten iPhone geprüft werden.
 
 Build 156 ergänzt die referenzgetestete Display-Wachhaltepolicy: Der Idle-Timer
 darf nur nach ausdrücklicher Einstellung bei sichtbarem Cockpit, aktiver App und
