@@ -471,6 +471,21 @@ enum NavigationCoreSelfTest {
             stopPlan.supportsAutomaticRerouting,
             "Apple bicycle routes declare rerouting support"
         )
+        let osmPlan = RideRoutePlan(
+            destinationName: "OSM-Ziel",
+            providerName: "OSM Valhalla · Radwege bevorzugt",
+            summary: "OSM-Test",
+            distanceMeters: 100,
+            expectedTravelTime: 30,
+            points: Array(stopRoute.prefix(2)),
+            maneuvers: [],
+            routingProviderID: "osmValhalla",
+            routingProfileID: "preferCycleways"
+        )
+        navigationExpect(
+            osmPlan.supportsAutomaticRerouting,
+            "OSM Valhalla routes declare controlled rerouting support"
+        )
         navigationExpect(
             !plan.supportsAutomaticRerouting,
             "other providers fail closed"

@@ -87,7 +87,7 @@ Persistente Hauptobjekte:
 
 SwiftData ist für Indizes und Metadaten vorgesehen. Große zeitliche Reihen werden kompakt und atomar dateibasiert gespeichert, damit eine lange Fahrt nicht durch tausende UI-Datenbankänderungen belastet wird. Ein migrationsfähiges Format und Roundtrip-Tests sind Pflicht, bevor produktive Daten entstehen.
 
-Die erste aktive Navigation verwendet `RoutePlanStore`: Apple- und GPX-Pläne
+Die erste aktive Navigation verwendet `RoutePlanStore`: Apple-, OSM/Valhalla- und GPX-Pläne
 werden als versionierter, größen- und punktbegrenzter JSON-Umschlag atomar in
 `Application Support/Streckenschmiede/active-route-v1.json` geschrieben. Beim
 App-Start wird ausschließlich ein validierter Plan wiederhergestellt. Das
@@ -233,20 +233,30 @@ Apple Fitness erhält Drittanbieterfahrten über HealthKit-Workout- und Aktivit�
 `RouteProvider` liefert ein gemeinsames Modell aus Geometrie, Manövern, Distanz, Zeit, Höhenprofil, Warnungen und Providerhinweis.
 
 - `AppleCyclingRouteProvider`: verwendet MapKit `.cycling`, wenn Betriebssystem und Region es unterstützen. Apple bietet dabei ein hochwertiges Fahrradprofil, aber keine Streckenschmiede-Regler für Straßenanteil oder Untergrund.
-- `ValhallaRouteProvider`: OSM-basiert und für die verlangten Profile. `bicycle_type`, `use_roads`, `use_hills`, `avoid_bad_surfaces`, Fähren und weitere Optionen werden aus dem Bike-Profil abgeleitet.
+- `ValhallaRouteProvider`: OSM-basiert und für die verlangten Profile. Die erste implementierte Stufe leitet `bicycle_type`, `use_roads`, `use_hills` und `avoid_bad_surfaces` aus aktivem Rad und gewähltem Profil ab. Fähren, Treppen und weitere Feinregler bleiben eine spätere ausdrücklich getestete Erweiterung.
 - GPX-Provider: folgt der importierten Linie entweder unverändert oder lässt sie nach ausdrücklicher Wahl auf das Wegenetz anpassen.
 
 Der erste vertikale RouteCore-Pfad bleibt innerhalb des Aufzeichnungsbereichs:
-Eine MapKit-Suche löst Adresse oder POI auf, die aktuelle GPS-Position ist der
-Start und `MKDirections` fordert `.cycling` mit Alternativrouten an. Angezeigt
-werden tatsächliche Distanz, erwartete Zeit, Providerhinweise und die von Apple
+Eine MapKit-Suche löst Adresse oder POI auf und die aktuelle GPS-Position ist
+der Start. Danach fordert der ausgewählte Provider entweder über
+`MKDirections` `.cycling` oder per HTTPS-POST eine Valhalla-Fahrradroute an.
+Valhalla liefert Polyline6, deutsche Manöver und bei genau zwei Punkten bis zu
+zwei Alternativen; Mehrpunktanfragen setzen `alternates` bewusst auf null.
+Angezeigt werden tatsächliche Distanz, erwartete Zeit, Providerhinweise und die
 gelieferten Alternativen gemeinsam auf derselben Karte. Große nummerierte
 Routenpunkte und die zugehörigen Detailzeilen ändern dieselbe Auswahl; erst die
 ausdrückliche Bestätigung übernimmt die
 Polyline in das gemeinsame Kartenmodell; dadurch erscheint sie identisch auf
-Apple-, OSM- und CyclOSM-Ebenen. Apple bietet keine Streckenschmiede-Regler für
-Gravel, Untergrund oder Straßenanteil; diese bleiben der getrennten Valhalla-
-Stufe vorbehalten und werden nicht simuliert.
+Apple-, OSM- und CyclOSM-Ebenen. Vor der Aktivierung fragt die App nochmals,
+welche Kartenebene sichtbar sein soll; diese Wahl ändert den Routingprovider
+nicht. Apple bietet keine Streckenschmiede-Regler für Gravel, Untergrund oder
+Straßenanteil; dort werden sie nicht simuliert.
+
+`RideRoutePlan` speichert zusätzlich stabile Provider- und Profilkennungen.
+Zielaustausch, geordnete Zwischenziele, gezogene Linie/Marker und kontrollierte
+Neuberechnung verwenden dadurch denselben Provider und dasselbe Profil weiter.
+Altstände ohne diese Kennungen werden anhand des bisherigen Providertexts
+kompatibel Apple oder Valhalla zugeordnet.
 
 Die ausgewählte Route wird als providerneutrales `RideRoutePlan` aus Punkten,
 Distanz, Zeit und geordneten `RouteManeuver`-Anweisungen gehalten. Der reine,
@@ -271,8 +281,9 @@ Planwechsel setzen Fortschritt, Abweichungsmonitor und Neuberechnungszustand
 gemeinsam zurück. `RouteReroutePolicy` ist eine MapKit-unabhängige zweite
 Schutzstufe: Nach aktiver Abweichungswarnung verlangt sie weitere fünf Sekunden
 monotone Messzeit, verhindert Parallelaufrufe und drosselt neue Versuche für
-60 Sekunden. Nur ein gespeicherter Apple-Fahrradplan darf automatisch ersetzt
-werden. Der neue Plan beginnt an der unveränderten aktuellen GPS-Position,
+60 Sekunden. Nur ein gespeicherter Apple- oder OSM/Valhalla-Fahrradplan darf
+automatisch durch denselben Provider ersetzt werden. Der neue Plan beginnt an
+der unveränderten aktuellen GPS-Position,
 behält in Reihenfolge alle noch nicht passierten Zwischenziele und das Endziel;
 GPX und andere Provider bleiben unangetastet. Berechnung und Persistenz müssen
 vollständig erfolgreich sein, sonst bleibt der alte Plan aktiv. Eine während
@@ -288,7 +299,16 @@ Pfad; Apple-Watch-Haptik bleibt eine spätere Stufe. Kreuzungs-, Abweichungs-
 und Mehrpunktfahrten sowie die physische Haptik und Audioausgabe müssen real
 abgenommen werden.
 
-Die Provider-URL ist konfigurierbar und nicht fest an einen öffentlichen Demo-Dienst gekoppelt. Produktionsbetrieb benötigt einen verlässlich betriebenen oder beauftragten Valhalla-Dienst.
+Die Valhalla-Provider-URL ist unter Karte/Navigation konfigurierbar und muss
+eine vollständige HTTPS-Adresse ohne eingebettete Zugangsdaten, Query oder
+Fragment sein. Der vorläufige FOSSGIS-Endpunkt ist sichtbar als begrenzter
+öffentlicher Testdienst ohne SLA gekennzeichnet. Streckenschmiede sendet einen
+eindeutigen Client-/User-Agent, drosselt Prozessanfragen auf ungefähr eine pro
+Sekunde und hält identische Antworten höchstens eine Stunde in einem auf 64
+Einträge begrenzten Speicher-Cache. Das ersetzt keinen Produktionsvertrag;
+öffentlicher Produktivbetrieb benötigt einen verlässlich selbst betriebenen
+oder beauftragten Valhalla-Dienst. Start, Ziel und Zwischenziele verlassen bei
+diesem Provider das Gerät; die Oberfläche weist vor der Nutzung darauf hin.
 
 GPX ist zugleich die erste Interoperabilitätsschicht zu WhatsApp, Dateien und
 Komoot. Die App registriert einen GPX-Dokumenttyp und verarbeitet externe
@@ -660,7 +680,8 @@ Manöver aller Abschnitte werden in Reihenfolge zu einer neuen aktiven Route
 verbunden. Ein neuer Punkt ersetzt deshalb keinen früheren. Die
 Zwischenzielverwaltung verschiebt einzelne Punkte nach oben/unten oder entfernt
 sie bestätigt. `RouteIntermediatePlanner` validiert die Änderung; anschließend
-wird die gesamte Apple-Fahrradroute ab der aktuellen GPS-Position neu berechnet.
+wird die gesamte berechnete Fahrradroute mit ihrem gespeicherten Apple- oder
+OSM/Valhalla-Provider ab der aktuellen GPS-Position neu berechnet.
 `MapMarkerStore.replacingIntermediateMarkers` erhält passende Marker-IDs,
 nummeriert sie in neuer Reihenfolge und lässt Ziel sowie unabhängige Wegpunkte
 unverändert. Erst wenn Berechnung und beide atomaren Speichervorgänge erfolgreich

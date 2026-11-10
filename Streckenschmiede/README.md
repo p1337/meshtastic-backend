@@ -94,7 +94,7 @@ Native iPhone- und später Apple-TV-App für Fahrradaufzeichnung und Indoor-Trai
   Einstellungen lassen sich die unabhängigen Wegpunkte mit Name und
   Koordinaten auflisten, umbenennen und bestätigt löschen, ohne die aktive
   Route zu verändern
-- Aktive Apple-Fahrradrouten lassen sich direkt formen: Die Routenlinie halten
+- Aktive Apple- und OSM/Valhalla-Fahrradrouten lassen sich direkt formen: Die Routenlinie halten
   und ziehen ergänzt an der Ablagestelle ein geordnetes Zwischenziel; Ziel- und
   Zwischenzielmarker lassen sich ebenfalls verschieben. Erst eine vollständig
   erfolgreiche Neuberechnung und atomare Speicherung übernimmt die Änderung.
@@ -172,9 +172,15 @@ Native iPhone- und später Apple-TV-App für Fahrradaufzeichnung und Indoor-Trai
   für die bestehende BLE-CSC-Geschwindigkeitsberechnung übernommen; echte
   Sensorabnahme und dauerhafte Sensorzuordnung je Rad stehen noch aus
 - Erster Zielplaner innerhalb des Aufzeichnungsbereichs: Adresse oder POI
-  suchen, Apple-Fahrradrouten ab aktueller GPS-Position einschließlich
-  verfügbarer Alternativen gemeinsam auf der Karte vergleichen, über große
-  nummerierte Kartenpunkte auswählen und die ausgewählte Linie übernehmen
+  suchen und ab aktueller GPS-Position wahlweise Apple-Fahrradrouten oder
+  OSM-basierte Valhalla-Routen einschließlich verfügbarer Alternativen
+  gemeinsam auf der Karte vergleichen, über große nummerierte Kartenpunkte
+  auswählen und die ausgewählte Linie übernehmen. Valhalla bietet die Profile
+  Radwege bevorzugt, ausgewogen und Straße/schnell und bildet den aktiven
+  Fahrradtyp auf Rennrad, Cross/Gravel, MTB oder Hybrid ab. Standard-Routing,
+  Profil, Standardkarte und austauschbarer HTTPS-Endpunkt liegen unter
+  Karte/Navigation; beim Übernehmen fragt die App die sichtbare Karte nochmals
+  ab, ohne den Routingmotor zu verändern
 - Langdruck auf Apple- oder OSM-Karte: Kartenpunkt ausdrücklich als Ziel,
   Zwischenziel einer aktiven Route oder dauerhaft lokalen Wegpunkt übernehmen;
   Marker werden validiert und atomar gespeichert. Bis zu zwölf Zwischenziele
@@ -184,7 +190,8 @@ Native iPhone- und später Apple-TV-App für Fahrradaufzeichnung und Indoor-Trai
   **Einstellungen > Strecken & Dateien > Zwischenziele verwalten** lassen sie
   sich einzeln nach oben/unten sortieren oder nach Bestätigung entfernen. Erst
   eine erfolgreiche Neuberechnung ersetzt Route und nummerierte Marker
-- Erste Live-Routenführung für Apple- und GPX-Linien: Fortschritt auf der
+- Erste Live-Routenführung für Apple-, OSM/Valhalla- und GPX-Linien:
+  Fortschritt auf der
   Geometrie mit zustandsbehaftetem Vorwärtskorridor, nächstes Apple-Manöver
   samt Entfernung, Restdistanz, anteilige
   Restzeit und entprellte Abweichung. Die Warnung verlangt mindestens zehn
@@ -194,7 +201,7 @@ Native iPhone- und später Apple-TV-App für Fahrradaufzeichnung und Indoor-Trai
   eine kontrollierte globale Wiederaufnahme. An Kreuzungen oder Schleifen
   verhindert der lokale Suchkorridor Sprünge auf einen erst später zu
   befahrenden, räumlich nahen Routenabschnitt; kleine GPS-Rücksprünge laufen
-  nicht rückwärts. Für Apple-Fahrradrouten kann eine kontrollierte automatische
+  nicht rückwärts. Für Apple- und OSM/Valhalla-Fahrradrouten kann eine kontrollierte automatische
   Neuberechnung zugeschaltet werden: Nach aktiver Warnung wartet sie weitere
   fünf Sekunden, übernimmt nur noch nicht erreichte Zwischenziele und drosselt
   Fehler/Wiederholungen 60 Sekunden. GPX wird nie still ersetzt und bei einem
@@ -242,7 +249,10 @@ Native iPhone- und später Apple-TV-App für Fahrradaufzeichnung und Indoor-Trai
 
 ## Noch nicht implementiert
 - Mehrere benannte Cockpit-Layouts, alle Ziel-/Sensorwerte und getrennte Zoom-Presets; die erste frei konfigurierbare 1/2/4/6/8-Felder-Stufe ist vorhanden
-- Zielnavigation mit Radweg-/Straßenprofilen, Apple-Fahrradrouting und OSM/Valhalla
+- Reale iPhone-Abnahme der OSM/Valhalla-Radweg-/Straßenprofile, regionaler
+  OSM-Datenqualität und eines belastbaren Produktions-Routingdienstes; Codec,
+  Profilparameter, Alternativen und konfigurierbarer Testendpunkt sind
+  implementiert und referenzgetestet
 - Reale Abnahme der GPS-Aufzeichnung bei gesperrtem Display und nach einem
   erzwungenen App-/Telefonneustart
 - Vollständige benannte Fahrtenbibliothek mit Fotos, Korrektur und Backup; die

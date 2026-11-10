@@ -2,25 +2,71 @@ import CoreLocation
 import MapKit
 import SwiftUI
 
+private struct RoutePlannerCandidate {
+    let plan: RideRoutePlan
+    let title: String
+    let notices: [String]
+}
+
 struct RoutePlannerView: View {
     let origin: CLLocationCoordinate2D?
     var initialDestinationCoordinate: CLLocationCoordinate2D? = nil
+    var bikeKind: BikeKind? = nil
     let onSelectRoute: (RideRoutePlan) -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @AppStorage("rideRoutingProvider") private var routingProviderRaw = RoutingProviderKind.osmValhalla.rawValue
+    @AppStorage("rideRoutingProfile") private var routingProfileRaw = BicycleRoutingProfile.preferCycleways.rawValue
+    @AppStorage("rideMapLayer") private var rideMapLayerRaw = RideMapLayer.appleStandard.rawValue
+    @AppStorage("valhallaEndpoint") private var valhallaEndpoint = ValhallaEndpointPolicy.publicTestEndpoint
     @State private var query = ""
     @State private var searchResults: [MKMapItem] = []
-    @State private var routes: [MKRoute] = []
+    @State private var routes: [RoutePlannerCandidate] = []
     @State private var selectedRouteIndex = 0
     @State private var destination: MKMapItem?
     @State private var isSearching = false
     @State private var isRouting = false
     @State private var errorMessage: String?
     @State private var didLoadInitialDestination = false
+    @State private var pendingRoute: RideRoutePlan?
+    @State private var showingMapChoice = false
 
     var body: some View {
         NavigationStack {
             List {
+                Section("Routing & Karte") {
+                    Picker("Routenberechnung", selection: $routingProviderRaw) {
+                        ForEach(RoutingProviderKind.allCases) { provider in
+                            Label(provider.title, systemImage: provider.systemImage)
+                                .tag(provider.rawValue)
+                        }
+                    }
+                    if routingProvider == .osmValhalla {
+                        Picker("Fahrradprofil", selection: $routingProfileRaw) {
+                            ForEach(BicycleRoutingProfile.allCases) { profile in
+                                Text(profile.title).tag(profile.rawValue)
+                            }
+                        }
+                        Text(routingProfile.detail)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Label(
+                            "Start, Ziel und Zwischenziele werden zur Berechnung an den gewählten Valhalla-Server übertragen.",
+                            systemImage: "network"
+                        )
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    }
+                    Picker("Karten-Grundeinstellung", selection: $rideMapLayerRaw) {
+                        ForEach(RideMapLayer.availableLayers) { layer in
+                            Label(layer.title, systemImage: layer.systemImage).tag(layer.rawValue)
+                        }
+                    }
+                    Text("Beim Übernehmen der Route fragt Streckenschmiede die sichtbare Karte nochmals ab. Die Kartenansicht und der Routingmotor bleiben getrennt.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
                 Section("Ziel") {
                     HStack(spacing: 10) {
                         TextField("Adresse oder Ort suchen", text: $query)
@@ -84,7 +130,9 @@ struct RoutePlannerView: View {
                     Section {
                         HStack {
                             ProgressView()
-                            Text("Apple-Fahrradrouten werden berechnet …")
+                            Text(routingProvider == .osmValhalla
+                                 ? "OSM-Fahrradrouten werden berechnet …"
+                                 : "Apple-Fahrradrouten werden berechnet …")
                         }
                     }
                 }
@@ -97,7 +145,12 @@ struct RoutePlannerView: View {
                             routes: routes.indices.map { index in
                                 RoutePreviewLine(
                                     id: index,
-                                    coordinates: coordinates(of: routes[index])
+                                    coordinates: routes[index].plan.points.map {
+                                        CLLocationCoordinate2D(
+                                            latitude: $0.latitude,
+                                            longitude: $0.longitude
+                                        )
+                                    }
                                 )
                             },
                             selectedIndex: $selectedRouteIndex
@@ -106,15 +159,15 @@ struct RoutePlannerView: View {
                             let route = routes[selectedRouteIndex]
                             HStack {
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(routeTitle(route, index: selectedRouteIndex))
+                                    Text(route.title)
                                         .font(.headline)
-                                    Text("\(formatDistance(route.distance)) · \(formatDuration(route.expectedTravelTime))")
+                                    Text("\(formatDistance(route.plan.distanceMeters)) · \(formatDuration(route.plan.expectedTravelTime))")
                                         .font(.caption.monospacedDigit())
                                         .foregroundStyle(.secondary)
                                 }
                                 Spacer()
                                 Button("Übernehmen") {
-                                    use(route: route, index: selectedRouteIndex)
+                                    use(route: route)
                                 }
                                 .buttonStyle(.borderedProminent)
                                 .tint(.orange)
@@ -140,7 +193,7 @@ struct RoutePlannerView: View {
                                                 in: Circle()
                                             )
                                             .foregroundStyle(selectedRouteIndex == index ? Color.black : Color.primary)
-                                        Text(routeTitle(route, index: index))
+                                        Text(route.title)
                                             .font(.headline)
                                         Spacer()
                                         Image(systemName: selectedRouteIndex == index
@@ -148,11 +201,11 @@ struct RoutePlannerView: View {
                                               : "circle")
                                             .foregroundStyle(selectedRouteIndex == index ? Color.orange : Color.secondary)
                                     }
-                                    Text("\(formatDistance(route.distance)) · \(formatDuration(route.expectedTravelTime))")
+                                    Text("\(formatDistance(route.plan.distanceMeters)) · \(formatDuration(route.plan.expectedTravelTime))")
                                         .font(.subheadline.weight(.semibold))
                                         .foregroundStyle(.secondary)
-                                    if !route.advisoryNotices.isEmpty {
-                                        Text(route.advisoryNotices.joined(separator: " · "))
+                                    if !route.notices.isEmpty {
+                                        Text(route.notices.joined(separator: " · "))
                                             .font(.caption)
                                             .foregroundStyle(.orange)
                                             .lineLimit(3)
@@ -166,7 +219,9 @@ struct RoutePlannerView: View {
                 }
 
                 Section {
-                    Text("Apple MapKit liefert ein Fahrradprofil. Radweg-, Untergrund-, Gravel- und Straßenanteil-Regler folgen über den getrennten OSM/Valhalla-Provider.")
+                    Text(routingProvider == .osmValhalla
+                         ? "Valhalla berechnet mit OpenStreetMap-Daten. Das Profil steuert Radweg-, Hauptstraßen-, Hügel- und Oberflächengewichtung. Die Datenqualität hängt von den OSM-Einträgen vor Ort ab."
+                         : "Apple MapKit liefert ein Fahrradprofil, aber keine Regler für Radweg-, Untergrund-, Gravel- oder Straßenanteil.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -181,6 +236,30 @@ struct RoutePlannerView: View {
         }
         .preferredColorScheme(.dark)
         .onAppear { loadInitialDestinationIfNeeded() }
+        .onChange(of: routingProviderRaw) { _, _ in recalculateCurrentDestination() }
+        .onChange(of: routingProfileRaw) { _, _ in
+            if routingProvider == .osmValhalla { recalculateCurrentDestination() }
+        }
+        .confirmationDialog(
+            "Welche Karte während der Navigation?",
+            isPresented: $showingMapChoice,
+            titleVisibility: .visible
+        ) {
+            ForEach(RideMapLayer.availableLayers) { layer in
+                Button(layer.title) { activatePendingRoute(on: layer) }
+            }
+            Button("Abbrechen", role: .cancel) { pendingRoute = nil }
+        } message: {
+            Text("Das ändert nur die sichtbare Karte. Die Route wurde mit \(routingProvider.title) berechnet.")
+        }
+    }
+
+    private var routingProvider: RoutingProviderKind {
+        RoutingProviderKind(rawValue: routingProviderRaw) ?? .osmValhalla
+    }
+
+    private var routingProfile: BicycleRoutingProfile {
+        BicycleRoutingProfile(rawValue: routingProfileRaw) ?? .preferCycleways
     }
 
     private var searchText: String {
@@ -248,34 +327,64 @@ struct RoutePlannerView: View {
         destination = item
         defer { isRouting = false }
         do {
-            let request = MKDirections.Request()
-            request.source = MKMapItem(placemark: MKPlacemark(coordinate: origin))
-            request.destination = item
-            // Apple added the Swift `.cycling` spelling to the Xcode 26 SDK,
-            // while the option itself is available from iOS 14. Keep the
-            // release pipeline on its proven Xcode 16 signing image and use
-            // the documented option bit so the same request works there.
-            request.transportType = MKDirectionsTransportType(rawValue: 1 << 3)
-            request.requestsAlternateRoutes = true
-            request.departureDate = Date()
-            let response = try await MKDirections(request: request).calculate()
-            routes = response.routes
+            switch routingProvider {
+            case .appleCycling:
+                let request = MKDirections.Request()
+                request.source = MKMapItem(placemark: MKPlacemark(coordinate: origin))
+                request.destination = item
+                // Apple added the Swift `.cycling` spelling to the Xcode 26 SDK,
+                // while the option itself is available from iOS 14. Keep the
+                // release pipeline on its proven Xcode 16 signing image and use
+                // the documented option bit so the same request works there.
+                request.transportType = MKDirectionsTransportType(rawValue: 1 << 3)
+                request.requestsAlternateRoutes = true
+                request.departureDate = Date()
+                let response = try await MKDirections(request: request).calculate()
+                routes = response.routes.enumerated().compactMap { index, route in
+                    makeAppleCandidate(route, index: index, destinationName: item.name ?? "Ziel")
+                }
+            case .osmValhalla:
+                let provider = try ValhallaRouteProvider(endpointString: valhallaEndpoint)
+                let start = RoutePoint(latitude: origin.latitude, longitude: origin.longitude)
+                let end = RoutePoint(
+                    latitude: item.placemark.coordinate.latitude,
+                    longitude: item.placemark.coordinate.longitude
+                )
+                let plans = try await provider.routes(
+                    stops: [start, end],
+                    destinationName: item.name ?? "Ziel",
+                    profile: routingProfile,
+                    bikeKind: bikeKind,
+                    alternateCount: 2
+                )
+                routes = plans.enumerated().map { index, plan in
+                    RoutePlannerCandidate(
+                        plan: plan,
+                        title: index == 0
+                            ? routingProfile.title
+                            : "Alternative \(index + 1) · \(routingProfile.title)",
+                        notices: index == 0
+                            ? ["OSM/Valhalla · Testdienst ohne Verfügbarkeitsgarantie"]
+                            : []
+                    )
+                }
+            }
             selectedRouteIndex = 0
             if routes.isEmpty {
-                errorMessage = "Apple hat für dieses Ziel keine Fahrradroute geliefert"
+                errorMessage = "Der gewählte Dienst hat für dieses Ziel keine Fahrradroute geliefert"
             }
         } catch {
             errorMessage = "Fahrradroute fehlgeschlagen: \(error.localizedDescription)"
         }
     }
 
-    private func use(route: MKRoute, index: Int) {
+    private func makeAppleCandidate(
+        _ route: MKRoute,
+        index: Int,
+        destinationName: String
+    ) -> RoutePlannerCandidate? {
         let routeCoordinates = coordinates(of: route)
-        guard routeCoordinates.count > 1 else {
-            errorMessage = "Die Route enthält keine nutzbare Geometrie"
-            return
-        }
-        let destinationName = destination?.name ?? "Ziel"
+        guard routeCoordinates.count > 1 else { return nil }
         let summary = "\(destinationName) · Apple Fahrrad · \(formatDistance(route.distance)) · \(formatDuration(route.expectedTravelTime))"
         let points = routeCoordinates.map {
             RoutePoint(latitude: $0.latitude, longitude: $0.longitude)
@@ -296,16 +405,40 @@ struct RoutePlannerView: View {
                 distanceAlongRouteMeters: distanceAlong
             )
         }
-        onSelectRoute(RideRoutePlan(
+        let plan = RideRoutePlan(
             destinationName: destinationName,
             providerName: "Apple Fahrrad",
             summary: summary,
             distanceMeters: route.distance,
             expectedTravelTime: route.expectedTravelTime,
             points: points,
-            maneuvers: maneuvers
-        ))
+            maneuvers: maneuvers,
+            routingProviderID: RoutingProviderKind.appleCycling.rawValue
+        )
+        let name = route.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return RoutePlannerCandidate(
+            plan: plan,
+            title: name.isEmpty ? "Route \(index + 1)" : name,
+            notices: route.advisoryNotices
+        )
+    }
+
+    private func use(route: RoutePlannerCandidate) {
+        pendingRoute = route.plan
+        showingMapChoice = true
+    }
+
+    private func activatePendingRoute(on layer: RideMapLayer) {
+        guard let pendingRoute else { return }
+        rideMapLayerRaw = layer.rawValue
+        onSelectRoute(pendingRoute)
+        self.pendingRoute = nil
         dismiss()
+    }
+
+    private func recalculateCurrentDestination() {
+        guard let destination, !isRouting else { return }
+        calculateRoutes(to: destination)
     }
 
     private func coordinates(of route: MKRoute) -> [CLLocationCoordinate2D] {
@@ -323,11 +456,6 @@ struct RoutePlannerView: View {
             range: NSRange(location: 0, length: polyline.pointCount)
         )
         return values
-    }
-
-    private func routeTitle(_ route: MKRoute, index: Int) -> String {
-        let name = route.name.trimmingCharacters(in: .whitespacesAndNewlines)
-        return name.isEmpty ? "Route \(index + 1)" : name
     }
 
     private func formatDistance(_ meters: CLLocationDistance) -> String {

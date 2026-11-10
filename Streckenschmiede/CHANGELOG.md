@@ -1,5 +1,30 @@
 # Streckenschmiede – Changelog
 
+## 2.40.0 – OSM-Fahrradrouting mit Radwegprofilen
+
+- Der Zielplaner kann jetzt wahlweise Apple Fahrrad oder OSM-basiertes
+  Valhalla verwenden. Für Valhalla stehen **Radwege bevorzugt**,
+  **Ausgewogen** und **Straße / schnell** bereit; der aktive Fahrradtyp wird
+  zusätzlich als Rennrad-, Gravel-/Cross-, MTB- oder Hybridprofil übertragen.
+- OSM-Routen enthalten Geometrie, deutsche Manöver, Distanz, Fahrzeit und bis
+  zu zwei Alternativen. Zwischenziele, verschobene Marker, kontrollierte
+  Neuberechnung und Zielaustausch verwenden danach denselben gespeicherten
+  Provider und dasselbe Profil.
+- Standard-Routing, Profil, sichtbare Standardkarte und eine austauschbare
+  Valhalla-HTTPS-Adresse liegen unter **Karte & Navigation**. Beim Übernehmen
+  einer Route fragt die App nochmals, ob Apple, Satellit, Hybrid, OSM,
+  CyclOSM oder eine konfigurierte OpenCycleMap-Ebene sichtbar sein soll.
+  Kartenstil und Routingmotor bleiben ausdrücklich getrennt.
+- Der voreingestellte FOSSGIS-Endpunkt ist als begrenzter öffentlicher
+  Testdienst ohne Verfügbarkeitsgarantie gekennzeichnet. Anfragen werden
+  identifiziert, auf höchstens ungefähr eine pro Sekunde gedrosselt und eine
+  Stunde im Speicher zwischengespeichert; ein öffentlicher Produktivbetrieb
+  benötigt einen eigenen oder beauftragten Valhalla-Dienst.
+- Reine Referenztests prüfen Profilparameter, Fahrradtyp-Zuordnung,
+  Mehrpunktgrenzen, Polyline6, Alternativen, Manöver, Persistenz,
+  HTTPS-Endpunkte und beschädigte Antworten. Signierter Build und reale
+  iPhone-Navigationsfahrt stehen für diese Version noch aus.
+
 ## 2.39.0 – Auto-Zoom vor Abbiegehinweisen
 
 - Der abschaltbare Karten-Auto-Zoom reagiert jetzt nicht nur auf das Tempo,

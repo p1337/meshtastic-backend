@@ -1,6 +1,6 @@
 # Routen-, Karten- und Standortintegrationen
 
-Stand: 4. November 2026. Dieses Dokument hält Anbietergrenzen fest, damit keine kostenpflichtige oder private Schnittstelle versehentlich als fertige Funktion dargestellt wird.
+Stand: 10. November 2026. Dieses Dokument hält Anbietergrenzen fest, damit keine kostenpflichtige oder private Schnittstelle versehentlich als fertige Funktion dargestellt wird.
 
 ## GPX aus WhatsApp, Dateien und anderen Apps
 
@@ -51,8 +51,10 @@ Kostenentscheidung:
 - Zielrenderer für Offline-Vektorkarten ist MapLibre Native (BSD-2-Clause) mit PMTiles/MBTiles oder einem Provider, der Offline-/Prefetch ausdrücklich erlaubt.
 - `tile.openstreetmap.org` wird nie für Gebietsdownloads verwendet. Die offizielle Richtlinie verbietet Offline-Prefetch/Bulkdownload.
 - „OpenBikeMap“ ist kein ausreichend eindeutiger technischer Providername. Vor der Einbindung werden Style-URL, Tile-Lizenz, Attribution, Offline-Recht, Kostenlimit und Verfügbarkeit festgehalten. OpenCycleMap/Thunderforest, OpenFreeMap, eigene OSM-Vektorkacheln und andere Anbieter sind unterschiedliche Produkte.
-- Erste Online-Stufe: Ein Ebenenknopf rechts oben schaltet Apple Standard,
-  Satellit und Hybrid sowie OpenStreetMap Carto. OSM lädt nur die aktuelle
+- Erste Online-Stufe: Die Standardebene wird ausschließlich unter
+  **Einstellungen > Karte & Navigation** gewählt; dadurch verdeckt kein
+  Ebenenknopf die Fahrtkarte. Apple Standard, Satellit und Hybrid sowie
+  OpenStreetMap Carto sind verfügbar. OSM lädt nur die aktuelle
   interaktive Ansicht, sendet `Streckenschmiede/<Version>` mit Projekt-URL als
   User-Agent, respektiert HTTP-Caching und zeigt dauerhaft
   „© OpenStreetMap contributors“. Es gibt keinen OSM-Prefetch und keinen
@@ -67,7 +69,13 @@ Kostenentscheidung:
   Wiederverwendung unter der allgemeinen OSM-Tile-Policy. Streckenschmiede
   behandelt diese Ebene daher wie OSM Carto: nur sichtbare interaktive
   Kacheln, identifizierter Client, HTTP-Cache, Attribution und kein Prefetch.
-- Jeder Download zeigt Gebiet, Zoomspanne, geschätzte Größe, Stand, Attribution und Löschen-Schaltfläche. Die ausgewählte Apple- oder importierte GPX-Route wird einschließlich Manövern und geordneten Zwischenzielen unabhängig von der Kartenoptik atomar lokal gespeichert, nach einem App-Neustart wiederhergestellt und erst nach der Bestätigung „Route abbrechen“ entfernt. Dabei verschwinden Ziel- und Zwischenzielmarker; unabhängige Wegpunkte bleiben erhalten. Das ist noch keine benannte Routenbibliothek.
+- Die ausgewählte Apple-, OSM/Valhalla- oder importierte GPX-Route wird
+  einschließlich Provider-/Profilkennung, Manövern und geordneten
+  Zwischenzielen unabhängig von der Kartenoptik atomar lokal gespeichert,
+  nach einem App-Neustart wiederhergestellt und erst nach der Bestätigung
+  „Route abbrechen“ entfernt. Dabei verschwinden Ziel- und
+  Zwischenzielmarker; unabhängige Wegpunkte bleiben erhalten. Das ist noch
+  keine benannte Routenbibliothek.
 
 ## Erste Apple-Fahrradplanung
 
@@ -103,11 +111,12 @@ Kostenentscheidung:
   Zwischenzielmarker dienen beim ersten Ergänzen als geordnete Migration. In
   Einstellungen lassen sich aktive Zwischenziele einzeln nach oben/unten
   verschieben oder bestätigt entfernen. Jede Änderung berechnet alle
-  Apple-Fahrradabschnitte ab der aktuellen GPS-Position neu; erst danach werden
+  Fahrradabschnitte mit dem gespeicherten Apple- oder Valhalla-Provider ab der
+  aktuellen GPS-Position neu; erst danach werden
   Route und passend nummerierte Marker gespeichert. Ziel und unabhängige
   Wegpunkte bleiben unverändert.
 - Dieselbe Zwischenziellogik ist direkt an die sichtbare Linie gebunden:
-  Halten und Ziehen einer aktiven Apple-Fahrradroute zeigt einen temporären
+  Halten und Ziehen einer aktiven Apple- oder OSM/Valhalla-Fahrradroute zeigt einen temporären
   Durchgangspunkt und ergänzt ihn beim Loslassen an der gegriffenen Position
   der Routenreihenfolge als Zwischenziel.
   Vorhandene Ziel- und Zwischenzielmarker sind ebenfalls verschiebbar. Die
@@ -130,6 +139,35 @@ Kostenentscheidung:
   Sie ist standardmäßig aus und verändert weder Roh-GPS noch Track oder
   Abweichungswarnung. Freies Map-Matching auf beliebige Straßen folgt nur über
   einen ausdrücklich gewählten, regelkonformen Provider.
+
+## OSM-/Valhalla-Fahrradplanung
+
+- OpenStreetMap, CyclOSM und OpenCycleMap sind sichtbare Kartenebenen und
+  berechnen selbst keine Route. Für OSM-basiertes Routing verwendet
+  Streckenschmiede den getrennten Valhalla-Provider.
+- Drei Voreinstellungen steuern die offiziell dokumentierten Fahrradoptionen:
+  **Radwege bevorzugt**, **Ausgewogen** und **Straße / schnell** setzen
+  `use_roads`, `use_hills` und `avoid_bad_surfaces`. Der aktive Fahrradtyp
+  wird auf `road`, `cross`, `mountain` oder `hybrid` abgebildet.
+- Die App sendet Start, Ziel und vorhandene Zwischenziele per JSON/HTTPS,
+  dekodiert die Valhalla-Polyline6 und übernimmt deutsche Manöver, Distanz und
+  Zeit in dasselbe `RideRoutePlan` wie Apple. Bis zu zwei Alternativen werden
+  nur bei Zweipunktanfragen angefordert, weil Valhalla Alternativen für
+  Mehrpunktanfragen nicht unterstützt.
+- Beim Übernehmen fragt die App nochmals nach der sichtbaren Karte. Diese Wahl
+  ändert weder die bereits berechnete Route noch den gespeicherten
+  Routingprovider. Zielaustausch, gezogene Route/Marker, Zwischenziele und
+  kontrolliertes Rerouting behalten Valhalla-Profil und Fahrradtyp bei.
+- Der voreingestellte `valhalla1.openstreetmap.de`-Endpunkt ist laut dem
+  Valhalla-Projekt ein öffentlicher Testserver. Er wird in der App als
+  begrenzter Dienst ohne SLA bezeichnet. Anfragen tragen `X-Client-Id` und
+  User-Agent, werden gedrosselt und identische Antworten eine Stunde begrenzt
+  im Speicher gecacht. Die Serveradresse ist konfigurierbar; vor öffentlichem
+  Produktivbetrieb ist ein eigener oder beauftragter Dienst erforderlich.
+- Reine Tests prüfen Profile, Fahrradtypen, Endpunktregeln, JSON, Polyline6,
+  Alternativen, Manöver, Antwortgrenzen und Fehlerfälle. Echte iPhone-
+  Navigation, regionale OSM-Qualität, Ausfallverhalten und ein vertraglich
+  belastbarer Produktionsdienst bleiben offen.
 
 ## Position anderer Personen
 
@@ -160,4 +198,6 @@ Das benötigt einen Synchronisationsdienst, Datenschutzprüfung, Missbrauchsschu
 - OSM Tile Usage Policy: <https://openstreetmap.github.io/owg-website/policies/tiles/>
 - Apple Find My Network: <https://developer.apple.com/find-my/>
 - Apple Core Location und Standortfreigabe: <https://developer.apple.com/documentation/corelocation>
+- Valhalla Route API: <https://github.com/valhalla/valhalla/blob/master/docs/docs/api/route/api-reference.md>
+- Valhalla README/Testserver: <https://github.com/valhalla/valhalla/blob/master/README.md>
 

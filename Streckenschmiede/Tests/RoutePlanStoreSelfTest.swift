@@ -35,7 +35,9 @@ enum RoutePlanStoreSelfTest {
             intermediatePoints: [
                 RoutePoint(latitude: 48.003, longitude: 9.003),
                 RoutePoint(latitude: 48.006, longitude: 9.006)
-            ]
+            ],
+            routingProviderID: "osmValhalla",
+            routingProfileID: "preferCycleways"
         )
 
         let missing = try RoutePlanStore.load(from: url)
@@ -44,6 +46,14 @@ enum RoutePlanStoreSelfTest {
         let restored = try RoutePlanStore.load(from: url)
         routeStoreExpect(restored == plan, "atomic roundtrip")
         routeStoreExpect(restored?.intermediatePoints.count == 2, "waypoint order roundtrip")
+        routeStoreExpect(
+            restored?.routingProviderID == "osmValhalla",
+            "routing provider roundtrip"
+        )
+        routeStoreExpect(
+            restored?.routingProfileID == "preferCycleways",
+            "routing profile roundtrip"
+        )
 
         let legacyJSON = Data("""
         {
@@ -63,6 +73,10 @@ enum RoutePlanStoreSelfTest {
         routeStoreExpect(
             legacyPlan.intermediatePoints.isEmpty,
             "legacy routes decode without a waypoint field"
+        )
+        routeStoreExpect(
+            legacyPlan.routingProviderID == nil && legacyPlan.routingProfileID == nil,
+            "legacy routes decode without routing metadata"
         )
         try RoutePlanStore.clear(at: url)
         let cleared = try RoutePlanStore.load(from: url)

@@ -133,6 +133,10 @@ jobs:
         run: |
           xcrun swiftc Streckenschmiede/Sources/NavigationCore.swift Streckenschmiede/Tests/NavigationCoreSelfTest.swift -o "$RUNNER_TEMP/navigation-tests"
           "$RUNNER_TEMP/navigation-tests"
+      - name: Test OSM Valhalla bicycle profiles and response decoding
+        run: |
+          xcrun swiftc Streckenschmiede/Sources/BikeProfile.swift Streckenschmiede/Sources/NavigationCore.swift Streckenschmiede/Sources/RoutingProviderCore.swift Streckenschmiede/Tests/RoutingProviderSelfTest.swift -o "$RUNNER_TEMP/routing-provider-tests"
+          "$RUNNER_TEMP/routing-provider-tests"
       - name: Test active route persistence and validation
         run: |
           xcrun swiftc Streckenschmiede/Sources/NavigationCore.swift Streckenschmiede/Sources/RoutePlanStore.swift Streckenschmiede/Tests/RoutePlanStoreSelfTest.swift -o "$RUNNER_TEMP/route-store-tests"

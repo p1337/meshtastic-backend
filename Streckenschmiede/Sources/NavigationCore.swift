@@ -126,6 +126,8 @@ struct RideRoutePlan: Codable, Equatable, Sendable {
     let points: [RoutePoint]
     let maneuvers: [RouteManeuver]
     let intermediatePoints: [RoutePoint]
+    let routingProviderID: String?
+    let routingProfileID: String?
 
     init(
         destinationName: String,
@@ -135,7 +137,9 @@ struct RideRoutePlan: Codable, Equatable, Sendable {
         expectedTravelTime: TimeInterval,
         points: [RoutePoint],
         maneuvers: [RouteManeuver],
-        intermediatePoints: [RoutePoint] = []
+        intermediatePoints: [RoutePoint] = [],
+        routingProviderID: String? = nil,
+        routingProfileID: String? = nil
     ) {
         self.destinationName = destinationName
         self.providerName = providerName
@@ -145,6 +149,8 @@ struct RideRoutePlan: Codable, Equatable, Sendable {
         self.points = points
         self.maneuvers = maneuvers
         self.intermediatePoints = intermediatePoints
+        self.routingProviderID = routingProviderID
+        self.routingProfileID = routingProfileID
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -156,6 +162,8 @@ struct RideRoutePlan: Codable, Equatable, Sendable {
         case points
         case maneuvers
         case intermediatePoints
+        case routingProviderID
+        case routingProfileID
     }
 
     init(from decoder: Decoder) throws {
@@ -174,10 +182,21 @@ struct RideRoutePlan: Codable, Equatable, Sendable {
             [RoutePoint].self,
             forKey: .intermediatePoints
         ) ?? []
+        routingProviderID = try container.decodeIfPresent(
+            String.self,
+            forKey: .routingProviderID
+        )
+        routingProfileID = try container.decodeIfPresent(
+            String.self,
+            forKey: .routingProfileID
+        )
     }
 
     var supportsAutomaticRerouting: Bool {
-        providerName.hasPrefix("Apple Fahrrad")
+        routingProviderID == "appleCycling"
+            || routingProviderID == "osmValhalla"
+            || providerName.hasPrefix("Apple Fahrrad")
+            || providerName.hasPrefix("OSM Valhalla")
     }
 }
 

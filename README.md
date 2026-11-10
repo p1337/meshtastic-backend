@@ -26,14 +26,19 @@ Verbindlicher Gesamtumfang und Abnahmestatus: [TODO.md](TODO.md) · Technische Z
   Online-OSM und die offene Fahrradkarte CyclOSM, ohne zusätzlichen
   Ebenenknopf über der Fahrkarte; Apple-Verkehr und eine 0–30-Grad-
   3D-Neigung sind separat einstellbar;
-  erster Zielplaner mit Adress-/POI-Suche, Apple-Fahrradrouten, Alternativen
-  und bis zu zwölf geordneten Zwischenzielen, die beim Ergänzen weiterer
-  Punkte vollständig erhalten und gemeinsam neu berechnet werden;
+  erster Zielplaner mit Adress-/POI-Suche, wahlweise Apple-Fahrradrouten oder
+  OSM-basierten Valhalla-Routen, Alternativen und bis zu zwölf geordneten
+  Zwischenzielen, die beim Ergänzen weiterer Punkte vollständig erhalten und
+  mit demselben Provider/Profil gemeinsam neu berechnet werden; Valhalla bietet
+  Radwege bevorzugt, ausgewogen und Straße/schnell und übernimmt den aktiven
+  Fahrradtyp; Standard-Routing, Profil, sichtbare Standardkarte und ein
+  austauschbarer HTTPS-Endpunkt liegen in Einstellungen, beim Aktivieren wird
+  die sichtbare Karte erneut abgefragt;
   kompakte Live-Führung mit nächstem Apple-Manöver, Entfernung, Reststrecke,
   Restzeit, kreuzungsfestem zustandsbehaftetem Vorwärtsfortschritt und zeitlich
   entprellter Routenabweichung: Erst zehn Sekunden
   außerhalb 60 Metern warnen, innerhalb 40 Metern wird die Warnung wieder
-  gelöscht; die aktive Apple- oder GPX-Route
+  gelöscht; die aktive Apple-, OSM/Valhalla- oder GPX-Route
   bleibt über einen App-Neustart erhalten und kann nach ausdrücklicher
   Bestätigung beendet werden. Ziel- und Zwischenzielmarker verschwinden
   dabei, unabhängige Wegpunkte bleiben gespeichert;
@@ -105,7 +110,7 @@ MTB-Varianten, Trekking, City, Reise, Hybrid, Lastenrad, Falt-/Kinder-/BMX-,
 Liege-, Tandem-, Hand-, Cruiser- und die entsprechenden E-Bike-Klassen ab;
 „Andere“ bleibt für Sonderräder verfügbar.
 
-Einstellungen sind über das Zahnradsymbol erreichbar. Design: dunkel, orangefarbene Akzente. Der derzeitige Build ist nur ein Grundprototyp. Das verbindliche Ziel umfasst ein modernes Fahrt-Cockpit, Live-Navigation mit Radweg-/Straßenprofilen und einstellbaren Zoomstufen, OSM-Option, Apple Watch/HealthKit/Apple Fitness, mehrere gleichzeitige Fahrradsensoren, D100/FTMS, Click V2 und die dokumentierten Historien-/Analysefunktionen. Diese Punkte sind in [TODO.md](TODO.md) einzeln aufgeführt und überwiegend **noch nicht implementiert**. Wiederverwendete ClickBridge-/TrainerHUD-Bestandteile sind in [Drittanbieterhinweisen](Streckenschmiede/THIRD_PARTY_NOTICES.md) ausgewiesen.
+Einstellungen sind über das Zahnradsymbol erreichbar. Design: dunkel, orangefarbene Akzente. Der derzeitige Build ist nur ein Grundprototyp. Das verbindliche Ziel umfasst ein modernes Fahrt-Cockpit, Live-Navigation mit Radweg-/Straßenprofilen und einstellbaren Zoomstufen, OSM-Option, Apple Watch/HealthKit/Apple Fitness, mehrere gleichzeitige Fahrradsensoren, D100/FTMS, Click V2 und die dokumentierten Historien-/Analysefunktionen. Diese Punkte sind in [TODO.md](TODO.md) einzeln aufgeführt und teilweise noch nicht implementiert oder real auf der betroffenen Hardware geprüft. Wiederverwendete ClickBridge-/TrainerHUD-Bestandteile sind in [Drittanbieterhinweisen](Streckenschmiede/THIRD_PARTY_NOTICES.md) ausgewiesen.
 
 ## Build und OTA-Installation
 

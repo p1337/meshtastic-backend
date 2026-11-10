@@ -93,6 +93,10 @@ enum RoutePlanStore {
               plan.summary.count <= 2_000 else {
             throw storeError("Route enthält zu lange Texte")
         }
+        guard plan.routingProviderID.map({ !$0.isEmpty && $0.count <= 80 }) ?? true,
+              plan.routingProfileID.map({ !$0.isEmpty && $0.count <= 80 }) ?? true else {
+            throw storeError("Route enthält ungültige Routingkennungen")
+        }
         for point in plan.points {
             guard point.latitude.isFinite, point.longitude.isFinite,
                   (-90...90).contains(point.latitude),
