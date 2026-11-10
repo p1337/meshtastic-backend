@@ -1020,6 +1020,16 @@ Installationslink, 4.919.125 Byte und SHA-256
 `57b5557558f5c2225b4ff342df1eae5c3d39ba072e14f0fadb2f1483319d8bc9`.
 Die reale iPhone-Navigationsfahrt, regionale OSM-Datenqualität und ein
 belastbarer Produktions-Routingdienst bleiben zu prüfen.
+Die Kamera-Videoprüfpolicy wurde in CI-Lauf 160 für Timecode, fehlenden
+Timecode, 120 fps und ungültige Metadaten geprüft. Simulator, unsigned
+Geräte-Compile, Archiv, Apple-Signierung, IPA-Export und Pages bestanden. Der
+öffentliche HTTPS-Wiederabruf bestätigte Version 2.41.0, Build 160, Bundle
+`de.p1337.LoRaLab`, eingebettetes Profil, Mach-O-Programm, CodeResources,
+Changelog, Drittanbieterhinweise, Manifest/dynamischen Installationslink,
+4.947.942 Byte und SHA-256
+`7b79a941b39c082d0c8350cc08c98589eda783b4e79402f6900fdf9941b0f6b3`.
+Echte Action-5-Pro-Dateien, Fotos-/OTG-Auswahl, Vision-QR-Erkennung und die
+dauerhafte Fahrtverknüpfung bleiben zu prüfen.
 Der unsigned Geräte-Compile und das anschließende manuell signierte Archiv
 verwenden denselben temporären Derived-Data-Pfad. Dadurch bleibt der getrennte
 Compile-Nachweis erhalten, ohne auf dem langsamen Intel-Runner alle Release-

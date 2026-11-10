@@ -116,6 +116,10 @@ Qualitätsstufen:
    werden validiert und angezeigt. Mehr als 60 fps sowie fehlender Timecode
    verlangen sichtbar den QR-Pfad. Reale Action-5-Pro-Clips, Fotos-Auswahl und
    persistente Medienreferenzen stehen noch aus.
+   CI-Lauf 160 bestand die Policytests, App-Compiles, Simulatorstart,
+   Apple-Signierung, IPA-Export und OTA-/Pages-Deployment. Der öffentliche
+   Wiederabruf bestätigte Version 2.41.0, Build 160, 4.947.942 Byte und SHA-256
+   `7b79a941b39c082d0c8350cc08c98589eda783b4e79402f6900fdf9941b0f6b3`.
 5. Vision-QR-Erkennung auf zeitlich begrenzten Videoframes.
 6. 🟡 `CameraSyncAlignment` passt mindestens zwei monotone Anker robust auf
    `rideTime = a × videoPTS + b`, meldet Offset, Drift in ppm, RMS und

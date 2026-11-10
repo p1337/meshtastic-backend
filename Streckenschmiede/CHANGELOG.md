@@ -12,6 +12,10 @@
 - Die reine Prüfpolicy besitzt Referenzfälle für Timecode, fehlenden Timecode,
   120 fps und ungültige Metadaten. Vision-QR-Erkennung, dauerhafte
   Fahrtverknüpfung und die echte Prüfung eines Action-5-Pro-Clips bleiben offen.
+- CI-Lauf 160 bestand diese Referenztests, Simulator, unsigned Geräte-Compile,
+  Apple-Signatur, IPA-Export und OTA-/Pages-Deployment. Der öffentliche
+  Wiederabruf bestätigte Version 2.41.0, Build 160, 4.947.942 Byte und SHA-256
+  `7b79a941b39c082d0c8350cc08c98589eda783b4e79402f6900fdf9941b0f6b3`.
 
 ## 2.40.0 – OSM-Fahrradrouting mit Radwegprofilen
 

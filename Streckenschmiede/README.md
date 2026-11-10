@@ -304,21 +304,19 @@ Screenshot ausschließlich beim Upload ausfiel. Die lokale Screenshot-Datei
 wird weiterhin in das abschließende Pages-Paket aufgenommen; dessen Upload und
 die Signatur-/OTA-Prüfung bleiben releasekritisch.
 
-Version 2.40.0, Build 159 ist der aktuelle signierte Referenzstand. Der
-[Workflow](https://github.com/p1337/meshtastic-backend/actions/runs/42777067238)
+Version 2.41.0, Build 160 ist der aktuelle signierte Referenzstand. Der
+[Workflow](https://github.com/p1337/meshtastic-backend/actions/runs/42806450565)
 bestand einschließlich Simulator, Geräte-Compile, Archiv, Apple-Signatur,
 Export und Pages-Deployment. Der öffentliche Wiederabruf bestätigte Bundle
 `de.p1337.LoRaLab`, Version/Build, eingebettetes Profil, ausführbare App, die
-Größe 4.919.125 Byte und SHA-256
-`57b5557558f5c2225b4ff342df1eae5c3d39ba072e14f0fadb2f1483319d8bc9`.
+Größe 4.947.942 Byte und SHA-256
+`7b79a941b39c082d0c8350cc08c98589eda783b4e79402f6900fdf9941b0f6b3`.
 Die IPA enthält außerdem Changelog und Drittanbieterhinweise des
 wiederverwendeten Click-Kerns.
-Der OSM/Valhalla-Provider ist in diesem Build zusätzlich für seine drei
-Fahrradprofile, Fahrradtyp-Zuordnung, Mehrpunktgrenzen, Polyline6,
-Alternativen, deutsche Manöver, Provider-/Profilpersistenz,
-HTTPS-Endpunktvalidierung und beschädigte Antworten referenzgetestet. Eine
-echte OSM-Navigationsfahrt und ein belastbarer Produktions-Routingdienst
-bleiben offen.
+Die Kamera-Videoprüfpolicy ist in diesem Build zusätzlich für Timecode,
+fehlenden Timecode, 120 fps und ungültige Metadaten referenzgetestet. Eine
+echte Action-5-Pro-Datei sowie Fotos-/OTG-Auswahl und dauerhafte
+Fahrtverknüpfung bleiben offen.
 Der veröffentlichte Outdoor-Screenshot wurde zusätzlich visuell geprüft:
 Kompass und Moduswahl stehen getrennt oben, das Quellen-Cockpit liegt frei,
 der Positionspfeil bleibt oberhalb der unteren Kartenknöpfe. Build 155 enthält

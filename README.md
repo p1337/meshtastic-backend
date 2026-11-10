@@ -144,14 +144,14 @@ GitHub-Artefaktdienstes beim zusätzlichen Screenshot-Upload abgebrochen. Diese
 beiden Diagnose-Uploads dürfen den signierten Pfad deshalb nicht mehr stoppen.
 Das abschließende signierte OTA-/Pages-Paket bleibt weiterhin zwingend.
 
-Der aktuelle verifizierte Stand ist **Version 2.40.0, Build 159** aus
-[CI-Lauf 159](https://github.com/p1337/meshtastic-backend/actions/runs/42777067238).
+Der aktuelle verifizierte Stand ist **Version 2.41.0, Build 160** aus
+[CI-Lauf 160](https://github.com/p1337/meshtastic-backend/actions/runs/42806450565).
 Alle Syntax-, Unit-, Simulator-, unsigned Geräte-, Signatur-, Export-, OTA- und
 Pages-Schritte waren erfolgreich. Die danach erneut über HTTPS abgerufene IPA
-ist 4.919.125 Byte groß, enthält Bundle `de.p1337.LoRaLab`, Version `2.40.0`,
-Build `159`, eingebettetes Profil, ausführbare App, das Changelog und die
+ist 4.947.942 Byte groß, enthält Bundle `de.p1337.LoRaLab`, Version `2.41.0`,
+Build `160`, eingebettetes Profil, ausführbare App, das Changelog und die
 mitgelieferten Drittanbieterhinweise; ihr SHA-256
-`57b5557558f5c2225b4ff342df1eae5c3d39ba072e14f0fadb2f1483319d8bc9`
+`7b79a941b39c082d0c8350cc08c98589eda783b4e79402f6900fdf9941b0f6b3`
 stimmt mit `release.json` überein. Manifest und dynamischer `itms-services`-
 Installationslink wurden ebenfalls erneut geprüft. Das ist ein Release- und
 Simulatornachweis einschließlich geordneter Zwischenziele, des Click-BLE-
@@ -177,7 +177,8 @@ manöverabhängigen Auto-Zooms in vier geprüften Annäherungsstufen und des
 OSM/Valhalla-Routingproviders mit drei Fahrradprofilen,
 Fahrradtyp-Zuordnung, Mehrpunkt-Routing, Polyline6, Alternativen, deutschen
 Manövern, Provider-/Profilpersistenz und strikter HTTPS-Endpunktvalidierung,
-noch keine reale iPhone-/OSM-/GPX-/TCX-/CSV-/FIT-App-zu-App-/
+der Kamera-Videoprüfpolicy für Timecode, fehlenden Timecode, 120 fps und
+ungültige Metadaten, noch keine reale iPhone-/Action-5-Pro-/OSM-/GPX-/TCX-/CSV-/FIT-App-zu-App-/
 DJI-Mimo-/Steigungs-/
 Abweichungs-/Haptik-/Audio-/iCloud-/Headset-/Display-Akku-/Click-/D100-Abnahme.
 
