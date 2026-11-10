@@ -279,8 +279,10 @@ Native iPhone- und später Apple-TV-App für Fahrradaufzeichnung und Indoor-Trai
   eine ausdrückliche Bestätigung speichert Fahrt-ID, widerrufbare
   Dateien-/iCloud-Leseberechtigung, Metadaten, Anker und Alignment atomar als
   `RideVideoLink`. Fahrtdetails zeigen und lösen den Link, ohne das
-  Originalvideo zu löschen. Zeitgekoppelte Wiedergabe, reale Driftkorrektur
-  und DJI-Mimo-Abnahme fehlen noch
+  Originalvideo zu löschen. Der verknüpfte Player führt Kartenpunkt, Tempo,
+  Höhe, Puls, Trittfrequenz, Leistung und Temperatur zeitgekoppelt mit und
+  markiert GPS-Lücken, statt Werte zu erfinden. Echte Action-5-Pro-/iCloud-
+  Wiedergabe, optische Abnahme und DJI-Mimo-Abnahme fehlen noch
 - Offline-Vektorkarten/OSM-Fahrradstil, Komoot-Kontosync und freiwillige Gruppenpositionen; Grenzen und Providerentscheidung sind dokumentiert
 - Kalenderfortschritt, Wiederherstellung einer laufenden Einheit, Geistfahrt
   gegen eine eigene gespeicherte Fahrt, Apple-TV-App und Apple Look Around;

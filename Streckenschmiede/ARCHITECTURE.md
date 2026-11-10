@@ -759,8 +759,20 @@ ersetzt dieselbe Medienfingerprint-/Fahrt-Kombination statt sie zu duplizieren.
 Eine Verknüpfung ist nur für genau eine lokal vorhandene Fahrt zulässig; bei
 mehreren erkannten Fahrt-IDs oder fehlendem plausiblen Alignment speichert die
 UI nichts. Das Lösen in den Fahrtdetails entfernt nur Bookmark und Metadaten,
-nie die Video-Originaldatei. Wiedergabe und zeitliche Interpolation bleiben
-eine getrennte nächste Einheit.
+nie die Video-Originaldatei.
+
+Die verknüpfte Wiedergabe löst dieses Bookmark erst beim ausdrücklichen Öffnen
+aus den Fahrtdetails auf, hält den Security-Scoped-Zugriff genau für die
+Lebensdauer des `AVPlayer` und erneuert ein veraltetes Bookmark atomar. Für
+jeden Video-PTS berechnet `RideVideoPlaybackTimeline` dieselbe gespeicherte
+Abbildung `rideTime = a × videoPTS + b`. Zeitgestempelte GPX-Punkte verwenden
+den archivierten Sitzungsstart als monotone Nullreferenz; Karte, Höhe, Tempo,
+Puls, Trittfrequenz, Leistung und Temperatur werden höchstens zwischen zwei
+Punkten mit maximal 15 Sekunden Abstand interpoliert. Größere GPS-Lücken sowie
+Videoteile vor oder nach der Fahrt liefern bewusst keine erfundene Position
+oder Telemetrie. Der Player verändert oder kopiert das Original nicht. Echte
+Action-5-Pro-/iCloud-Wiedergabe, Audiowege und die optische Synchronität
+bleiben auf dem iPhone zu prüfen.
 
 `CameraSyncPayload` ist der reine, UI-unabhängige Protokollkern. Version 1
 bildet Version, kanonische kleingeschriebene Fahrt-UUID, Ereignis, Sequenz,

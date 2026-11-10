@@ -239,8 +239,13 @@ Stand: 4. November 2026. Dieses Dokument ist die verbindliche Produkt- und Abnah
   begrenzte Metadaten, Anker, Offset, Drift, Restfehler und Qualitätsstufe
   versioniert und atomar. Mehrere Fahrt-IDs, unbekannte lokale Fahrten und
   unplausible Anker werden nicht verknüpft. Fahrtdetails zeigen die Links und
-  lösen sie nach Bestätigung, ohne das Original zu löschen. Zeitgekoppelte
-  Video-Wiedergabe mit Karte, GPS und Sensorwerten bleibt offen.
+  lösen sie nach Bestätigung, ohne das Original zu löschen. Die verknüpfte
+  Wiedergabe stellt das Bookmark wieder her, bildet Video-PTS mit Offset/Drift
+  auf Fahrtzeit ab und führt Kartenpunkt, Tempo, Höhe, Puls, Trittfrequenz,
+  Leistung und Temperatur mit. GPS-Lücken über 15 Sekunden sowie Videozeit
+  vor/nach der Fahrt werden sichtbar und nicht interpoliert. Echte
+  Action-5-Pro-/iCloud-Wiedergabe, optische Synchronität und
+  Berechtigungswiederherstellung müssen auf dem iPhone geprüft werden.
 - [~] FIT-Export für DJI Mimo schreibt Fahrtzeit, Position, Distanz, Höhe,
   Geschwindigkeit, Puls, Kadenz, Leistung und Temperatur, soweit vorhanden,
   in eine standardkonforme Cycling-Activity; interne Struktur-/CRC-Tests und
@@ -250,7 +255,10 @@ Stand: 4. November 2026. Dieses Dokument ist die verbindliche Produkt- und Abnah
 - [ ] Geräte-API und Lizenz-/Netzwerkanforderungen weiter prüfen; keine geratenen Bluetooth-/WLAN-Kommandos senden. Direkte Streckenschmiede-Steuerung bleibt optional.
 - [ ] Aufnahme starten/stoppen, Status, Akku und Speicher aus Streckenschmiede nur anzeigen/steuern, wenn das Gerät dies über eine belastbar nutzbare Schnittstelle erlaubt.
 - [ ] Timecode-Grenzen testen: über 60 fps und Pre-Rec benötigen den optischen QR-Fallback.
-- [ ] Kamerazeit und Fahrtzeit synchronisieren; Clips anhand der Fahrtposition referenzieren.
+- [~] Kamerazeit und Fahrtzeit synchronisieren; gespeicherter Offset/Drift und
+  GPX-/Sensor-Timeline treiben inzwischen die verknüpfte Wiedergabe. Manuelle
+  Feinjustierung, mehrere segmentierte Clips und reale Action-5-Pro-Abnahme
+  fehlen.
 - [ ] Kameraausfall darf Fahrt, Navigation und Sensoraufzeichnung niemals beenden.
 - [ ] Optionalen Cockpit-Feldtyp **Kamera** für eine rückwärts gerichtete Videoquelle über einen getrennten `CameraPreviewAdapter` entwickeln. Das Feld erscheint nur bei einer dokumentierten, autorisierten und hardwaregeprüften Quelle, muss Latenz/Verbindungsabbruch sichtbar machen und darf die GPS-Schutzzone nie überdecken; keine undokumentierte DJI-BLE-/WLAN-Auslese.
 

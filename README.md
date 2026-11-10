@@ -83,7 +83,10 @@ Verbindlicher Gesamtumfang und Abnahmestatus: [TODO.md](TODO.md) · Technische Z
   plausiblen Ankern Offset und Drift; ein bestätigter `RideVideoLink` bewahrt
   anschließend Fahrt-ID, Metadaten, Anker und eine widerrufbare
   Dateien-/iCloud-Leseberechtigung atomar auf. Fahrtdetails zeigen und lösen
-  diese Verknüpfung, ohne das Originalvideo zu löschen oder zu verändern;
+  diese Verknüpfung, ohne das Originalvideo zu löschen oder zu verändern. Der
+  verknüpfte Player bildet Videozeit mit Offset/Drift auf Fahrtzeit ab und
+  führt Kartenpunkt sowie verfügbare GPS-/Sensorwerte mit; große GPS-Lücken
+  bleiben sichtbar und liefern keine erfundenen Werte;
   atomare Notfall-Wiederherstellung, Distanz und Tages-GPX-Export; Planung,
   Import, Teilen und Kamera-Sync liegen außerhalb der störungsfreien Fahrkarte;
   Fahrtdetails öffnen die gespeicherte GPX mit interaktiver Karte sowie

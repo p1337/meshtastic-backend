@@ -153,7 +153,16 @@ Qualitätsstufen:
    öffentliche Wiederabruf bestätigte Version 2.43.0, Build 162, 5.030.413 Byte
    und SHA-256
    `1cc1c79511336317ef1d686b440c40047e696fcf111d05ea2f9f5c10ad3408c3`.
-8. Verknüpfte Wiedergabe: Kartenposition und Fahrwerte folgen dem Video.
+8. 🟡 Verknüpfte Wiedergabe stellt die gespeicherte Security-Scoped-Dateien-/
+   iCloud-Freigabe wieder her und führt Kartenpunkt, Tempo, Höhe, Puls,
+   Trittfrequenz, Leistung und Temperatur anhand von
+   `rideTime = a × videoPTS + b` mit. Zwischen zeitgestempelten GPX-Punkten
+   wird nur bis 15 Sekunden Abstand interpoliert; größere GPS-Lücken und
+   Videozeit vor/nach der Fahrt bleiben sichtbar ohne erfundene Telemetrie.
+   Offset-/Drift-, Interpolations-, Sensor-, Rand- und Lückenfälle sind rein
+   referenzgetestet. Echte Action-5-Pro-/iCloud-Wiedergabe,
+   Berechtigungswiederherstellung und optische Synchronität auf dem iPhone
+   fehlen.
 9. Optionaler gerenderter Daten-Overlay-Export; Originalvideo bleibt unverändert.
 10. Direkte Kamerasteuerung nur nach dokumentierter, rechtlich nutzbarer Schnittstelle und Hardwareabnahme.
 

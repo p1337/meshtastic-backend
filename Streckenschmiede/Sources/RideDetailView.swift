@@ -158,6 +158,25 @@ struct RideDetailView: View {
                         )
                         .font(.caption2)
                         .foregroundStyle(.secondary)
+
+                        if let payload, let timeline = payload.videoTimeline {
+                            NavigationLink {
+                                RideVideoPlaybackView(
+                                    link: link,
+                                    routeCoordinates: payload.coordinates,
+                                    timeline: timeline
+                                )
+                            } label: {
+                                Label("Video mit Fahrt öffnen", systemImage: "play.rectangle.fill")
+                                    .frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .tint(.orange)
+                        } else if let timelineError = payload?.videoTimelineError {
+                            Label(timelineError, systemImage: "location.slash")
+                                .font(.caption2)
+                                .foregroundStyle(.orange)
+                        }
                     }
                     if link.id != videoLinks.last?.id {
                         Divider()
@@ -169,10 +188,6 @@ struct RideDetailView: View {
                         .font(.caption)
                         .foregroundStyle(.orange)
                 }
-
-                Text("Die zeitgekoppelte Wiedergabe mit Karte und Sensorwerten folgt in einem weiteren Ausbauschritt.")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
             }
             .padding(14)
             .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 18))
@@ -279,6 +294,19 @@ struct RideDetailView: View {
                     maximumCount: 4_000
                 )
                 let baseName = entry.gpxFileName
+                let videoTimeline: RideVideoPlaybackTimeline?
+                let videoTimelineError: String?
+                do {
+                    videoTimeline = try RideVideoPlaybackTimeline.make(
+                        from: document,
+                        rideStartedAt: entry.startedAt
+                    )
+                    videoTimelineError = nil
+                } catch {
+                    videoTimeline = nil
+                    videoTimelineError = (error as? LocalizedError)?.errorDescription
+                        ?? error.localizedDescription
+                }
                 let exports = RideFileExportFormat.allCases.compactMap { format -> RideDetailExport? in
                     guard let url = try? RideFileExporter.write(
                         document,
@@ -290,6 +318,8 @@ struct RideDetailView: View {
                 return RideDetailPayload(
                     coordinates: coordinates,
                     series: RideDetailSeriesBuilder.make(from: document),
+                    videoTimeline: videoTimeline,
+                    videoTimelineError: videoTimelineError,
                     exports: exports
                 )
             }.value
@@ -329,6 +359,8 @@ struct RideDetailView: View {
 private struct RideDetailPayload {
     let coordinates: [CLLocationCoordinate2D]
     let series: RideDetailSeries
+    let videoTimeline: RideVideoPlaybackTimeline?
+    let videoTimelineError: String?
     let exports: [RideDetailExport]
 }
 
