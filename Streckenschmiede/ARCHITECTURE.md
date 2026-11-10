@@ -1147,6 +1147,15 @@ unsigned Geräte-Compile, Archiv, Apple-Signierung, IPA-Export und Pages. Der
 `c075febb2012a74bd84d6b2a1760c1ae873d0057820a8ff69a988510ddc076b1`.
 Die echte Action-5-Pro-/iCloud-Wiedergabe, Berechtigungswiederherstellung und
 optische Synchronität bleiben auf dem iPhone zu prüfen.
+CI-Lauf 167 bestand zusätzlich `RouteActivationConfirmation` mit getrennten
+Kartenwahl-/Startstufen, Abbruch, verbrauchtem Entwurf und frischer Kartenwahl
+bei einer neuen Route sowie Simulatorstart, unsigned Geräte-Compile, Archiv,
+Apple-Signierung, IPA-Export und Pages. Der öffentliche HTTPS-Wiederabruf
+bestätigte Version 2.47.0, Build 167, Bundle `de.p1337.LoRaLab`, 5.088.560 Byte
+und SHA-256
+`66643338aece612a5d2911202e731f9f64403c41aea9fba9c8570dfd447857c7`.
+Die Bedienfolge und anschließende Navigation bleiben auf dem echten iPhone zu
+prüfen.
 Der unsigned Geräte-Compile und das anschließende manuell signierte Archiv
 verwenden denselben temporären Derived-Data-Pfad. Dadurch bleibt der getrennte
 Compile-Nachweis erhalten, ohne auf dem langsamen Intel-Runner alle Release-

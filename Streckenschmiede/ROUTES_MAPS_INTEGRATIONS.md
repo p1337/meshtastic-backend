@@ -173,6 +173,12 @@ Kostenentscheidung:
   Alternativen, Manöver, Antwortgrenzen und Fehlerfälle. Echte iPhone-
   Navigation, regionale OSM-Qualität, Ausfallverhalten und ein vertraglich
   belastbarer Produktionsdienst bleiben offen.
+- CI-Lauf 167 prüfte zusätzlich, dass Kartenwahl allein keine Route startet,
+  die finale Bestätigung exakt Plan und Karte übergibt und Abbrechen oder ein
+  neuer Entwurf keine vorgemerkten Werte übernimmt. Simulator, Geräte-Compile,
+  Apple-Signierung, IPA-Export und Pages bestanden; der öffentliche Abruf
+  bestätigte Version 2.47.0, Build 167, 5.088.560 Byte und SHA-256
+  `66643338aece612a5d2911202e731f9f64403c41aea9fba9c8570dfd447857c7`.
 
 ## Position anderer Personen
 
