@@ -1119,6 +1119,15 @@ Manifest/dynamischen Installationslink, 5.065.857 Byte und SHA-256
 `4c31793b250c12a605a3c2d21640b98db2809fd697eb19ddf1427729fa0c08d2`.
 Die echte Action-5-Pro-/iCloud-Wiedergabe und optische Synchronität bleiben
 auf dem iPhone zu prüfen.
+CI-Lauf 164 bestand zusätzlich die begrenzte Übernahme frischer
+BLE-/FTMS-Sensorwerte in den atomaren Fahrtstand und die GPX mit
+Frische-/Plausibilitäts-, GPS-Punkt-, Relaunch- und Roundtrip-Fällen sowie
+Simulatorstart, unsigned Geräte-Compile, Archiv, Apple-Signierung, IPA-Export
+und Pages. Der öffentliche HTTPS-Wiederabruf bestätigte Version 2.45.0,
+Build 164, Bundle `de.p1337.LoRaLab`, 5.071.520 Byte und SHA-256
+`9d522cb375ae7a974de7feeed6ad06c4652288f2c92551f5342f7e1aec82cb21`.
+Die echte Sensoraufzeichnung und das Verhalten bei realem Verbindungsverlust
+bleiben auf dem iPhone zu prüfen.
 Der unsigned Geräte-Compile und das anschließende manuell signierte Archiv
 verwenden denselben temporären Derived-Data-Pfad. Dadurch bleibt der getrennte
 Compile-Nachweis erhalten, ohne auf dem langsamen Intel-Runner alle Release-

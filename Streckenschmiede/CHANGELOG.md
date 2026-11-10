@@ -19,6 +19,12 @@
   GPX-Export/Import-Roundtrip. Die echte Aufzeichnung mit Brustgurt,
   Kadenz-/Leistungs-/Temperatursensor und FTMS-Trainer muss weiterhin auf dem
   iPhone geprüft werden.
+- CI-Lauf 164 bestand diesen Test, die Relaunch-Wiederherstellung der
+  Sensordaten, Swift-Syntax, Simulator, unsigned Geräte-Compile,
+  Apple-Signatur, IPA-Export und OTA-/Pages-Deployment. Der öffentliche
+  Wiederabruf bestätigte Version 2.45.0, Build 164, 5.071.520 Byte und
+  SHA-256
+  `9d522cb375ae7a974de7feeed6ad06c4652288f2c92551f5342f7e1aec82cb21`.
 
 ## 2.44.0 – Action-Video folgt der aufgezeichneten Fahrt
 
