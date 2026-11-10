@@ -775,7 +775,8 @@ Bookmark; die Inspektion allein behauptet keine Fahrtverknüpfung.
 `RideVideoLinkStore` hält die Links in einer versionierten atomaren JSON-Datei
 unter Application Support. Jeder Eintrag enthält Fahrt-ID, Erstellungszeit,
 Bookmark, begrenzte Medienmetadaten, höchstens 128 monotone QR-Anker, linearen
-Scale/Offset, Drift, RMS und Qualitätsstufe. Der Store ist auf 500 Links und
+Scale/Offset, eine optionale auf ±30 Sekunden begrenzte manuelle
+Offsetkorrektur, Drift, RMS und Qualitätsstufe. Der Store ist auf 500 Links und
 acht MiB begrenzt, lehnt beschädigte oder doppelte IDs geschlossen ab und
 ersetzt dieselbe Medienfingerprint-/Fahrt-Kombination statt sie zu duplizieren.
 Eine Verknüpfung ist nur für genau eine lokal vorhandene Fahrt zulässig; bei
@@ -787,7 +788,11 @@ Die verknüpfte Wiedergabe löst dieses Bookmark erst beim ausdrücklichen Öffn
 aus den Fahrtdetails auf, hält den Security-Scoped-Zugriff genau für die
 Lebensdauer des `AVPlayer` und erneuert ein veraltetes Bookmark atomar. Für
 jeden Video-PTS berechnet `RideVideoPlaybackTimeline` dieselbe gespeicherte
-Abbildung `rideTime = a × videoPTS + b`. Zeitgestempelte GPX-Punkte verwenden
+Abbildung `rideTime = a × videoPTS + b + manualCorrection`. Die Korrektur ist
+eine getrennte, in 0,1-Sekunden-Schritten vorschau- und zurücksetzbare
+Feinjustierung und verändert weder QR-Anker noch den automatisch berechneten
+Offset, Drift oder Restfehler. Erst ausdrückliches Speichern ersetzt denselben
+`RideVideoLink` atomar. Zeitgestempelte GPX-Punkte verwenden
 den archivierten Sitzungsstart als monotone Nullreferenz; Karte, Höhe, Tempo,
 Puls, Trittfrequenz, Leistung und Temperatur werden höchstens zwischen zwei
 Punkten mit maximal 15 Sekunden Abstand interpoliert. Größere GPS-Lücken sowie

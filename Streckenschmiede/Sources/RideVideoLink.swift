@@ -71,6 +71,7 @@ struct RideVideoMetadata: Codable, Equatable {
 struct RideVideoLink: Codable, Equatable, Identifiable {
     static let maximumBookmarkBytes = 1_048_576
     static let maximumAnchors = 128
+    static let maximumManualOffsetCorrectionSeconds = 30.0
 
     let id: UUID
     let rideID: UUID
@@ -80,6 +81,7 @@ struct RideVideoLink: Codable, Equatable, Identifiable {
     let anchors: [RideVideoAnchorRecord]
     let scale: Double
     let offsetSeconds: Double
+    let manualOffsetCorrectionSeconds: Double?
     let driftPPM: Double
     let rmsResidualSeconds: Double
     let quality: RideVideoSyncQuality
@@ -93,6 +95,8 @@ struct RideVideoLink: Codable, Equatable, Identifiable {
               scale.isFinite,
               scale > 0,
               offsetSeconds.isFinite,
+              isValidManualOffsetCorrection,
+              effectiveOffsetSeconds.isFinite,
               driftPPM.isFinite,
               rmsResidualSeconds.isFinite,
               rmsResidualSeconds >= 0 else { return false }
@@ -109,6 +113,16 @@ struct RideVideoLink: Codable, Equatable, Identifiable {
         return quality != .simple
     }
 
+    var effectiveOffsetSeconds: Double {
+        offsetSeconds + (manualOffsetCorrectionSeconds ?? 0)
+    }
+
+    private var isValidManualOffsetCorrection: Bool {
+        guard let manualOffsetCorrectionSeconds else { return true }
+        return manualOffsetCorrectionSeconds.isFinite
+            && abs(manualOffsetCorrectionSeconds) <= Self.maximumManualOffsetCorrectionSeconds
+    }
+
     func replacingBookmarkData(_ data: Data) -> RideVideoLink {
         RideVideoLink(
             id: id,
@@ -119,6 +133,24 @@ struct RideVideoLink: Codable, Equatable, Identifiable {
             anchors: anchors,
             scale: scale,
             offsetSeconds: offsetSeconds,
+            manualOffsetCorrectionSeconds: manualOffsetCorrectionSeconds,
+            driftPPM: driftPPM,
+            rmsResidualSeconds: rmsResidualSeconds,
+            quality: quality
+        )
+    }
+
+    func replacingManualOffsetCorrectionSeconds(_ seconds: Double?) -> RideVideoLink {
+        RideVideoLink(
+            id: id,
+            rideID: rideID,
+            createdAt: createdAt,
+            bookmarkData: bookmarkData,
+            metadata: metadata,
+            anchors: anchors,
+            scale: scale,
+            offsetSeconds: offsetSeconds,
+            manualOffsetCorrectionSeconds: seconds,
             driftPPM: driftPPM,
             rmsResidualSeconds: rmsResidualSeconds,
             quality: quality

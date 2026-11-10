@@ -138,9 +138,12 @@ Qualitätsstufen:
 6. 🟡 `CameraSyncAlignment` passt mindestens zwei monotone Anker robust auf
    `rideTime = a × videoPTS + b`, meldet Offset, Drift in ppm, RMS und
    Ausreißer, lehnt gemischte/fehlgeordnete Anker geschlossen ab und markiert
-   unplausible Drift oder Restfehler für manuelle Prüfung. Die manuelle
-   Feinjustierung fehlt noch; die begrenzte AVFoundation/Vision-Suche liefert
-   bereits ihre validierten Anker an diesen Rechenkern.
+   unplausible Drift oder Restfehler für manuelle Prüfung. Der Player bietet
+   zusätzlich eine auf ±30 Sekunden begrenzte Vorschau in 0,1-Sekunden-
+   Schritten; erst ausdrückliches Speichern übernimmt diese getrennte
+   Korrektur atomar und Zurücksetzen erhält das ursprüngliche Alignment. Die
+   begrenzte AVFoundation/Vision-Suche liefert ihre validierten Anker an
+   diesen Rechenkern; optische Action-5-Pro-Abnahme fehlt.
 7. 🟡 `RideVideoLink` persistiert nach ausdrücklicher Bestätigung genau eine
    lokale Fahrt-ID, widerrufbare Dateien-/iCloud-Leseberechtigung,
    Medienmetadaten, höchstens 128 Anker, Offset, Drift, RMS und Qualitätsstufe
@@ -160,7 +163,10 @@ Qualitätsstufen:
    wird nur bis 15 Sekunden Abstand interpoliert; größere GPS-Lücken und
    Videozeit vor/nach der Fahrt bleiben sichtbar ohne erfundene Telemetrie.
    Offset-/Drift-, Interpolations-, Sensor-, Rand- und Lückenfälle sind rein
-   referenzgetestet. Echte Action-5-Pro-/iCloud-Wiedergabe,
+   referenzgetestet. Der gespeicherte Link erhält zusätzlich eine
+   abwärtskompatible optionale manuelle Offsetkorrektur; Grenzwerte,
+   wirksamer Offset und Store-Roundtrip sind geprüft. Echte
+   Action-5-Pro-/iCloud-Wiedergabe,
    Berechtigungswiederherstellung und optische Synchronität auf dem iPhone
    fehlen. CI-Lauf 163 bestand Referenztests, Simulator, Geräte-Compile,
    Apple-Signierung, IPA-Export und Pages. Der öffentliche Wiederabruf

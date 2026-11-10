@@ -286,8 +286,12 @@ Native iPhone- und später Apple-TV-App für Fahrradaufzeichnung und Indoor-Trai
   `RideVideoLink`. Fahrtdetails zeigen und lösen den Link, ohne das
   Originalvideo zu löschen. Der verknüpfte Player führt Kartenpunkt, Tempo,
   Höhe, Puls, Trittfrequenz, Leistung und Temperatur zeitgekoppelt mit und
-  markiert GPS-Lücken, statt Werte zu erfinden. Echte Action-5-Pro-/iCloud-
-  Wiedergabe, optische Abnahme und DJI-Mimo-Abnahme fehlen noch
+  markiert GPS-Lücken, statt Werte zu erfinden. Eine in 0,1 Sekunden
+  einstellbare, auf ±30 Sekunden begrenzte manuelle Feinjustierung wirkt
+  sofort auf Karte und Werte und wird erst nach ausdrücklichem Speichern
+  atomar übernommen; Zurücksetzen erhält das ursprüngliche QR-/Drift-
+  Alignment. Echte Action-5-Pro-/iCloud-Wiedergabe, optische Abnahme und
+  DJI-Mimo-Abnahme fehlen noch
 - Offline-Vektorkarten/OSM-Fahrradstil, Komoot-Kontosync und freiwillige Gruppenpositionen; Grenzen und Providerentscheidung sind dokumentiert
 - Kalenderfortschritt, Wiederherstellung einer laufenden Einheit, Geistfahrt
   gegen eine eigene gespeicherte Fahrt, Apple-TV-App und Apple Look Around;

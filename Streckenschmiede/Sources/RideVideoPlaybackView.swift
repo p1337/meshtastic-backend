@@ -26,18 +26,32 @@ final class RideVideoPlaybackController: ObservableObject {
     @Published private(set) var position: RideVideoPlaybackPosition?
     @Published private(set) var errorMessage: String?
     @Published private(set) var noticeMessage: String?
+    @Published private(set) var manualOffsetCorrectionSeconds: Double
+    @Published private(set) var isManualAdjustmentDirty = false
+    @Published private(set) var manualAdjustmentMessage: String?
+    @Published private(set) var manualAdjustmentErrorMessage: String?
 
-    private let link: RideVideoLink
+    private var persistedLink: RideVideoLink
     private let timeline: RideVideoPlaybackTimeline
+    private let onLinkUpdated: (RideVideoLink) -> Void
+    private var savedManualOffsetCorrectionSeconds: Double
     private var playbackTimeObserver: Any?
     private var failureObserver: NSObjectProtocol?
     private var securityScopedURL: URL?
     private var holdsSecurityScope = false
     private var hasStarted = false
 
-    init(link: RideVideoLink, timeline: RideVideoPlaybackTimeline) {
-        self.link = link
+    init(
+        link: RideVideoLink,
+        timeline: RideVideoPlaybackTimeline,
+        onLinkUpdated: @escaping (RideVideoLink) -> Void
+    ) {
+        persistedLink = link
         self.timeline = timeline
+        self.onLinkUpdated = onLinkUpdated
+        let correction = link.manualOffsetCorrectionSeconds ?? 0
+        manualOffsetCorrectionSeconds = correction
+        savedManualOffsetCorrectionSeconds = correction
     }
 
     deinit {
@@ -63,7 +77,7 @@ final class RideVideoPlaybackController: ObservableObject {
             let url: URL
             do {
                 url = try URL(
-                    resolvingBookmarkData: link.bookmarkData,
+                    resolvingBookmarkData: persistedLink.bookmarkData,
                     options: [],
                     relativeTo: nil,
                     bookmarkDataIsStale: &stale
@@ -103,9 +117,10 @@ final class RideVideoPlaybackController: ObservableObject {
                         includingResourceValuesForKeys: nil,
                         relativeTo: nil
                     )
-                    _ = try RideVideoLinkStore.upsert(
-                        link.replacingBookmarkData(refreshedBookmark)
-                    )
+                    let refreshedLink = persistedLink.replacingBookmarkData(refreshedBookmark)
+                    _ = try RideVideoLinkStore.upsert(refreshedLink)
+                    persistedLink = refreshedLink
+                    onLinkUpdated(refreshedLink)
                 } catch {
                     noticeMessage = "Das Video ist jetzt lesbar, aber die erneuerte Dateien-Freigabe konnte nicht gespeichert werden."
                 }
@@ -152,13 +167,62 @@ final class RideVideoPlaybackController: ObservableObject {
         hasStarted = false
     }
 
+    func setManualOffsetCorrectionSeconds(_ seconds: Double) {
+        guard seconds.isFinite else { return }
+        let limit = RideVideoLink.maximumManualOffsetCorrectionSeconds
+        let clamped = min(limit, max(-limit, seconds))
+        manualOffsetCorrectionSeconds = (clamped * 10).rounded() / 10
+        isManualAdjustmentDirty = abs(
+            manualOffsetCorrectionSeconds - savedManualOffsetCorrectionSeconds
+        ) >= 0.05
+        manualAdjustmentMessage = nil
+        manualAdjustmentErrorMessage = nil
+        refreshCurrentPosition()
+    }
+
+    func shiftManualOffsetCorrectionSeconds(by delta: Double) {
+        setManualOffsetCorrectionSeconds(manualOffsetCorrectionSeconds + delta)
+    }
+
+    func saveManualOffsetCorrection() {
+        let correction: Double? = abs(manualOffsetCorrectionSeconds) < 0.05
+            ? nil
+            : manualOffsetCorrectionSeconds
+        let updatedLink = persistedLink.replacingManualOffsetCorrectionSeconds(correction)
+        guard updatedLink.isValid else {
+            manualAdjustmentErrorMessage = "Die Feinjustierung liegt außerhalb des erlaubten Bereichs."
+            return
+        }
+        do {
+            _ = try RideVideoLinkStore.upsert(updatedLink)
+            persistedLink = updatedLink
+            onLinkUpdated(updatedLink)
+            savedManualOffsetCorrectionSeconds = correction ?? 0
+            manualOffsetCorrectionSeconds = savedManualOffsetCorrectionSeconds
+            isManualAdjustmentDirty = false
+            manualAdjustmentErrorMessage = nil
+            manualAdjustmentMessage = correction == nil
+                ? "Manuelle Korrektur entfernt."
+                : "Feinjustierung dauerhaft gespeichert."
+            refreshCurrentPosition()
+        } catch {
+            manualAdjustmentMessage = nil
+            manualAdjustmentErrorMessage = error.localizedDescription
+        }
+    }
+
+    func resetManualOffsetCorrection() {
+        setManualOffsetCorrectionSeconds(0)
+        saveManualOffsetCorrection()
+    }
+
     private func updatePosition(videoPTSSeconds: Double) {
         guard videoPTSSeconds.isFinite, videoPTSSeconds >= 0 else { return }
         do {
             position = try timeline.position(
                 videoPTSSeconds: videoPTSSeconds,
-                scale: link.scale,
-                offsetSeconds: link.offsetSeconds
+                scale: persistedLink.scale,
+                offsetSeconds: persistedLink.offsetSeconds + manualOffsetCorrectionSeconds
             )
             if let itemError = player.currentItem?.error {
                 errorMessage = itemError.localizedDescription
@@ -167,6 +231,12 @@ final class RideVideoPlaybackController: ObservableObject {
             errorMessage = (error as? LocalizedError)?.errorDescription
                 ?? error.localizedDescription
         }
+    }
+
+    private func refreshCurrentPosition() {
+        let seconds = player.currentTime().seconds
+        guard seconds.isFinite, seconds >= 0 else { return }
+        updatePosition(videoPTSSeconds: seconds)
     }
 
     private func releaseFileAccess() {
@@ -186,12 +256,17 @@ struct RideVideoPlaybackView: View {
     init(
         link: RideVideoLink,
         routeCoordinates: [CLLocationCoordinate2D],
-        timeline: RideVideoPlaybackTimeline
+        timeline: RideVideoPlaybackTimeline,
+        onLinkUpdated: @escaping (RideVideoLink) -> Void = { _ in }
     ) {
         self.link = link
         self.routeCoordinates = routeCoordinates
         _controller = StateObject(
-            wrappedValue: RideVideoPlaybackController(link: link, timeline: timeline)
+            wrappedValue: RideVideoPlaybackController(
+                link: link,
+                timeline: timeline,
+                onLinkUpdated: onLinkUpdated
+            )
         )
     }
 
@@ -210,6 +285,8 @@ struct RideVideoPlaybackView: View {
                     .overlay(RoundedRectangle(cornerRadius: 16).stroke(.white.opacity(0.12)))
 
                 syncSummary
+
+                manualAdjustment
 
                 RouteMap(
                     coordinates: routeCoordinates,
@@ -232,6 +309,87 @@ struct RideVideoPlaybackView: View {
         .navigationBarTitleDisplayMode(.inline)
         .task { controller.start() }
         .onDisappear { controller.stop() }
+    }
+
+    private var manualAdjustment: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                Label("Synchronisation feinjustieren", systemImage: "slider.horizontal.3")
+                    .font(.headline)
+                Spacer()
+                Text(String(format: "%+.1f s", controller.manualOffsetCorrectionSeconds))
+                    .font(.headline.monospacedDigit())
+                    .foregroundStyle(.orange)
+            }
+
+            Text("Positive Werte zeigen am selben Videoframe einen späteren Punkt der Fahrt. Die QR-/Driftmessung bleibt unverändert und die Korrektur kann jederzeit zurückgesetzt werden.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+            Slider(
+                value: Binding(
+                    get: { controller.manualOffsetCorrectionSeconds },
+                    set: { controller.setManualOffsetCorrectionSeconds($0) }
+                ),
+                in: (-RideVideoLink.maximumManualOffsetCorrectionSeconds)
+                    ...RideVideoLink.maximumManualOffsetCorrectionSeconds,
+                step: 0.1
+            )
+            .tint(.orange)
+            .accessibilityLabel("Manuelle Zeitkorrektur")
+            .accessibilityValue(String(format: "%+.1f Sekunden", controller.manualOffsetCorrectionSeconds))
+
+            HStack(spacing: 8) {
+                adjustmentButton("−1,0", delta: -1)
+                adjustmentButton("−0,1", delta: -0.1)
+                adjustmentButton("+0,1", delta: 0.1)
+                adjustmentButton("+1,0", delta: 1)
+            }
+
+            HStack {
+                Button("Zurücksetzen", role: .destructive) {
+                    controller.resetManualOffsetCorrection()
+                }
+                .buttonStyle(.bordered)
+
+                Spacer()
+
+                Button("Speichern") {
+                    controller.saveManualOffsetCorrection()
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(.orange)
+                .disabled(!controller.isManualAdjustmentDirty)
+            }
+
+            if let message = controller.manualAdjustmentMessage {
+                Label(message, systemImage: "checkmark.circle")
+                    .font(.caption)
+                    .foregroundStyle(.green)
+            }
+            if let error = controller.manualAdjustmentErrorMessage {
+                Label(error, systemImage: "exclamationmark.triangle")
+                    .font(.caption)
+                    .foregroundStyle(.red)
+            }
+        }
+        .padding(14)
+        .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 18))
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(.white.opacity(0.12)))
+    }
+
+    private func adjustmentButton(_ title: String, delta: Double) -> some View {
+        Button(title) {
+            controller.shiftManualOffsetCorrectionSeconds(by: delta)
+        }
+        .buttonStyle(.bordered)
+        .frame(maxWidth: .infinity)
+        .accessibilityLabel(
+            delta < 0
+                ? "Zeitkorrektur verringern"
+                : "Zeitkorrektur erhöhen"
+        )
+        .accessibilityHint(String(format: "%.1f Sekunden", abs(delta)))
     }
 
     private var activeCoordinate: CLLocationCoordinate2D? {

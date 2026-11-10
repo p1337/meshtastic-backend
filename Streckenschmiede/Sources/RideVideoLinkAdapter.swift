@@ -100,6 +100,7 @@ enum RideVideoLinkAdapter {
             anchors: anchors,
             scale: scale,
             offsetSeconds: offset,
+            manualOffsetCorrectionSeconds: nil,
             driftPPM: drift,
             rmsResidualSeconds: rms,
             quality: quality

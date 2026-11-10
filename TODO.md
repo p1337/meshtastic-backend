@@ -224,7 +224,8 @@ Stand: 4. November 2026. Dieses Dokument ist die verbindliche Produkt- und Abnah
   doppelte Videopositionen, nicht monotone Fahrtzeiten, zu kurze Spannen und
   fehlender Konsens schlagen geschlossen fehl; hohe Drift oder hohe
   Restfehler verlangen eine manuelle Prüfung. Videoimport, Vision-Erkennung,
-  manuelle Feinjustierung und reale Action-5-Pro-Langzeitclips fehlen.
+  automatische Ankeranalyse und gespeicherte manuelle Feinjustierung sind
+  vorhanden; reale Action-5-Pro-Langzeitclips fehlen.
 - [~] Action-5-Pro-Video über den iOS-Dateiauswahldialog öffnen und mit AVFoundation prüfen: Dauer, orientierte Auflösung, nominelle Bildrate, Codec, Dateigröße, Aufnahmedatum und vorhandene Timecode-Tracks werden ohne Kopie/Änderung des Originals validiert und angezeigt. Mehr als 60 fps oder fehlender Timecode verweisen sichtbar auf Start-/End-QR; reine Policytests decken Timecode, fehlenden Timecode, 120 fps und ungültige Metadaten ab. Ein bestätigter `RideVideoLink` speichert inzwischen eine widerrufbare Dateien-/iCloud-Leseberechtigung; Fotos-Auswahl, echte Action-5-Pro-/OTG-Dateien und Geräteabnahme fehlen.
 - [~] QR-Codes werden mit Apple Vision aus höchstens 240 begrenzten
   Videoframes erkannt: Anfang und Ende werden im Halbsekundentakt, lange
@@ -242,7 +243,10 @@ Stand: 4. November 2026. Dieses Dokument ist die verbindliche Produkt- und Abnah
   lösen sie nach Bestätigung, ohne das Original zu löschen. Die verknüpfte
   Wiedergabe stellt das Bookmark wieder her, bildet Video-PTS mit Offset/Drift
   auf Fahrtzeit ab und führt Kartenpunkt, Tempo, Höhe, Puls, Trittfrequenz,
-  Leistung und Temperatur mit. GPS-Lücken über 15 Sekunden sowie Videozeit
+  Leistung und Temperatur mit. Eine getrennte manuelle Offsetkorrektur lässt
+  sich in 0,1-Sekunden-Schritten bis ±30 Sekunden sofort vorprüfen,
+  ausdrücklich speichern und zurücksetzen, ohne QR-Alignment oder
+  Originalvideo zu verändern. GPS-Lücken über 15 Sekunden sowie Videozeit
   vor/nach der Fahrt werden sichtbar und nicht interpoliert. Echte
   Action-5-Pro-/iCloud-Wiedergabe, optische Synchronität und
   Berechtigungswiederherstellung müssen auf dem iPhone geprüft werden.
@@ -256,9 +260,9 @@ Stand: 4. November 2026. Dieses Dokument ist die verbindliche Produkt- und Abnah
 - [ ] Aufnahme starten/stoppen, Status, Akku und Speicher aus Streckenschmiede nur anzeigen/steuern, wenn das Gerät dies über eine belastbar nutzbare Schnittstelle erlaubt.
 - [ ] Timecode-Grenzen testen: über 60 fps und Pre-Rec benötigen den optischen QR-Fallback.
 - [~] Kamerazeit und Fahrtzeit synchronisieren; gespeicherter Offset/Drift und
-  GPX-/Sensor-Timeline treiben inzwischen die verknüpfte Wiedergabe. Manuelle
-  Feinjustierung, mehrere segmentierte Clips und reale Action-5-Pro-Abnahme
-  fehlen.
+  GPX-/Sensor-Timeline treiben inzwischen die verknüpfte Wiedergabe. Eine
+  begrenzte, rücksetzbare und atomar gespeicherte manuelle Feinjustierung ist
+  vorhanden; mehrere segmentierte Clips und reale Action-5-Pro-Abnahme fehlen.
 - [ ] Kameraausfall darf Fahrt, Navigation und Sensoraufzeichnung niemals beenden.
 - [ ] Optionalen Cockpit-Feldtyp **Kamera** für eine rückwärts gerichtete Videoquelle über einen getrennten `CameraPreviewAdapter` entwickeln. Das Feld erscheint nur bei einer dokumentierten, autorisierten und hardwaregeprüften Quelle, muss Latenz/Verbindungsabbruch sichtbar machen und darf die GPS-Schutzzone nie überdecken; keine undokumentierte DJI-BLE-/WLAN-Auslese.
 
