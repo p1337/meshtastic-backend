@@ -142,14 +142,14 @@ GitHub-Artefaktdienstes beim zusätzlichen Screenshot-Upload abgebrochen. Diese
 beiden Diagnose-Uploads dürfen den signierten Pfad deshalb nicht mehr stoppen.
 Das abschließende signierte OTA-/Pages-Paket bleibt weiterhin zwingend.
 
-Der aktuelle verifizierte Stand ist **Version 2.39.0, Build 157** aus
-[CI-Lauf 157](https://github.com/p1337/meshtastic-backend/actions/runs/42700552790).
+Der aktuelle verifizierte Stand ist **Version 2.40.0, Build 159** aus
+[CI-Lauf 159](https://github.com/p1337/meshtastic-backend/actions/runs/42777067238).
 Alle Syntax-, Unit-, Simulator-, unsigned Geräte-, Signatur-, Export-, OTA- und
 Pages-Schritte waren erfolgreich. Die danach erneut über HTTPS abgerufene IPA
-ist 4.863.889 Byte groß, enthält Bundle `de.p1337.LoRaLab`, Version `2.39.0`,
-Build `157`, eingebettetes Profil, ausführbare App, das Changelog und die
+ist 4.919.125 Byte groß, enthält Bundle `de.p1337.LoRaLab`, Version `2.40.0`,
+Build `159`, eingebettetes Profil, ausführbare App, das Changelog und die
 mitgelieferten Drittanbieterhinweise; ihr SHA-256
-`161fa13b1d6321fa784e9d9787f864e4dd120887c10897790fa68bf709583cc1`
+`57b5557558f5c2225b4ff342df1eae5c3d39ba072e14f0fadb2f1483319d8bc9`
 stimmt mit `release.json` überein. Manifest und dynamischer `itms-services`-
 Installationslink wurden ebenfalls erneut geprüft. Das ist ein Release- und
 Simulatornachweis einschließlich geordneter Zwischenziele, des Click-BLE-
@@ -171,8 +171,11 @@ persistenter Zeitpläne, des eindeutigen Zielaustauschs mit Erhalt aller
 Zwischenziele, der direkten Routenlinien-/Markerbearbeitung, der gegliederten
 Einstellungsnavigation und der geschlossenen Policy für das optionale
 Display-Wachhalten ausschließlich bei aktiver Vordergrundfahrt sowie des
-manöverabhängigen Auto-Zooms in vier geprüften Annäherungsstufen, noch keine reale
-iPhone-/GPX-/TCX-/CSV-/FIT-App-zu-App-/
+manöverabhängigen Auto-Zooms in vier geprüften Annäherungsstufen und des
+OSM/Valhalla-Routingproviders mit drei Fahrradprofilen,
+Fahrradtyp-Zuordnung, Mehrpunkt-Routing, Polyline6, Alternativen, deutschen
+Manövern, Provider-/Profilpersistenz und strikter HTTPS-Endpunktvalidierung,
+noch keine reale iPhone-/OSM-/GPX-/TCX-/CSV-/FIT-App-zu-App-/
 DJI-Mimo-/Steigungs-/
 Abweichungs-/Haptik-/Audio-/iCloud-/Headset-/Display-Akku-/Click-/D100-Abnahme.
 

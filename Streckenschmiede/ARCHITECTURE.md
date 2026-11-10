@@ -996,6 +996,18 @@ und SHA-256
 `161fa13b1d6321fa784e9d9787f864e4dd120887c10897790fa68bf709583cc1`.
 Die Kartenruhe und die Zoomübergänge vor realen Manövern bleiben auf einem
 echten iPhone zu prüfen.
+Der OSM/Valhalla-Routingprovider wurde in CI-Lauf 159 für seine drei
+Fahrradprofile, Fahrradtyp-Zuordnung, Mehrpunktgrenzen, Polyline6,
+Alternativen, deutsche Manöver, Provider-/Profilpersistenz, strikte
+HTTPS-Endpunktvalidierung und beschädigte Antworten geprüft. Simulator,
+unsigned Geräte-Compile, Archiv, Apple-Signierung, IPA-Export und Pages
+bestanden. Der öffentliche HTTPS-Wiederabruf bestätigte Version 2.40.0, Build
+159, Bundle `de.p1337.LoRaLab`, eingebettetes Profil, Mach-O-Programm,
+CodeResources, Changelog, Drittanbieterhinweise, Manifest/dynamischen
+Installationslink, 4.919.125 Byte und SHA-256
+`57b5557558f5c2225b4ff342df1eae5c3d39ba072e14f0fadb2f1483319d8bc9`.
+Die reale iPhone-Navigationsfahrt, regionale OSM-Datenqualität und ein
+belastbarer Produktions-Routingdienst bleiben zu prüfen.
 Der unsigned Geräte-Compile und das anschließende manuell signierte Archiv
 verwenden denselben temporären Derived-Data-Pfad. Dadurch bleibt der getrennte
 Compile-Nachweis erhalten, ohne auf dem langsamen Intel-Runner alle Release-
