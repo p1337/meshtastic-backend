@@ -157,14 +157,14 @@ GitHub-Artefaktdienstes beim zusätzlichen Screenshot-Upload abgebrochen. Diese
 beiden Diagnose-Uploads dürfen den signierten Pfad deshalb nicht mehr stoppen.
 Das abschließende signierte OTA-/Pages-Paket bleibt weiterhin zwingend.
 
-Der aktuelle verifizierte Stand ist **Version 2.45.0, Build 164** aus
-[CI-Lauf 164](https://github.com/p1337/meshtastic-backend/actions/runs/42865630371).
+Der aktuelle verifizierte Stand ist **Version 2.46.0, Build 166** aus
+[CI-Lauf 166](https://github.com/p1337/meshtastic-backend/actions/runs/42876551010).
 Alle Syntax-, Unit-, Simulator-, unsigned Geräte-, Signatur-, Export-, OTA- und
 Pages-Schritte waren erfolgreich. Die danach erneut über HTTPS abgerufene IPA
-ist 5.071.520 Byte groß, enthält Bundle `de.p1337.LoRaLab`, Version `2.45.0`,
-Build `164`, eingebettetes Profil, ausführbare App, das Changelog und die
+ist 5.082.863 Byte groß, enthält Bundle `de.p1337.LoRaLab`, Version `2.46.0`,
+Build `166`, eingebettetes Profil, ausführbare App, das Changelog und die
 mitgelieferten Drittanbieterhinweise; ihr SHA-256
-`9d522cb375ae7a974de7feeed6ad06c4652288f2c92551f5342f7e1aec82cb21`
+`c075febb2012a74bd84d6b2a1760c1ae873d0057820a8ff69a988510ddc076b1`
 stimmt mit `release.json` überein. Manifest und dynamischer `itms-services`-
 Installationslink wurden ebenfalls erneut geprüft. Das ist ein Release- und
 Simulatornachweis einschließlich geordneter Zwischenziele, des Click-BLE-
