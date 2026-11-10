@@ -130,6 +130,11 @@ Qualitätsstufen:
    Anker werden direkt dem robusten Offset-/Drift-Fit übergeben. Scanplan,
    Obergrenze, Deduplizierung und Fit sind referenzgetestet; echte
    Action-5-Pro-Clips und schwierige Licht-/Winkelbedingungen fehlen.
+   CI-Lauf 161 bestand diese Tests, sämtliche übrigen Referenztests,
+   Simulatorstart, Geräte-Compile, Apple-Signierung, IPA-Export und Pages. Der
+   öffentliche Wiederabruf bestätigte Version 2.42.0, Build 161, 4.989.429 Byte
+   und SHA-256
+   `dab156d1fc8b2785af5e4678d9da15c80c6b3ff622d5fe16355f0f58482046d6`.
 6. 🟡 `CameraSyncAlignment` passt mindestens zwei monotone Anker robust auf
    `rideTime = a × videoPTS + b`, meldet Offset, Drift in ppm, RMS und
    Ausreißer, lehnt gemischte/fehlgeordnete Anker geschlossen ab und markiert

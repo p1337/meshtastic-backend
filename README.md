@@ -148,14 +148,14 @@ GitHub-Artefaktdienstes beim zusätzlichen Screenshot-Upload abgebrochen. Diese
 beiden Diagnose-Uploads dürfen den signierten Pfad deshalb nicht mehr stoppen.
 Das abschließende signierte OTA-/Pages-Paket bleibt weiterhin zwingend.
 
-Der aktuelle verifizierte Stand ist **Version 2.41.0, Build 160** aus
-[CI-Lauf 160](https://github.com/p1337/meshtastic-backend/actions/runs/42806450565).
+Der aktuelle verifizierte Stand ist **Version 2.42.0, Build 161** aus
+[CI-Lauf 161](https://github.com/p1337/meshtastic-backend/actions/runs/42823651999).
 Alle Syntax-, Unit-, Simulator-, unsigned Geräte-, Signatur-, Export-, OTA- und
 Pages-Schritte waren erfolgreich. Die danach erneut über HTTPS abgerufene IPA
-ist 4.947.942 Byte groß, enthält Bundle `de.p1337.LoRaLab`, Version `2.41.0`,
-Build `160`, eingebettetes Profil, ausführbare App, das Changelog und die
+ist 4.989.429 Byte groß, enthält Bundle `de.p1337.LoRaLab`, Version `2.42.0`,
+Build `161`, eingebettetes Profil, ausführbare App, das Changelog und die
 mitgelieferten Drittanbieterhinweise; ihr SHA-256
-`7b79a941b39c082d0c8350cc08c98589eda783b4e79402f6900fdf9941b0f6b3`
+`dab156d1fc8b2785af5e4678d9da15c80c6b3ff622d5fe16355f0f58482046d6`
 stimmt mit `release.json` überein. Manifest und dynamischer `itms-services`-
 Installationslink wurden ebenfalls erneut geprüft. Das ist ein Release- und
 Simulatornachweis einschließlich geordneter Zwischenziele, des Click-BLE-
@@ -182,7 +182,9 @@ OSM/Valhalla-Routingproviders mit drei Fahrradprofilen,
 Fahrradtyp-Zuordnung, Mehrpunkt-Routing, Polyline6, Alternativen, deutschen
 Manövern, Provider-/Profilpersistenz und strikter HTTPS-Endpunktvalidierung,
 der Kamera-Videoprüfpolicy für Timecode, fehlenden Timecode, 120 fps und
-ungültige Metadaten, noch keine reale iPhone-/Action-5-Pro-/OSM-/GPX-/TCX-/CSV-/FIT-App-zu-App-/
+ungültige Metadaten sowie des begrenzten Vision-QR-Scanplans mit
+Frame-Obergrenze, Randabdeckung, Deduplizierung und Alignmentübergabe, noch
+keine reale iPhone-/Action-5-Pro-/OSM-/GPX-/TCX-/CSV-/FIT-App-zu-App-/
 DJI-Mimo-/Steigungs-/
 Abweichungs-/Haptik-/Audio-/iCloud-/Headset-/Display-Akku-/Click-/D100-Abnahme.
 

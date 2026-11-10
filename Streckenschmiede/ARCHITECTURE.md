@@ -1045,6 +1045,14 @@ auf den frühesten PTS und hält verschiedene Fahrt-IDs getrennt.
 vorhandenen robusten `CameraSyncAlignment`-Kern und zeigt Offset, Drift,
 Restfehler und Prüfbedarf. Das Security-Scoped Original bleibt unverändert;
 eine dauerhafte Medienreferenz entsteht in dieser Einheit noch nicht.
+CI-Lauf 161 bestand Scanplan-/Deduplizierungs-/Alignmentreferenztest,
+Simulatorstart, unsigned Geräte-Compile, Archiv, Apple-Signierung, IPA-Export
+und Pages. Der öffentliche HTTPS-Wiederabruf bestätigte Version 2.42.0,
+Build 161, Bundle `de.p1337.LoRaLab`, eingebettetes Profil, Mach-O-Programm,
+Changelog, Drittanbieterhinweise, Manifest/dynamischen Installationslink,
+4.989.429 Byte und SHA-256
+`dab156d1fc8b2785af5e4678d9da15c80c6b3ff622d5fe16355f0f58482046d6`.
+Echte Action-5-Pro-Dateien und die persistente Fahrtverknüpfung bleiben offen.
 Der unsigned Geräte-Compile und das anschließende manuell signierte Archiv
 verwenden denselben temporären Derived-Data-Pfad. Dadurch bleibt der getrennte
 Compile-Nachweis erhalten, ohne auf dem langsamen Intel-Runner alle Release-
