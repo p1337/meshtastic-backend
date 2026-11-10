@@ -22,8 +22,13 @@
   benötigt einen eigenen oder beauftragten Valhalla-Dienst.
 - Reine Referenztests prüfen Profilparameter, Fahrradtyp-Zuordnung,
   Mehrpunktgrenzen, Polyline6, Alternativen, Manöver, Persistenz,
-  HTTPS-Endpunkte und beschädigte Antworten. Signierter Build und reale
-  iPhone-Navigationsfahrt stehen für diese Version noch aus.
+  HTTPS-Endpunkte und beschädigte Antworten. CI-Lauf 159 bestand außerdem
+  Simulator, unsigned Geräte-Compile, Apple-Signatur, IPA-Export und
+  OTA-/Pages-Deployment. Der öffentliche Wiederabruf bestätigte Version 2.40.0,
+  Build 159, 4.919.125 Byte und SHA-256
+  `57b5557558f5c2225b4ff342df1eae5c3d39ba072e14f0fadb2f1483319d8bc9`.
+  Reale iPhone-Navigationsfahrt und ein belastbarer Produktions-Routingdienst
+  stehen weiterhin aus.
 
 ## 2.39.0 – Auto-Zoom vor Abbiegehinweisen
 
