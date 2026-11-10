@@ -17,6 +17,11 @@
   GPX-/Sensorübernahme, große GPS-Lücken, Randbereiche und geschlossene
   Fehlerfälle. Die Wiedergabe einer echten Action-5-Pro-/iCloud-Datei und die
   optische Synchronität müssen weiterhin auf dem echten iPhone geprüft werden.
+- CI-Lauf 163 bestand diese Tests, Swift-Syntax, Simulator, unsigned
+  Geräte-Compile, Apple-Signatur, IPA-Export und OTA-/Pages-Deployment. Der
+  öffentliche Wiederabruf bestätigte Version 2.44.0, Build 163, 5.065.857 Byte
+  und SHA-256
+  `4c31793b250c12a605a3c2d21640b98db2809fd697eb19ddf1427729fa0c08d2`.
 
 ## 2.43.0 – Action-Video dauerhaft mit Fahrt verknüpfen
 

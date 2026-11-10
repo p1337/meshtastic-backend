@@ -1087,6 +1087,16 @@ bestätigte Version 2.43.0, Build 162, Bundle `de.p1337.LoRaLab`, eingebettetes
 Profil, Mach-O-Programm, Changelog, Drittanbieterhinweise,
 Manifest/dynamischen Installationslink, 5.030.413 Byte und SHA-256
 `1cc1c79511336317ef1d686b440c40047e696fcf111d05ea2f9f5c10ad3408c3`.
+CI-Lauf 163 bestand zusätzlich die zeitgekoppelte Action-Video-Wiedergabe mit
+Offset-/Drift-, GPX-/Sensor-, Interpolations-, GPS-Lücken-, Rand- und
+Fehlerfällen sowie Simulatorstart, unsigned Geräte-Compile, Archiv,
+Apple-Signierung, IPA-Export und Pages. Der öffentliche HTTPS-Wiederabruf
+bestätigte Version 2.44.0, Build 163, Bundle `de.p1337.LoRaLab`, eingebettetes
+Profil, Mach-O-Programm, Changelog, Drittanbieterhinweise,
+Manifest/dynamischen Installationslink, 5.065.857 Byte und SHA-256
+`4c31793b250c12a605a3c2d21640b98db2809fd697eb19ddf1427729fa0c08d2`.
+Die echte Action-5-Pro-/iCloud-Wiedergabe und optische Synchronität bleiben
+auf dem iPhone zu prüfen.
 Der unsigned Geräte-Compile und das anschließende manuell signierte Archiv
 verwenden denselben temporären Derived-Data-Pfad. Dadurch bleibt der getrennte
 Compile-Nachweis erhalten, ohne auf dem langsamen Intel-Runner alle Release-
