@@ -33,6 +33,8 @@ struct CameraSyncView: View {
     @State private var inspectingVideo = false
     @State private var videoInspection: CameraVideoInspection?
     @State private var videoQRScanResult: CameraVideoQRScanResult?
+    @State private var pendingVideoBookmark: Data?
+    @State private var videoLinkStatus: String?
     @State private var videoInspectionError: String?
 
     var body: some View {
@@ -154,6 +156,7 @@ struct CameraSyncView: View {
 
                         if let videoQRScanResult {
                             CameraVideoQRScanCard(result: videoQRScanResult)
+                            videoLinkControls(result: videoQRScanResult)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -222,10 +225,14 @@ struct CameraSyncView: View {
         inspectingVideo = true
         videoInspection = nil
         videoQRScanResult = nil
+        pendingVideoBookmark = nil
+        videoLinkStatus = nil
         Task {
             do {
+                let bookmark = try RideVideoLinkAdapter.makeBookmark(for: url)
                 let inspection = try await CameraVideoInspector.inspect(url: url)
                 await MainActor.run {
+                    pendingVideoBookmark = bookmark
                     videoInspection = inspection
                 }
                 let scanResult = try await CameraVideoQRScanner.scan(
@@ -242,6 +249,88 @@ struct CameraSyncView: View {
                     inspectingVideo = false
                 }
             }
+        }
+    }
+
+    @ViewBuilder
+    private func videoLinkControls(result: CameraVideoQRScanResult) -> some View {
+        if result.rides.count == 1,
+           let rideResult = result.primaryRide,
+           let inspection = videoInspection,
+           let bookmark = pendingVideoBookmark {
+            let isLocalRide = rideResult.rideID == ride.rideID
+                || ride.rideHistory.contains(where: { $0.rideID == rideResult.rideID })
+            let isAlignable = rideResult.anchors.count == 1 || rideResult.alignment != nil
+
+            VStack(alignment: .leading, spacing: 8) {
+                if isLocalRide, isAlignable {
+                    Button {
+                        saveVideoLink(
+                            bookmark: bookmark,
+                            inspection: inspection,
+                            rideResult: rideResult
+                        )
+                    } label: {
+                        Label(
+                            "Mit Fahrt \(rideResult.rideID.uuidString.lowercased().prefix(8)) verknüpfen",
+                            systemImage: "link.badge.plus"
+                        )
+                        .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(.orange)
+
+                    Text("Speichert nur Metadaten und eine widerrufbare Leseberechtigung. Das Originalvideo bleibt an seinem Ort unverändert.")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                } else if !isLocalRide {
+                    Label(
+                        "Die erkannte Fahrt ist auf diesem iPhone nicht vorhanden und kann nicht verknüpft werden.",
+                        systemImage: "exclamationmark.triangle"
+                    )
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+                } else {
+                    Label(
+                        "Die QR-Anker sind nicht plausibel ausrichtbar. Eine Verknüpfung wurde nicht gespeichert.",
+                        systemImage: "exclamationmark.triangle"
+                    )
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+                }
+
+                if let videoLinkStatus {
+                    Label(videoLinkStatus, systemImage: "checkmark.circle.fill")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.green)
+                }
+            }
+        } else if result.rides.count > 1 {
+            Label(
+                "Für eine dauerhafte Verknüpfung darf das Video nur Codes einer Fahrt enthalten.",
+                systemImage: "link.badge.plus"
+            )
+            .font(.caption)
+            .foregroundStyle(.orange)
+        }
+    }
+
+    private func saveVideoLink(
+        bookmark: Data,
+        inspection: CameraVideoInspection,
+        rideResult: CameraVideoQRRideResult
+    ) {
+        do {
+            let link = try RideVideoLinkAdapter.makeLink(
+                bookmarkData: bookmark,
+                inspection: inspection,
+                rideResult: rideResult
+            )
+            _ = try RideVideoLinkStore.upsert(link)
+            videoLinkStatus = "Video dauerhaft mit der Fahrt verknüpft."
+        } catch {
+            videoLinkStatus = nil
+            videoInspectionError = error.localizedDescription
         }
     }
 
@@ -295,7 +384,7 @@ private struct CameraVideoInspectionCard: View {
                 .font(.caption2)
                 .foregroundStyle(.secondary)
 
-            Text("Die Metadaten ergänzen die optischen QR-Anker. Das Video bleibt unverändert; eine dauerhafte Fahrtverknüpfung folgt getrennt.")
+            Text("Die Metadaten ergänzen die optischen QR-Anker. Das Video bleibt unverändert und kann nach dem Scan mit einer lokalen Fahrt verknüpft werden.")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
         }

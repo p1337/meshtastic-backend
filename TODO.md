@@ -328,7 +328,7 @@ Stand: 4. November 2026. Dieses Dokument ist die verbindliche Produkt- und Abnah
   fehlender Konsens schlagen geschlossen fehl; hohe Drift oder hohe
   Restfehler verlangen eine manuelle Prüfung. Videoimport, Vision-Erkennung,
   manuelle Feinjustierung und reale Action-5-Pro-Langzeitclips fehlen.
-- [~] Action-5-Pro-Video über den iOS-Dateiauswahldialog öffnen und mit AVFoundation prüfen: Dauer, orientierte Auflösung, nominelle Bildrate, Codec, Dateigröße, Aufnahmedatum und vorhandene Timecode-Tracks werden ohne Kopie/Änderung des Originals validiert und angezeigt. Mehr als 60 fps oder fehlender Timecode verweisen sichtbar auf Start-/End-QR; reine Policytests decken Timecode, fehlenden Timecode, 120 fps und ungültige Metadaten ab. Fotos-Auswahl, Security-Scoped-Bookmark für dauerhafte Verknüpfung, echte Action-5-Pro-/OTG-Dateien und Geräteabnahme fehlen.
+- [~] Action-5-Pro-Video über den iOS-Dateiauswahldialog öffnen und mit AVFoundation prüfen: Dauer, orientierte Auflösung, nominelle Bildrate, Codec, Dateigröße, Aufnahmedatum und vorhandene Timecode-Tracks werden ohne Kopie/Änderung des Originals validiert und angezeigt. Mehr als 60 fps oder fehlender Timecode verweisen sichtbar auf Start-/End-QR; reine Policytests decken Timecode, fehlenden Timecode, 120 fps und ungültige Metadaten ab. Ein bestätigter `RideVideoLink` speichert inzwischen eine widerrufbare Dateien-/iCloud-Leseberechtigung; Fotos-Auswahl, echte Action-5-Pro-/OTG-Dateien und Geräteabnahme fehlen.
 - [~] QR-Codes werden mit Apple Vision aus höchstens 240 begrenzten
   Videoframes erkannt: Anfang und Ende werden im Halbsekundentakt, lange
   Mittelteile adaptiv in Stichproben geprüft. Ausschließlich strikt validierte
@@ -337,8 +337,13 @@ Stand: 4. November 2026. Dieses Dokument ist die verbindliche Produkt- und Abnah
   sichtbar getrennt und mindestens zwei plausible Anker direkt mit dem
   robusten Offset-/Driftkern ausgewertet. Der reine Scanplan-/Deduplizierungs-
   und Alignmenttest ist vorhanden; echte Action-5-Pro-Clips, Licht-/Winkel-
-  und lange Checkpoint-Abnahme sowie persistente Fahrtverknüpfung fehlen.
-- [ ] `RideVideoLink` speichern und Video-Wiedergabe zeitlich mit Karte, GPS und Sensorwerten koppeln.
+  und lange Checkpoint-Abnahme fehlen.
+- [~] `RideVideoLink` speichert Fahrt-ID, widerrufbare Medienreferenz,
+  begrenzte Metadaten, Anker, Offset, Drift, Restfehler und Qualitätsstufe
+  versioniert und atomar. Mehrere Fahrt-IDs, unbekannte lokale Fahrten und
+  unplausible Anker werden nicht verknüpft. Fahrtdetails zeigen die Links und
+  lösen sie nach Bestätigung, ohne das Original zu löschen. Zeitgekoppelte
+  Video-Wiedergabe mit Karte, GPS und Sensorwerten bleibt offen.
 - [~] FIT-Export für DJI Mimo schreibt Fahrtzeit, Position, Distanz, Höhe,
   Geschwindigkeit, Puls, Kadenz, Leistung und Temperatur, soweit vorhanden,
   in eine standardkonforme Cycling-Activity; interne Struktur-/CRC-Tests und

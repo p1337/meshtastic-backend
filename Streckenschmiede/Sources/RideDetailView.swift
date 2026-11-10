@@ -8,6 +8,9 @@ struct RideDetailView: View {
     @State private var payload: RideDetailPayload?
     @State private var loadError: String?
     @State private var axis: RideDetailAxis = .time
+    @State private var videoLinks: [RideVideoLink] = []
+    @State private var videoLinkError: String?
+    @State private var pendingVideoUnlink: RideVideoLink?
 
     var body: some View {
         Group {
@@ -20,6 +23,7 @@ struct RideDetailView: View {
                             isInteractive: true
                         )
                         overview
+                        linkedVideos
                         axisPicker
                         charts(payload.series)
                     }
@@ -40,6 +44,26 @@ struct RideDetailView: View {
         .navigationTitle("Fahrtdetails")
         .navigationBarTitleDisplayMode(.inline)
         .task(id: entry.id) { await load() }
+        .confirmationDialog(
+            "Videoverknüpfung lösen?",
+            isPresented: Binding(
+                get: { pendingVideoUnlink != nil },
+                set: { if !$0 { pendingVideoUnlink = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            if let link = pendingVideoUnlink {
+                Button("Verknüpfung lösen", role: .destructive) {
+                    unlinkVideo(link)
+                    pendingVideoUnlink = nil
+                }
+            }
+            Button("Abbrechen", role: .cancel) {}
+        } message: {
+            if let link = pendingVideoUnlink {
+                Text("Nur die Verknüpfung zu \(link.metadata.fileName) wird entfernt. Die Originaldatei wird nicht gelöscht oder verändert.")
+            }
+        }
     }
 
     private var overview: some View {
@@ -97,6 +121,63 @@ struct RideDetailView: View {
         }
         .pickerStyle(.segmented)
         .accessibilityHint("Schaltet alle Diagramme zwischen Fahrtzeit und Distanz um")
+    }
+
+    @ViewBuilder
+    private var linkedVideos: some View {
+        if !videoLinks.isEmpty || videoLinkError != nil {
+            VStack(alignment: .leading, spacing: 12) {
+                Label("Verknüpfte Action-Videos", systemImage: "video.fill")
+                    .font(.headline)
+
+                ForEach(videoLinks) { link in
+                    VStack(alignment: .leading, spacing: 7) {
+                        HStack(alignment: .top) {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(link.metadata.fileName)
+                                    .font(.subheadline.weight(.semibold))
+                                    .lineLimit(1)
+                                Text("\(formatLinkedVideoDuration(link.metadata.durationSeconds)) · \(link.anchors.count) QR-Anker · \(link.quality.title)")
+                                    .font(.caption.monospacedDigit())
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Button(role: .destructive) {
+                                pendingVideoUnlink = link
+                            } label: {
+                                Image(systemName: "link.badge.minus")
+                                    .frame(width: 40, height: 40)
+                            }
+                            .buttonStyle(.bordered)
+                            .accessibilityLabel("Videoverknüpfung lösen")
+                        }
+
+                        Label(
+                            link.metadata.hasTimecodeTrack ? "Timecode vorhanden" : "Ohne Timecode",
+                            systemImage: link.metadata.hasTimecodeTrack ? "clock.badge.checkmark" : "clock.badge.exclamationmark"
+                        )
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                    }
+                    if link.id != videoLinks.last?.id {
+                        Divider()
+                    }
+                }
+
+                if let videoLinkError {
+                    Label(videoLinkError, systemImage: "exclamationmark.triangle")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                }
+
+                Text("Die zeitgekoppelte Wiedergabe mit Karte und Sensorwerten folgt in einem weiteren Ausbauschritt.")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(14)
+            .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 18))
+            .overlay(RoundedRectangle(cornerRadius: 18).stroke(.white.opacity(0.12)))
+        }
     }
 
     @ViewBuilder
@@ -221,9 +302,26 @@ struct RideDetailView: View {
             }
             payload = loaded
             loadError = nil
+            do {
+                videoLinks = try RideVideoLinkStore.links(for: entry.rideID)
+                videoLinkError = nil
+            } catch {
+                videoLinks = []
+                videoLinkError = "Videoverknüpfungen konnten nicht geladen werden: \(error.localizedDescription)"
+            }
         } catch {
             payload = nil
             loadError = error.localizedDescription
+        }
+    }
+
+    private func unlinkVideo(_ link: RideVideoLink) {
+        do {
+            _ = try RideVideoLinkStore.delete(id: link.id)
+            videoLinks.removeAll { $0.id == link.id }
+            videoLinkError = nil
+        } catch {
+            videoLinkError = "Videoverknüpfung konnte nicht entfernt werden: \(error.localizedDescription)"
         }
     }
 }
@@ -269,4 +367,12 @@ private func formatDetailDuration(_ seconds: Int) -> String {
     let hours = seconds / 3_600
     let minutes = (seconds % 3_600) / 60
     return hours > 0 ? String(format: "%d:%02d h", hours, minutes) : "\(minutes) min"
+}
+
+private func formatLinkedVideoDuration(_ seconds: Double) -> String {
+    let total = max(0, Int(seconds.rounded()))
+    let hours = total / 3_600
+    let minutes = (total % 3_600) / 60
+    let remainder = total % 60
+    return String(format: "%02d:%02d:%02d", hours, minutes, remainder)
 }
