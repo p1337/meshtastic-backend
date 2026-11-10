@@ -14,6 +14,12 @@
   Verknüpfungen. Der Speichertest prüft Grenzwerte, wirksamen Offset und den
   Roundtrip. Die optische Synchronität mit einem echten Action-5-Pro-Clip
   muss weiterhin auf dem iPhone geprüft werden.
+- CI-Lauf 166 bestand Swift-Syntax, sämtliche Referenztests einschließlich
+  der manuellen Offsetkorrektur, Simulatorstart, unsigned Geräte-Compile,
+  Archiv, Apple-Signatur, IPA-Export und OTA-/Pages-Deployment. Der
+  öffentliche Wiederabruf bestätigte Version 2.46.0, Build 166, 5.082.863
+  Byte und SHA-256
+  `c075febb2012a74bd84d6b2a1760c1ae873d0057820a8ff69a988510ddc076b1`.
 
 ## 2.45.0 – Sensorwerte werden mit der Fahrt gespeichert
 

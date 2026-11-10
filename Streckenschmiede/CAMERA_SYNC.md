@@ -172,6 +172,11 @@ Qualitätsstufen:
    Apple-Signierung, IPA-Export und Pages. Der öffentliche Wiederabruf
    bestätigte Version 2.44.0, Build 163, 5.065.857 Byte und SHA-256
    `4c31793b250c12a605a3c2d21640b98db2809fd697eb19ddf1427729fa0c08d2`.
+   CI-Lauf 166 bestand zusätzlich Grenzwerte, wirksamen Offset und
+   Store-Roundtrip der manuellen Korrektur sowie Simulator, Geräte-Compile,
+   Apple-Signierung, IPA-Export und Pages. Der öffentliche Wiederabruf
+   bestätigte Version 2.46.0, Build 166, 5.082.863 Byte und SHA-256
+   `c075febb2012a74bd84d6b2a1760c1ae873d0057820a8ff69a988510ddc076b1`.
 9. Optionaler gerenderter Daten-Overlay-Export; Originalvideo bleibt unverändert.
 10. Direkte Kamerasteuerung nur nach dokumentierter, rechtlich nutzbarer Schnittstelle und Hardwareabnahme.
 

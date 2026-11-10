@@ -1133,6 +1133,15 @@ Build 164, Bundle `de.p1337.LoRaLab`, 5.071.520 Byte und SHA-256
 `9d522cb375ae7a974de7feeed6ad06c4652288f2c92551f5342f7e1aec82cb21`.
 Die echte Sensoraufzeichnung und das Verhalten bei realem Verbindungsverlust
 bleiben auf dem iPhone zu prüfen.
+CI-Lauf 166 bestand zusätzlich die abwärtskompatible, auf ±30 Sekunden
+begrenzte und atomar gespeicherte manuelle Action-Video-Offsetkorrektur mit
+wirksamem Offset, Zurücksetzen und Store-Roundtrip sowie Simulatorstart,
+unsigned Geräte-Compile, Archiv, Apple-Signierung, IPA-Export und Pages. Der
+öffentliche HTTPS-Wiederabruf bestätigte Version 2.46.0, Build 166, Bundle
+`de.p1337.LoRaLab`, 5.082.863 Byte und SHA-256
+`c075febb2012a74bd84d6b2a1760c1ae873d0057820a8ff69a988510ddc076b1`.
+Die echte Action-5-Pro-/iCloud-Wiedergabe, Berechtigungswiederherstellung und
+optische Synchronität bleiben auf dem iPhone zu prüfen.
 Der unsigned Geräte-Compile und das anschließende manuell signierte Archiv
 verwenden denselben temporären Derived-Data-Pfad. Dadurch bleibt der getrennte
 Compile-Nachweis erhalten, ohne auf dem langsamen Intel-Runner alle Release-
