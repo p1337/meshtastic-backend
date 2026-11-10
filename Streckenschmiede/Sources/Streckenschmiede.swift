@@ -907,6 +907,7 @@ struct MainView: View {
                     SensorValue(title: "Temperatur", value: sensors.temperatureCelsius.map { String(format: "%.1f °C", $0) } ?? "–")
                     SensorValue(title: "Sensorakku", value: sensors.batteryPercent.map { "\($0) %" } ?? "–")
                 }
+                SensorValue(title: "Kalorien", value: sensors.totalEnergyKcal.map { "\($0) kcal" } ?? "–")
             }
             TrainerControlPanel(sensors: sensors)
             Section("Gefahrene Strecken") {
@@ -1958,6 +1959,7 @@ private struct RideDashboard: View {
         case .powerBalance: (sensors.pedalBalancePercent.map { String(format: "%.1f", $0) } ?? "–", "%")
         case .temperature: (sensors.temperatureCelsius.map { String(format: "%.1f", $0) } ?? "–", "°C")
         case .sensorBattery: (sensors.batteryPercent.map { String($0) } ?? "–", "%")
+        case .calories: (sensors.totalEnergyKcal.map { String($0) } ?? "–", "kcal")
         }
     }
 
@@ -1990,6 +1992,7 @@ private struct RideDashboard: View {
         case .powerBalance: "arrow.left.arrow.right"
         case .temperature: "thermometer.medium"
         case .sensorBattery: "battery.75percent"
+        case .calories: "flame.fill"
         }
     }
 
@@ -2489,6 +2492,7 @@ private struct SensorDeviceRow: View {
         if let speed = device.speedKmh { parts.append(String(format: "%.1f km/h", speed)) }
         if let temperature = device.temperatureCelsius { parts.append(String(format: "%.1f °C", temperature)) }
         if let battery = device.batteryPercent { parts.append("Akku \(battery)%") }
+        if let totalEnergy = device.totalEnergyKcal { parts.append("\(totalEnergy) kcal") }
         if let firmware = device.firmware { parts.append("FW \(firmware)") }
         if let hardware = device.hardware { parts.append("HW \(hardware)") }
         return parts.isEmpty ? "Noch keine Messwerte" : parts.joined(separator: " · ")

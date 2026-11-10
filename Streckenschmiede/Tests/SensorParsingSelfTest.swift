@@ -42,6 +42,43 @@ enum SensorParsingSelfTest {
         sensorExpect(indoor.cadenceRpm == 90, "FTMS cadence")
         sensorExpect(indoor.powerWatts == 250, "FTMS power")
         sensorExpect(indoor.heartRateBpm == 150, "FTMS heart rate")
+
+        let completeIndoor = try BikeSensorParser.indoorBikeData(Data([
+            0x44, 0x1F,
+            0xC4, 0x09,
+            0xB4, 0x00,
+            0xFA, 0x00,
+            0x41, 0x01,
+            0x58, 0x02,
+            10,
+            150,
+            85,
+            0xD2, 0x04,
+            0xE1, 0x10
+        ]))
+        sensorExpect(completeIndoor.totalEnergyKcal == 321, "FTMS total energy")
+        sensorExpect(completeIndoor.energyPerHourKcal == 600, "FTMS hourly energy")
+        sensorExpect(completeIndoor.energyPerMinuteKcal == 10, "FTMS minute energy")
+        sensorExpect(completeIndoor.metabolicEquivalent == 8.5, "FTMS metabolic equivalent")
+        sensorExpect(completeIndoor.elapsedSeconds == 1_234, "FTMS elapsed time")
+        sensorExpect(completeIndoor.remainingSeconds == 4_321, "FTMS remaining time")
+
+        let invalidEnergy = try BikeSensorParser.indoorBikeData(Data([
+            0x00, 0x1D,
+            0x00, 0x00,
+            0xFF, 0xFF,
+            0xFF, 0xFF,
+            0xFF,
+            0xFF,
+            0xFF, 0xFF,
+            0xFF, 0xFF
+        ]))
+        sensorExpect(invalidEnergy.totalEnergyKcal == nil, "invalid FTMS total energy")
+        sensorExpect(invalidEnergy.energyPerHourKcal == nil, "invalid FTMS hourly energy")
+        sensorExpect(invalidEnergy.energyPerMinuteKcal == nil, "invalid FTMS minute energy")
+        sensorExpect(invalidEnergy.metabolicEquivalent == nil, "invalid FTMS metabolic equivalent")
+        sensorExpect(invalidEnergy.elapsedSeconds == nil, "invalid FTMS elapsed time")
+        sensorExpect(invalidEnergy.remainingSeconds == nil, "invalid FTMS remaining time")
         let battery = try BikeSensorParser.batteryLevel(Data([87]))
         sensorExpect(battery == 87, "battery")
         let positiveTemperature = try BikeSensorParser.temperatureCelsius(Data([0x29, 0x09]))

@@ -18,6 +18,7 @@ enum RideDataField: String, CaseIterable, Identifiable {
     case powerBalance
     case temperature
     case sensorBattery
+    case calories
 
     var id: String { rawValue }
 
@@ -40,6 +41,7 @@ enum RideDataField: String, CaseIterable, Identifiable {
         case .powerBalance: "Balance"
         case .temperature: "Temperatur"
         case .sensorBattery: "Sensorakku"
+        case .calories: "Kalorien"
         }
     }
 
@@ -53,6 +55,8 @@ enum RideDataField: String, CaseIterable, Identifiable {
         case .heartRate, .cadence, .power, .powerBalance,
              .temperature, .sensorBattery:
             .bluetooth
+        case .calories:
+            .ftms
         }
     }
 }

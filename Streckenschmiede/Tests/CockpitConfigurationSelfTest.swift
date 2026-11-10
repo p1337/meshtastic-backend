@@ -72,6 +72,10 @@ enum CockpitConfigurationSelfTest {
                 && RideDataField.power.sourceKind == .bluetooth,
             "current external sensor fields must request live sensor attribution"
         )
+        cockpitExpect(
+            RideDataField.calories.sourceKind == .ftms,
+            "trainer-reported calories must identify FTMS as their source"
+        )
         let bluetooth = RideMetricSource.connectedSensor(name: "  Polar H10  ", isFTMS: false)
         cockpitExpect(
             bluetooth.compactLabel == "BLE"

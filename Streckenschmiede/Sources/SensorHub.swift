@@ -15,6 +15,7 @@ struct SensorDeviceSnapshot: Identifiable, Equatable {
     var speedKmh: Double?
     var temperatureCelsius: Double?
     var batteryPercent: Int?
+    var totalEnergyKcal: Int?
     var manufacturer: String?
     var model: String?
     var canControlFTMS: Bool
@@ -40,6 +41,7 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
     @Published private(set) var resistanceLevel: Double?
     @Published private(set) var temperatureCelsius: Double?
     @Published private(set) var batteryPercent: Int?
+    @Published private(set) var totalEnergyKcal: Int?
     @Published private(set) var trainerDeviceID: UUID?
     @Published private(set) var trainerName: String?
     @Published private(set) var trainerControlStatus = "Kein steuerbarer FTMS-Trainer gewählt"
@@ -70,6 +72,7 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
     private var balanceSource: UUID?
     private var resistanceSource: UUID?
     private var temperatureSource: UUID?
+    private var energySource: UUID?
     private var heartRateUpdatedAt: Date?
     private var cadenceUpdatedAt: Date?
     private var powerUpdatedAt: Date?
@@ -125,6 +128,7 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
         case .powerBalance: sourceID = balanceSource
         case .temperature: sourceID = temperatureSource
         case .sensorBattery: sourceID = batterySource
+        case .calories: sourceID = energySource
         default:
             return RideMetricSource.builtIn(field.sourceKind)
         }
@@ -549,6 +553,11 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
                 if let value = measurement.cadenceRpm { records[id]?.cadenceRpm = value; cadenceRpm = value; cadenceSource = id; cadenceUpdatedAt = receivedAt }
                 if let value = measurement.powerWatts { records[id]?.powerWatts = value; powerWatts = value; powerSource = id; powerUpdatedAt = receivedAt }
                 if let value = measurement.heartRateBpm { records[id]?.heartRateBpm = value; heartRateBpm = value; heartRateSource = id; heartRateUpdatedAt = receivedAt }
+                if let value = measurement.totalEnergyKcal {
+                    records[id]?.totalEnergyKcal = value
+                    totalEnergyKcal = value
+                    energySource = id
+                }
                 if let value = measurement.resistanceLevel {
                     resistanceLevel = value
                     resistanceSource = id
@@ -1091,6 +1100,7 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
                 speedKmh: nil,
                 temperatureCelsius: nil,
                 batteryPercent: nil,
+                totalEnergyKcal: nil,
                 manufacturer: nil,
                 model: nil,
                 canControlFTMS: false,
@@ -1142,6 +1152,7 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
         if speedSource == id { speedKmh = nil; speedSource = nil }
         if temperatureSource == id { temperatureCelsius = nil; temperatureSource = nil; temperatureUpdatedAt = nil }
         if batterySource == id { batteryPercent = nil; batterySource = nil }
+        if energySource == id { totalEnergyKcal = nil; energySource = nil }
     }
 
     private func displayName(for peripheral: CBPeripheral) -> String {

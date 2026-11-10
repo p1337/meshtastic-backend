@@ -1,5 +1,19 @@
 # Streckenschmiede – Changelog
 
+## 2.48.0 – Trainer-Kalorien ohne Schätzung
+
+- Das standardisierte FTMS-Indoor-Bike-Datenpaket wird jetzt vollständig bis
+  zu Gesamtenergie, Energie pro Stunde/Minute, MET sowie verstrichener und
+  verbleibender Zeit dekodiert. Reservierte Ungültigwerte werden nicht als
+  echte Messung angezeigt.
+- Vom Trainer gemeldete Gesamtenergie erscheint als **Kalorien** im Indoor-
+  Livebereich, in der jeweiligen Gerätezeile und als frei wählbares Cockpit-
+  Feld. Das Quellenkennzeichen lautet ausdrücklich **FTMS**; Streckenschmiede
+  erfindet daraus keine Outdoor- oder HealthKit-Kalorien.
+- Referenzvektoren prüfen alle neuen FTMS-Felder, die Byte-Reihenfolge und die
+  ungültigen Energiekennungen. Die reale Ausgabe des D100 und das Verhalten
+  nach einem Trainer-Neustart bleiben auf echter Hardware zu prüfen.
+
 ## 2.47.0 – Navigation bewusst starten
 
 - **Übernehmen** aktiviert eine berechnete Route nicht mehr unmittelbar. Nach
