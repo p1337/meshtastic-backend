@@ -1,5 +1,23 @@
 # Streckenschmiede – Changelog
 
+## 2.44.0 – Action-Video folgt der aufgezeichneten Fahrt
+
+- Verknüpfte Action-5-Pro-Videos lassen sich jetzt direkt aus den
+  Fahrtdetails in einem eigenen Player öffnen. Die gespeicherte
+  Security-Scoped-Dateien-/iCloud-Freigabe wird wiederhergestellt und bei
+  Bedarf erneuert; das Original bleibt unverändert.
+- Videopositionen werden mit dem gespeicherten Offset und der Drift auf die
+  monotone Fahrtzeit abgebildet. Ein cyanfarbener Punkt folgt auf der
+  Streckenkarte; Tempo, Höhe, Puls, Trittfrequenz, Leistung und Temperatur
+  folgen derselben Videostelle, soweit sie in der GPX vorhanden sind.
+- GPS-Pausen über 15 Sekunden werden sichtbar als Lücke angezeigt. In diesem
+  Abschnitt erfindet die App weder Position noch Fahrwerte; Videozeit vor und
+  nach der Fahrt wird ebenfalls eindeutig gekennzeichnet.
+- Ein reiner Referenztest prüft Offset/Drift, zeitliche Interpolation,
+  GPX-/Sensorübernahme, große GPS-Lücken, Randbereiche und geschlossene
+  Fehlerfälle. Die Wiedergabe einer echten Action-5-Pro-/iCloud-Datei und die
+  optische Synchronität müssen weiterhin auf dem echten iPhone geprüft werden.
+
 ## 2.43.0 – Action-Video dauerhaft mit Fahrt verknüpfen
 
 - Ein erfolgreich geprüftes Action-5-Video kann jetzt ausdrücklich mit der

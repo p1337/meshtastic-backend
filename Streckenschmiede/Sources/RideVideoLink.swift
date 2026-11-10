@@ -108,6 +108,22 @@ struct RideVideoLink: Codable, Equatable, Identifiable {
         }
         return quality != .simple
     }
+
+    func replacingBookmarkData(_ data: Data) -> RideVideoLink {
+        RideVideoLink(
+            id: id,
+            rideID: rideID,
+            createdAt: createdAt,
+            bookmarkData: data,
+            metadata: metadata,
+            anchors: anchors,
+            scale: scale,
+            offsetSeconds: offsetSeconds,
+            driftPPM: driftPPM,
+            rmsResidualSeconds: rmsResidualSeconds,
+            quality: quality
+        )
+    }
 }
 
 private struct RideVideoLinkEnvelope: Codable {

@@ -550,6 +550,7 @@ enum RideRouteFileLoader {
 
 struct RouteMap: View {
     let coordinates: [CLLocationCoordinate2D]
+    var activeCoordinate: CLLocationCoordinate2D? = nil
     var height: CGFloat = 300
     var isInteractive = true
 
@@ -592,10 +593,31 @@ struct RouteMap: View {
                         .background(.black.opacity(0.85), in: Circle())
                 }
             }
+            if let activeCoordinate {
+                Annotation("Videoposition", coordinate: activeCoordinate, anchor: .center) {
+                    ZStack {
+                        Circle()
+                            .fill(.black.opacity(0.82))
+                            .frame(width: 34, height: 34)
+                        Circle()
+                            .fill(.cyan)
+                            .frame(width: 18, height: 18)
+                        Circle()
+                            .stroke(.white, lineWidth: 3)
+                            .frame(width: 18, height: 18)
+                    }
+                    .shadow(radius: 4)
+                    .accessibilityLabel("Position im Video")
+                }
+            }
         }
         .mapStyle(.standard(elevation: .realistic))
         .frame(height: height)
         .clipShape(RoundedRectangle(cornerRadius: 16))
-        .accessibilityLabel("Streckenkarte mit Start und Ziel")
+        .accessibilityLabel(
+            activeCoordinate == nil
+                ? "Streckenkarte mit Start und Ziel"
+                : "Streckenkarte mit Start, Ziel und aktueller Videoposition"
+        )
     }
 }
