@@ -18,6 +18,10 @@
   Übergabe an den robusten Alignmentkern besitzen reine Referenztests. Eine
   echte Action-5-Pro-Datei, schwierige Licht-/Winkelbedingungen und die
   dauerhafte Fahrt-/Videoverknüpfung bleiben offen.
+- CI-Lauf 161 bestand diese Tests, Simulator, unsigned Geräte-Compile,
+  Apple-Signatur, IPA-Export und OTA-/Pages-Deployment. Der öffentliche
+  Wiederabruf bestätigte Version 2.42.0, Build 161, 4.989.429 Byte und SHA-256
+  `dab156d1fc8b2785af5e4678d9da15c80c6b3ff622d5fe16355f0f58482046d6`.
 
 ## 2.41.0 – Action-5-Pro-Video prüfen
 
