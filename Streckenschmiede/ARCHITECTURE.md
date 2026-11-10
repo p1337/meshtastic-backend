@@ -746,9 +746,21 @@ Formatbeschreibung/Codec, gemeinsames Aufnahmedatum und vorhandene
 Timecode-Tracks; Dateigröße kommt aus dem Dateisystem. Der reine
 `CameraVideoInspection`-Kern begrenzt unplausible Metadaten und entscheidet
 sichtbar zwischen Timecode+QR, QR mangels Timecode und zwingendem QR-Pfad über
-60 fps. Eine dauerhafte Medienreferenz entsteht erst mit einem widerrufbaren
-Security-Scoped-Bookmark im späteren `RideVideoLink`; die Inspektion allein
-behauptet noch keine Fahrtverknüpfung oder erkannte QR-Anker.
+60 fps. Erst nach erfolgreichem Scan und ausdrücklicher Bestätigung erzeugt
+`RideVideoLinkAdapter` ein `RideVideoLink` mit widerrufbarem Security-Scoped-
+Bookmark; die Inspektion allein behauptet keine Fahrtverknüpfung.
+
+`RideVideoLinkStore` hält die Links in einer versionierten atomaren JSON-Datei
+unter Application Support. Jeder Eintrag enthält Fahrt-ID, Erstellungszeit,
+Bookmark, begrenzte Medienmetadaten, höchstens 128 monotone QR-Anker, linearen
+Scale/Offset, Drift, RMS und Qualitätsstufe. Der Store ist auf 500 Links und
+acht MiB begrenzt, lehnt beschädigte oder doppelte IDs geschlossen ab und
+ersetzt dieselbe Medienfingerprint-/Fahrt-Kombination statt sie zu duplizieren.
+Eine Verknüpfung ist nur für genau eine lokal vorhandene Fahrt zulässig; bei
+mehreren erkannten Fahrt-IDs oder fehlendem plausiblen Alignment speichert die
+UI nichts. Das Lösen in den Fahrtdetails entfernt nur Bookmark und Metadaten,
+nie die Video-Originaldatei. Wiedergabe und zeitliche Interpolation bleiben
+eine getrennte nächste Einheit.
 
 `CameraSyncPayload` ist der reine, UI-unabhängige Protokollkern. Version 1
 bildet Version, kanonische kleingeschriebene Fahrt-UUID, Ereignis, Sequenz,
@@ -1044,7 +1056,9 @@ auf den frühesten PTS und hält verschiedene Fahrt-IDs getrennt.
 `CameraVideoQRScanResult` übergibt mindestens zwei Anker ausschließlich an den
 vorhandenen robusten `CameraSyncAlignment`-Kern und zeigt Offset, Drift,
 Restfehler und Prüfbedarf. Das Security-Scoped Original bleibt unverändert;
-eine dauerhafte Medienreferenz entsteht in dieser Einheit noch nicht.
+nach ausdrücklicher Bestätigung speichert der begrenzte `RideVideoLinkStore`
+die widerrufbare Medienreferenz samt Metadaten, Ankern und Alignment. Die
+Fahrtdetails zeigen und lösen diese Referenz; das Original bleibt unverändert.
 CI-Lauf 161 bestand Scanplan-/Deduplizierungs-/Alignmentreferenztest,
 Simulatorstart, unsigned Geräte-Compile, Archiv, Apple-Signierung, IPA-Export
 und Pages. Der öffentliche HTTPS-Wiederabruf bestätigte Version 2.42.0,
@@ -1052,7 +1066,8 @@ Build 161, Bundle `de.p1337.LoRaLab`, eingebettetes Profil, Mach-O-Programm,
 Changelog, Drittanbieterhinweise, Manifest/dynamischen Installationslink,
 4.989.429 Byte und SHA-256
 `dab156d1fc8b2785af5e4678d9da15c80c6b3ff622d5fe16355f0f58482046d6`.
-Echte Action-5-Pro-Dateien und die persistente Fahrtverknüpfung bleiben offen.
+Echte Action-5-Pro-Dateien, Berechtigungswiederherstellung und zeitgekoppelte
+Wiedergabe bleiben offen.
 Der unsigned Geräte-Compile und das anschließende manuell signierte Archiv
 verwenden denselben temporären Derived-Data-Pfad. Dadurch bleibt der getrennte
 Compile-Nachweis erhalten, ohne auf dem langsamen Intel-Runner alle Release-

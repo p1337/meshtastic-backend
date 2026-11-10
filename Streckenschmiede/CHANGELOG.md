@@ -1,5 +1,23 @@
 # Streckenschmiede – Changelog
 
+## 2.43.0 – Action-Video dauerhaft mit Fahrt verknüpfen
+
+- Ein erfolgreich geprüftes Action-5-Video kann jetzt ausdrücklich mit der
+  lokal vorhandenen Fahrt aus seinem QR-Code verknüpft werden. Codes mehrerer
+  Fahrten, unbekannte Fahrt-IDs und nicht plausibel ausrichtbare Anker werden
+  geschlossen abgelehnt.
+- `RideVideoLink` speichert Fahrt-ID, widerrufbare Leseberechtigung auf das
+  unveränderte Original, begrenzte Metadaten, QR-Anker, Offset, Drift,
+  Restfehler und Qualitätsstufe versioniert sowie atomar. Derselbe Clip ersetzt
+  bei erneuter Freigabe nur seinen alten Link für dieselbe Fahrt.
+- Fahrtdetails zeigen alle verknüpften Videos samt Dauer, Ankerzahl, Qualität
+  und Timecode-Status. Eine bestätigte Trennung entfernt ausschließlich die
+  lokale Verknüpfung; die Video-Originaldatei wird nie gelöscht oder verändert.
+- Der reine Speicherkern besitzt Referenztests für Roundtrip, Ersetzen,
+  getrennte Fahrten, Entfernen, ungültige Bookmarks und beschädigte Daten.
+  Zeitgekoppelte Wiedergabe, echte Action-5-Pro-/iCloud-Dateien und reale
+  Berechtigungswiederherstellung auf dem iPhone bleiben offen.
+
 ## 2.42.0 – QR-Anker im Action-5-Video erkennen
 
 - Die Videoauswahl sucht jetzt mit Apple Vision nach den gefilmten

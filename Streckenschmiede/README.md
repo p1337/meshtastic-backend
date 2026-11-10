@@ -276,8 +276,11 @@ Native iPhone- und später Apple-TV-App für Fahrradaufzeichnung und Indoor-Trai
   Vision-Suche prüft Anfang und Ende dicht sowie den Mittelteil in Stichproben,
   validiert nur eigene QR-Nutzdaten, dedupliziert wiederholt gefilmte Codes und
   zeigt bei mindestens zwei plausiblen Ankern Offset, Drift und Restfehler;
-  dauerhafte Video-/Fahrtverknüpfung, reale Driftkorrektur und DJI-Mimo-Abnahme
-  fehlen noch
+  eine ausdrückliche Bestätigung speichert Fahrt-ID, widerrufbare
+  Dateien-/iCloud-Leseberechtigung, Metadaten, Anker und Alignment atomar als
+  `RideVideoLink`. Fahrtdetails zeigen und lösen den Link, ohne das
+  Originalvideo zu löschen. Zeitgekoppelte Wiedergabe, reale Driftkorrektur
+  und DJI-Mimo-Abnahme fehlen noch
 - Offline-Vektorkarten/OSM-Fahrradstil, Komoot-Kontosync und freiwillige Gruppenpositionen; Grenzen und Providerentscheidung sind dokumentiert
 - Kalenderfortschritt, Wiederherstellung einer laufenden Einheit, Geistfahrt
   gegen eine eigene gespeicherte Fahrt, Apple-TV-App und Apple Look Around;

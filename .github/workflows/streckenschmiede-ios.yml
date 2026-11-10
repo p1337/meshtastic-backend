@@ -173,6 +173,10 @@ jobs:
         run: |
           xcrun swiftc Streckenschmiede/Sources/CameraSyncPayload.swift Streckenschmiede/Sources/CameraSyncAlignment.swift Streckenschmiede/Sources/CameraVideoQRScanCore.swift Streckenschmiede/Tests/CameraVideoQRScanCoreSelfTest.swift -o "$RUNNER_TEMP/camera-video-qr-scan-tests"
           "$RUNNER_TEMP/camera-video-qr-scan-tests"
+      - name: Test persistent ride video links
+        run: |
+          xcrun swiftc Streckenschmiede/Sources/RideVideoLink.swift Streckenschmiede/Tests/RideVideoLinkSelfTest.swift -o "$RUNNER_TEMP/ride-video-link-tests"
+          "$RUNNER_TEMP/ride-video-link-tests"
       - name: Generate project
         working-directory: Streckenschmiede
         run: xcodegen generate

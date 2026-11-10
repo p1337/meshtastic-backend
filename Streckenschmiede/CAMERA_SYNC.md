@@ -1,6 +1,6 @@
 # DJI Osmo Action 5 Pro – Video-/GPS-Synchronisierung
 
-Stand: 9. November 2026. Verbindliche Kamera für die erste Integration ist die **DJI Osmo Action 5 Pro**.
+Stand: 10. November 2026. Verbindliche Kamera für die erste Integration ist die **DJI Osmo Action 5 Pro**.
 
 ## Entscheidung
 
@@ -139,12 +139,18 @@ Qualitätsstufen:
    `rideTime = a × videoPTS + b`, meldet Offset, Drift in ppm, RMS und
    Ausreißer, lehnt gemischte/fehlgeordnete Anker geschlossen ab und markiert
    unplausible Drift oder Restfehler für manuelle Prüfung. Die manuelle
-   Feinjustierung und dauerhafte Fahrtverknüpfung fehlen noch; die begrenzte
-   AVFoundation/Vision-Suche liefert bereits ihre validierten Anker an diesen
-   Rechenkern.
-7. Verknüpfte Wiedergabe: Kartenposition und Fahrwerte folgen dem Video.
-8. Optionaler gerenderter Daten-Overlay-Export; Originalvideo bleibt unverändert.
-9. Direkte Kamerasteuerung nur nach dokumentierter, rechtlich nutzbarer Schnittstelle und Hardwareabnahme.
+   Feinjustierung fehlt noch; die begrenzte AVFoundation/Vision-Suche liefert
+   bereits ihre validierten Anker an diesen Rechenkern.
+7. 🟡 `RideVideoLink` persistiert nach ausdrücklicher Bestätigung genau eine
+   lokale Fahrt-ID, widerrufbare Dateien-/iCloud-Leseberechtigung,
+   Medienmetadaten, höchstens 128 Anker, Offset, Drift, RMS und Qualitätsstufe
+   versioniert und atomar. Mehrere Fahrt-IDs, unbekannte lokale Fahrten und
+   unplausible Anker werden geschlossen abgelehnt. Fahrtdetails zeigen und
+   lösen den Link, ohne das Original zu löschen. Reale Action-5-Pro-/iCloud-
+   Dateien und wiederhergestellte Berechtigungen auf dem iPhone fehlen.
+8. Verknüpfte Wiedergabe: Kartenposition und Fahrwerte folgen dem Video.
+9. Optionaler gerenderter Daten-Overlay-Export; Originalvideo bleibt unverändert.
+10. Direkte Kamerasteuerung nur nach dokumentierter, rechtlich nutzbarer Schnittstelle und Hardwareabnahme.
 
 ## Abnahmefälle
 
