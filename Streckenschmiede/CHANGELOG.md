@@ -1,5 +1,18 @@
 # Streckenschmiede – Changelog
 
+## 2.47.0 – Navigation bewusst starten
+
+- **Übernehmen** aktiviert eine berechnete Route nicht mehr unmittelbar. Nach
+  der Kartenwahl zeigt Streckenschmiede Ziel, Distanz, erwartete Zeit,
+  Routinganbieter und sichtbare Karte in einer letzten Bestätigung.
+- Erst **Navigation starten** ersetzt beziehungsweise aktiviert die Route.
+  Abbrechen verwirft den vorgemerkten Entwurf; die bisherige aktive Route und
+  ihre Zwischenziele bleiben unverändert.
+- Ein reiner Zustandsautomat prüft, dass Kartenwahl und finaler Start getrennt
+  bleiben, ein neuer Entwurf keine alte Kartenwahl erbt und Bestätigen oder
+  Abbrechen alle vorgemerkten Daten verbraucht. Die Bedienung auf dem echten
+  iPhone bleibt zu prüfen.
+
 ## 2.46.0 – Action-Video manuell feinjustieren
 
 - Im zeitgekoppelten Action-Video-Player lässt sich die automatisch aus den

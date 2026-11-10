@@ -185,7 +185,10 @@ Native iPhone- und später Apple-TV-App für Fahrradaufzeichnung und Indoor-Trai
   Fahrradtyp auf Rennrad, Cross/Gravel, MTB oder Hybrid ab. Standard-Routing,
   Profil, Standardkarte und austauschbarer HTTPS-Endpunkt liegen unter
   Karte/Navigation; beim Übernehmen fragt die App die sichtbare Karte nochmals
-  ab, ohne den Routingmotor zu verändern
+  ab, ohne den Routingmotor zu verändern. Danach zeigt eine letzte
+  Bestätigung Ziel, Distanz, Zeit, Anbieter und Karte; erst **Navigation
+  starten** aktiviert die Route. Abbrechen lässt eine vorhandene Route samt
+  Zwischenzielen unverändert
 - Langdruck auf Apple- oder OSM-Karte: Kartenpunkt ausdrücklich als Ziel,
   Zwischenziel einer aktiven Route oder dauerhaft lokalen Wegpunkt übernehmen;
   Marker werden validiert und atomar gespeichert. Bis zu zwölf Zwischenziele

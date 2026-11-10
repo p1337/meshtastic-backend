@@ -158,6 +158,11 @@ Kostenentscheidung:
   ändert weder die bereits berechnete Route noch den gespeicherten
   Routingprovider. Zielaustausch, gezogene Route/Marker, Zwischenziele und
   kontrolliertes Rerouting behalten Valhalla-Profil und Fahrradtyp bei.
+- Die Kartenwahl startet die Navigation nicht. Danach zeigt eine getrennte
+  letzte Bestätigung Ziel, Distanz, erwartete Zeit, Routinganbieter und Karte.
+  Erst **Navigation starten** aktiviert beziehungsweise ersetzt den Plan;
+  Abbrechen verwirft nur den flüchtigen Entwurf und lässt eine vorhandene Route
+  samt Zwischenzielen unverändert.
 - Der voreingestellte `valhalla1.openstreetmap.de`-Endpunkt ist laut dem
   Valhalla-Projekt ein öffentlicher Testserver. Er wird in der App als
   begrenzter Dienst ohne SLA bezeichnet. Anfragen tragen `X-Client-Id` und
