@@ -113,6 +113,9 @@ Verbindlicher Gesamtumfang und Abnahmestatus: [TODO.md](TODO.md) · Technische Z
 - **Indoor:** gleichzeitige BLE-Sensorverbindungen mit Puls, Tempo,
   Kadenz, Leistung, Pedalbalance, Umgebungstemperatur, FTMS-Kalorien/
   Zeitfeldern und Akku
+  sowie eine gespeicherte Messquellenwahl je Wert; eine getrennte bevorzugte
+  Quelle kann festgelegt werden, bei ihrem Ausfall übernimmt automatisch der
+  zuletzt aktualisierte verbundene Sensor
   sowie erste begrenzte
   FTMS-Steuerung für D100-kompatible Trainer mit ERG, Widerstand, Steigung,
   Pause und Not-Stopp; eine Bibliothek zeigt jede gespeicherte Fahrt mit

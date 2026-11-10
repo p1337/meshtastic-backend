@@ -1,5 +1,20 @@
 # Streckenschmiede – Changelog
 
+## 2.49.0 – Messquelle je Wert wählen
+
+- Unter **Indoor → Fahrradsensoren und Trainer → Messquellen wählen** kann für
+  Puls, Trittfrequenz, Leistung, Geschwindigkeit, Pedalbalance, Temperatur,
+  Sensor-Akku und Trainer-Kalorien entweder **Automatisch** oder ein bestimmtes
+  entdecktes Gerät gewählt werden. Die Auswahl bleibt lokal gespeichert.
+- Automatisch gewinnt der zuletzt aktualisierte verbundene Sensor. Eine
+  bevorzugte Quelle hat Vorrang, solange sie verbunden ist und einen Wert
+  liefert; bei Trennung oder fehlendem Wert übernimmt deterministisch eine
+  andere verbundene Quelle. Cockpit, Aufzeichnung und Quellenkennzeichen nutzen
+  gemeinsam diese eine Auswahl im bestehenden `SensorHub`.
+- Ein Foundation-Referenztest deckt automatische Wahl, Vorrang, Ausfall,
+  deterministische Gleichstände, Speicherung und beschädigte Voreinstellungen
+  ab. Die reale Abnahme mit mehreren gleichartigen BLE-Sensoren bleibt offen.
+
 ## 2.48.0 – Trainer-Kalorien ohne Schätzung
 
 - Das standardisierte FTMS-Indoor-Bike-Datenpaket wird jetzt vollständig bis

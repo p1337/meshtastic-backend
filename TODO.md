@@ -198,7 +198,7 @@ Stand: 4. November 2026. Dieses Dokument ist die verbindliche Produkt- und Abnah
 
 ## P0 – Bluetooth- und Fahrradsensoren
 
-- [~] `SensorHub` unterstützt mehrere gleichzeitige Verbindungen, Wiederverbindung und Core-Bluetooth-State-Restoration. Zeitlich frische Werte für Puls, Kadenz, Leistung und Umgebungstemperatur werden gemeinsam mit akzeptierten GPS-Punkten im atomaren Fahrtstand und anschließend in GPX gespeichert; schnelle Werte verfallen nach fünf Sekunden, Temperatur nach fünf Minuten. Dauerhafte Zuordnung pro Fahrrad, freie Quellenpriorität und echte Hardwareabnahme fehlen.
+- [~] `SensorHub` unterstützt mehrere gleichzeitige Verbindungen, Wiederverbindung und Core-Bluetooth-State-Restoration. Zeitlich frische Werte für Puls, Kadenz, Leistung und Umgebungstemperatur werden gemeinsam mit akzeptierten GPS-Punkten im atomaren Fahrtstand und anschließend in GPX gespeichert; schnelle Werte verfallen nach fünf Sekunden, Temperatur nach fünf Minuten. Eine globale bevorzugte Quelle je Messgröße ist persistent wählbar und fällt bei Trennung oder fehlendem Wert deterministisch auf den jüngsten verbundenen Sensor zurück. Dauerhafte Zuordnung pro Fahrrad, geordnete Ersatzprioritäten und echte Hardwareabnahme fehlen.
 - [~] Heart Rate Service (`0x180D`): Puls, RR-Intervalle und Sensor-Kontaktstatus werden defensiv dekodiert; reale Brustgurt-/Watch-Abnahme fehlt.
 - [~] Cycling Speed and Cadence Service (`0x1816`): Rad-/Kurbelumdrehungen, Geschwindigkeit und Trittfrequenz einschließlich Zeitüberlauf sind implementiert; der Umfang des aktiven Fahrradprofils wird übernommen und setzt den Revolutionszustand beim Wechsel sicher zurück. Distanzquelle und Hardwaretest fehlen.
 - [~] Cycling Power Service (`0x1818`): Leistung, Balance und optionale Rad-/Kurbelwerte werden dekodiert; Drehmoment-/Extremkraftfelder, Quellenwahl und Hardwaretest fehlen.
@@ -206,8 +206,8 @@ Stand: 4. November 2026. Dieses Dokument ist die verbindliche Produkt- und Abnah
 - [~] Battery Service (`0x180F`) und Device Information Service (`0x180A`) werden gelesen und pro Gerät angezeigt; echte Geräteabnahme fehlt.
 - [~] Environmental Sensing (`0x181A`): Temperature (`0x2A6E`) wird als vorzeichenbehafteter 0,01-°C-Wert defensiv dekodiert, pro Gerät angezeigt und als Cockpit-Feld angeboten; weitere Umgebungswerte und echte Hardwareabnahme fehlen.
 - [ ] Location and Navigation Service (`0x1819`) nur nach Capability-Prüfung; keine Doppelzählung gegenüber GPS/Route.
-- [ ] Mehrere Sensoren desselben Typs unterstützen und pro Messgröße eine Priorität/Quelle auswählen lassen.
-- [ ] Sensorverlust sichtbar melden und ohne Sprung auf die nächste erlaubte Quelle wechseln.
+- [~] Mehrere Sensoren desselben Typs werden parallel gehalten; pro Messgröße ist **Automatisch** oder genau eine bevorzugte entdeckte Quelle wählbar. Geordnete Mehrfachprioritäten, Zuordnung je Fahrrad und reale Mehrsensor-Abnahme fehlen.
+- [~] Trennung der aktiven Quelle aktualisiert das sichtbare Quellengerät und fällt ohne künstlichen Nullwert auf den jüngsten verbundenen Sensor mit Messwert zurück; ohne Ersatz bleibt der Wert ehrlich leer. Eine ausdrückliche Quellenwechsel-Historie und reale Verlust-/Reconnect-Abnahme fehlen.
 - [ ] Apple-Watch-Sensoren und direkt mit der Watch gekoppelte Fahrrad-Leistungs-/Kadenz-/Geschwindigkeitssensoren über die Workout-Session übernehmen.
 - [ ] Reine ANT+-Geräte ehrlich als nicht nativ iPhone-kompatibel kennzeichnen; Unterstützung nur über BLE-Dualmodus oder einen konkret getesteten externen ANT+-BLE-Bridge-Adapter.
 - [ ] Proprietäre Radar-, Licht-, Reifendruck-, E-Bike- und elektronische-Schaltsysteme über getrennte Adapter ergänzen, sobald öffentlich dokumentierte oder rechtlich nutzbare Protokolle und Testhardware vorliegen.

@@ -105,6 +105,10 @@ jobs:
         run: |
           xcrun swiftc Streckenschmiede/Sources/BikeProfile.swift Streckenschmiede/Tests/BikeProfileSelfTest.swift -o "$RUNNER_TEMP/bike-profile-tests"
           "$RUNNER_TEMP/bike-profile-tests"
+      - name: Test preferred sensor sources and automatic fallback
+        run: |
+          xcrun swiftc Streckenschmiede/Sources/SensorSourceSelection.swift Streckenschmiede/Tests/SensorSourceSelectionSelfTest.swift -o "$RUNNER_TEMP/sensor-source-tests"
+          "$RUNNER_TEMP/sensor-source-tests"
       - name: Test structured indoor workout plans and interval timing
         run: |
           xcrun swiftc Streckenschmiede/Sources/IndoorWorkoutCore.swift Streckenschmiede/Tests/IndoorWorkoutCoreSelfTest.swift -o "$RUNNER_TEMP/indoor-workout-tests"

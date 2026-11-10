@@ -238,7 +238,11 @@ Native iPhone- und später Apple-TV-App für Fahrradaufzeichnung und Indoor-Trai
   Ungültigwerte als Messung auszugeben. Die Trainer-Gesamtenergie steht als
   eigenes **FTMS**-Kalorienfeld im Indoor-Bereich und Cockpit zur Wahl;
   Pedalbalance sowie Temperatur stehen im Outdoor-Datenfeldmenü und im
-  Indoor-Livebereich; echte Sensorabnahme steht noch aus
+  Indoor-Livebereich. Unter **Messquellen wählen** kann jede unterstützte
+  Messgröße automatisch oder dauerhaft einem bestimmten entdeckten Sensor
+  zugeordnet werden; ist die bevorzugte Quelle getrennt oder liefert keinen
+  Wert, fällt der vorhandene `SensorHub` auf den zuletzt aktualisierten
+  verbundenen Sensor zurück. Reale Mehrsensor-Abnahme steht noch aus
 - Erste FTMS-Trainersteuerung mit expliziter Gerätewahl, Control-Point-
   Berechtigung, bestätigten Einzelbefehlen, Wertebereichsprüfung, fünf Sekunden
   Timeout, ERG, Widerstand, Steigung/Simulation, Pause und sichtbarem Not-Stopp;

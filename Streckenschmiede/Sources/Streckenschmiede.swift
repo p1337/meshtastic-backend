@@ -935,6 +935,11 @@ struct MainView: View {
                 } label: {
                     Label("Sensoren, D100 und Clicks suchen", systemImage: "dot.radiowaves.left.and.right")
                 }
+                NavigationLink {
+                    SensorSourceSelectionView(sensors: sensors)
+                } label: {
+                    Label("Messquellen wählen", systemImage: "switch.2")
+                }
                 ForEach(sensors.devices) { device in
                     SensorDeviceRow(
                         device: device,

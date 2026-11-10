@@ -42,6 +42,7 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
     @Published private(set) var temperatureCelsius: Double?
     @Published private(set) var batteryPercent: Int?
     @Published private(set) var totalEnergyKcal: Int?
+    @Published private(set) var sourcePreferences: SensorSourcePreferences
     @Published private(set) var trainerDeviceID: UUID?
     @Published private(set) var trainerName: String?
     @Published private(set) var trainerControlStatus = "Kein steuerbarer FTMS-Trainer gewählt"
@@ -73,6 +74,7 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
     private var resistanceSource: UUID?
     private var temperatureSource: UUID?
     private var energySource: UUID?
+    private var metricUpdateTimes: [SensorMetricKind: [UUID: Date]] = [:]
     private var heartRateUpdatedAt: Date?
     private var cadenceUpdatedAt: Date?
     private var powerUpdatedAt: Date?
@@ -110,6 +112,7 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
     ]
 
     override init() {
+        sourcePreferences = SensorSourcePreferenceStore.load()
         super.init()
         restoreClickRegistry()
         manager = CBCentralManager(
@@ -117,6 +120,36 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
             queue: .main,
             options: [CBCentralManagerOptionRestoreIdentifierKey: "de.p1337.Streckenschmiede.SensorHub"]
         )
+    }
+
+    func preferredSourceID(for metric: SensorMetricKind) -> UUID? {
+        sourcePreferences.preferredDeviceID(for: metric)
+    }
+
+    func setPreferredSource(_ deviceID: UUID?, for metric: SensorMetricKind) {
+        var updated = sourcePreferences
+        updated.setPreferredDeviceID(deviceID, for: metric)
+        sourcePreferences = updated
+        SensorSourcePreferenceStore.save(updated)
+        recalculate(metric)
+    }
+
+    func sourceName(for metric: SensorMetricKind) -> String? {
+        sourceID(for: metric).flatMap { records[$0]?.name }
+    }
+
+    func devicesSupporting(_ metric: SensorMetricKind) -> [SensorDeviceSnapshot] {
+        devices.filter { device in
+            switch metric {
+            case .heartRate: return device.services.contains("Puls") || device.services.contains("FTMS")
+            case .cadence: return device.services.contains("Tempo/Kadenz") || device.services.contains("Leistung") || device.services.contains("FTMS")
+            case .power, .pedalBalance: return device.services.contains("Leistung") || device.services.contains("FTMS")
+            case .speed: return device.services.contains("Tempo/Kadenz") || device.services.contains("FTMS")
+            case .temperature: return device.services.contains("Umgebung")
+            case .battery: return device.services.contains("Batterie")
+            case .totalEnergy: return device.services.contains("FTMS")
+            }
+        }
     }
 
     func source(for field: RideDataField) -> RideMetricSource {
@@ -519,25 +552,24 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
             case "2A37":
                 let measurement = try BikeSensorParser.heartRate(data)
                 records[id]?.heartRateBpm = measurement.beatsPerMinute
-                heartRateBpm = measurement.beatsPerMinute
-                heartRateSource = id
-                heartRateUpdatedAt = receivedAt
+                markUpdated(.heartRate, deviceID: id, at: receivedAt)
+                recalculate(.heartRate)
             case "2A5B":
                 updateRevolutions(
                     try BikeSensorParser.cyclingSpeedAndCadence(data),
-                    deviceID: id
+                    deviceID: id,
+                    receivedAt: receivedAt
                 )
             case "2A63":
                 let measurement = try BikeSensorParser.cyclingPower(data)
                 records[id]?.powerWatts = measurement.watts
-                powerWatts = measurement.watts
-                powerSource = id
-                powerUpdatedAt = receivedAt
-                pedalBalancePercent = measurement.pedalPowerBalancePercent
-                if let balance = measurement.pedalPowerBalancePercent {
-                    records[id]?.pedalBalancePercent = balance
-                    balanceSource = id
+                markUpdated(.power, deviceID: id, at: receivedAt)
+                recalculate(.power)
+                records[id]?.pedalBalancePercent = measurement.pedalPowerBalancePercent
+                if measurement.pedalPowerBalancePercent != nil {
+                    markUpdated(.pedalBalance, deviceID: id, at: receivedAt)
                 }
+                recalculate(.pedalBalance)
                 updateRevolutions(
                     RevolutionMeasurement(
                         wheelRevolutions: measurement.wheelRevolutions,
@@ -545,18 +577,19 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
                         crankRevolutions: measurement.crankRevolutions,
                         crankEventTime: measurement.crankEventTime
                     ),
-                    deviceID: id
+                    deviceID: id,
+                    receivedAt: receivedAt
                 )
             case "2AD2":
                 let measurement = try BikeSensorParser.indoorBikeData(data)
-                if let value = measurement.speedKmh { records[id]?.speedKmh = value; speedKmh = value; speedSource = id }
-                if let value = measurement.cadenceRpm { records[id]?.cadenceRpm = value; cadenceRpm = value; cadenceSource = id; cadenceUpdatedAt = receivedAt }
-                if let value = measurement.powerWatts { records[id]?.powerWatts = value; powerWatts = value; powerSource = id; powerUpdatedAt = receivedAt }
-                if let value = measurement.heartRateBpm { records[id]?.heartRateBpm = value; heartRateBpm = value; heartRateSource = id; heartRateUpdatedAt = receivedAt }
+                if let value = measurement.speedKmh { records[id]?.speedKmh = value; markUpdated(.speed, deviceID: id, at: receivedAt); recalculate(.speed) }
+                if let value = measurement.cadenceRpm { records[id]?.cadenceRpm = value; markUpdated(.cadence, deviceID: id, at: receivedAt); recalculate(.cadence) }
+                if let value = measurement.powerWatts { records[id]?.powerWatts = value; markUpdated(.power, deviceID: id, at: receivedAt); recalculate(.power) }
+                if let value = measurement.heartRateBpm { records[id]?.heartRateBpm = value; markUpdated(.heartRate, deviceID: id, at: receivedAt); recalculate(.heartRate) }
                 if let value = measurement.totalEnergyKcal {
                     records[id]?.totalEnergyKcal = value
-                    totalEnergyKcal = value
-                    energySource = id
+                    markUpdated(.totalEnergy, deviceID: id, at: receivedAt)
+                    recalculate(.totalEnergy)
                 }
                 if let value = measurement.resistanceLevel {
                     resistanceLevel = value
@@ -565,14 +598,13 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
             case "2A19":
                 let level = try BikeSensorParser.batteryLevel(data)
                 records[id]?.batteryPercent = level
-                batteryPercent = level
-                batterySource = id
+                markUpdated(.battery, deviceID: id, at: receivedAt)
+                recalculate(.battery)
             case "2A6E":
                 let value = try BikeSensorParser.temperatureCelsius(data)
                 records[id]?.temperatureCelsius = value
-                temperatureCelsius = value
-                temperatureSource = id
-                temperatureUpdatedAt = receivedAt
+                markUpdated(.temperature, deviceID: id, at: receivedAt)
+                recalculate(.temperature)
             case "2A29": records[id]?.manufacturer = decodedString(data)
             case "2A24": records[id]?.model = decodedString(data)
             case "2A26": records[id]?.firmware = decodedString(data)
@@ -1042,7 +1074,11 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
         trainerTargetGrade = nil
     }
 
-    private func updateRevolutions(_ measurement: RevolutionMeasurement, deviceID: UUID) {
+    private func updateRevolutions(
+        _ measurement: RevolutionMeasurement,
+        deviceID: UUID,
+        receivedAt: Date
+    ) {
         var state = revolutionStates[deviceID] ?? RevolutionState()
         if let revolutions = measurement.wheelRevolutions,
            let eventTime = measurement.wheelEventTime,
@@ -1056,8 +1092,8 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
                 let value = Double(revolutionDelta) * wheelCircumferenceMeters / seconds * 3.6
                 if value.isFinite, value >= 0, value <= 126 {
                     records[deviceID]?.speedKmh = value
-                    speedKmh = value
-                    speedSource = deviceID
+                    markUpdated(.speed, deviceID: deviceID, at: receivedAt)
+                    recalculate(.speed)
                 }
             }
         }
@@ -1071,9 +1107,8 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
                 let value = Double(revolutionDelta) * 60 * 1_024 / Double(tickDelta)
                 if value.isFinite, value >= 0, value <= 300 {
                     records[deviceID]?.cadenceRpm = value
-                    cadenceRpm = value
-                    cadenceSource = deviceID
-                    cadenceUpdatedAt = Date()
+                    markUpdated(.cadence, deviceID: deviceID, at: receivedAt)
+                    recalculate(.cadence)
                 }
             }
         }
@@ -1139,20 +1174,90 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
         }
     }
 
-    private func clearLiveValues(from id: UUID) {
-        if heartRateSource == id { heartRateBpm = nil; heartRateSource = nil; heartRateUpdatedAt = nil }
-        if cadenceSource == id { cadenceRpm = nil; cadenceSource = nil; cadenceUpdatedAt = nil }
-        if powerSource == id {
-            powerWatts = nil
-            powerSource = nil
-            powerUpdatedAt = nil
+    private func markUpdated(_ metric: SensorMetricKind, deviceID: UUID, at date: Date) {
+        metricUpdateTimes[metric, default: [:]][deviceID] = date
+    }
+
+    private func sourceID(for metric: SensorMetricKind) -> UUID? {
+        switch metric {
+        case .heartRate: return heartRateSource
+        case .cadence: return cadenceSource
+        case .power: return powerSource
+        case .speed: return speedSource
+        case .pedalBalance: return balanceSource
+        case .temperature: return temperatureSource
+        case .battery: return batterySource
+        case .totalEnergy: return energySource
         }
-        if balanceSource == id { pedalBalancePercent = nil; balanceSource = nil }
+    }
+
+    private func hasValue(_ record: SensorDeviceSnapshot, for metric: SensorMetricKind) -> Bool {
+        switch metric {
+        case .heartRate: return record.heartRateBpm != nil
+        case .cadence: return record.cadenceRpm != nil
+        case .power: return record.powerWatts != nil
+        case .speed: return record.speedKmh != nil
+        case .pedalBalance: return record.pedalBalancePercent != nil
+        case .temperature: return record.temperatureCelsius != nil
+        case .battery: return record.batteryPercent != nil
+        case .totalEnergy: return record.totalEnergyKcal != nil
+        }
+    }
+
+    private func recalculate(_ metric: SensorMetricKind) {
+        let times = metricUpdateTimes[metric] ?? [:]
+        let candidates = records.values.map {
+            SensorSourceCandidate(
+                deviceID: $0.id,
+                isConnected: $0.isConnected,
+                hasValue: hasValue($0, for: metric),
+                updatedAt: times[$0.id] ?? .distantPast
+            )
+        }
+        let selectedID = SensorSourceSelector.select(
+            from: candidates,
+            preferredDeviceID: sourcePreferences.preferredDeviceID(for: metric)
+        )
+        let record = selectedID.flatMap { records[$0] }
+        let updatedAt = selectedID.flatMap { times[$0] }
+
+        switch metric {
+        case .heartRate:
+            heartRateBpm = record?.heartRateBpm
+            heartRateSource = selectedID
+            heartRateUpdatedAt = updatedAt
+        case .cadence:
+            cadenceRpm = record?.cadenceRpm
+            cadenceSource = selectedID
+            cadenceUpdatedAt = updatedAt
+        case .power:
+            powerWatts = record?.powerWatts
+            powerSource = selectedID
+            powerUpdatedAt = updatedAt
+        case .speed:
+            speedKmh = record?.speedKmh
+            speedSource = selectedID
+        case .pedalBalance:
+            pedalBalancePercent = record?.pedalBalancePercent
+            balanceSource = selectedID
+        case .temperature:
+            temperatureCelsius = record?.temperatureCelsius
+            temperatureSource = selectedID
+            temperatureUpdatedAt = updatedAt
+        case .battery:
+            batteryPercent = record?.batteryPercent
+            batterySource = selectedID
+        case .totalEnergy:
+            totalEnergyKcal = record?.totalEnergyKcal
+            energySource = selectedID
+        }
+    }
+
+    private func clearLiveValues(from id: UUID) {
+        for metric in SensorMetricKind.allCases where sourceID(for: metric) == id {
+            recalculate(metric)
+        }
         if resistanceSource == id { resistanceLevel = nil; resistanceSource = nil }
-        if speedSource == id { speedKmh = nil; speedSource = nil }
-        if temperatureSource == id { temperatureCelsius = nil; temperatureSource = nil; temperatureUpdatedAt = nil }
-        if batterySource == id { batteryPercent = nil; batterySource = nil }
-        if energySource == id { totalEnergyKcal = nil; energySource = nil }
     }
 
     private func displayName(for peripheral: CBPeripheral) -> String {

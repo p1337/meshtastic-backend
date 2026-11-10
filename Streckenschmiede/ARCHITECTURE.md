@@ -177,14 +177,22 @@ bleiben leer. Nur die tatsächlich gemeldete Gesamtenergie erscheint als
 Kalorien mit FTMS-Quellenkennzeichen; daraus wird weder eine Outdoor-Schätzung
 noch ein HealthKit-Energiewert erfunden.
 Rad-/Kurbelzähler und deren 1/1024-Sekunden-Zeitbasis werden je Gerät getrennt
-geführt. Noch nicht festgelegte Quellenpriorität darf diese ersten Livewerte
-nicht später ungeprüft in Fahrtstrecke oder HealthKit doppelt einrechnen.
+geführt. `SensorSourcePreferences` speichert je Messgröße optional genau eine
+bevorzugte Core-Bluetooth-Geräte-ID. Ohne Vorgabe gewinnt der zuletzt
+aktualisierte verbundene Sensor; mit Vorgabe gewinnt die bevorzugte Quelle nur,
+wenn sie verbunden ist und einen Wert besitzt. Andernfalls wählt
+`SensorSourceSelector` deterministisch den jüngsten nutzbaren Ersatz. Damit
+bleibt die Auswahl testbar und führt keine zweite Bluetooth-Verwaltung ein.
+Diese Livewerte dürfen weiterhin nicht ungeprüft in Fahrtstrecke oder HealthKit
+doppelt eingerechnet werden.
 Puls, Kadenz, Leistung und Umgebungstemperatur werden inzwischen mit ihrem
 Empfangszeitpunkt in einen begrenzten `RideSensorSnapshot` für den nächsten
-passenden GPS-Punkt überführt. Trennung der aktiven Quelle löscht auch deren
-Frischezeit. Dauerhafte Sensorwahl je Fahrrad und ein protokollierter
-Quellenwechsel bleiben offen; die Aufzeichnung behauptet daher noch keine
-vollständige Prioritätslogik.
+passenden GPS-Punkt überführt. Beim Trennen der aktiven Quelle werden Wert,
+Geräte-ID und Frischezeit atomar auf eine verbundene Ersatzquelle umgestellt;
+ohne Ersatz bleiben sie leer. Die Auswahl ist global je Messgröße persistent.
+Dauerhafte Sensorwahl je Fahrrad, eine geordnete Liste mehrerer erlaubter
+Ersatzquellen und ein protokollierter Quellenwechsel bleiben offen; die reale
+Mehrsensor-Abnahme steht ebenfalls noch aus.
 
 „Alle Fahrradsensoren“ bedeutet in der Basisschicht alle relevanten öffentlichen BLE-Standarddienste und eine erweiterbare Adapterarchitektur. Proprietäre Gerätefamilien wie manche Radar-, Licht-, Reifendruck-, E-Bike-, elektronische Schalt- und Kamera-Systeme benötigen jeweils dokumentierte Protokolle, Lizenzprüfung und echte Hardware. Reines ANT+ ist auf dem iPhone nicht nativ erreichbar; es braucht Dual-BLE oder einen getesteten Bridge-Adapter. Diese Grenzen werden in der UI sichtbar, nicht verschwiegen.
 
