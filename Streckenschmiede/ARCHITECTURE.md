@@ -152,7 +152,7 @@ unverändert.
 | Herzfrequenz | `0x180D` | BPM, RR, Kontaktstatus |
 | Geschwindigkeit/Kadenz | `0x1816` | Rad-/Kurbelereignisse, Geschwindigkeit, Distanz, Kadenz |
 | Leistung | `0x1818` | Watt, Balance, Drehmoment, Rad-/Kurbelereignisse und Features |
-| Fitness Machine | `0x1826` | Indoor-Bike-Daten, Status, Featurebereiche, Control Point |
+| Fitness Machine | `0x1826` | Indoor-Bike-Daten einschließlich Energie/MET/Zeit, Status, Featurebereiche, Control Point |
 | Batterie | `0x180F` | Ladezustand und Warnschwellen |
 | Geräteinfo | `0x180A` | Hersteller, Modell, Firmware/Hardware, soweit vorhanden |
 | Umgebung | `0x181A` | Temperatur und ausdrücklich unterstützte Umgebungswerte |
@@ -170,6 +170,12 @@ Hersteller/Modell aus Device Information. Die standardisierte Temperature-
 Characteristic `0x2A6E` wird als vorzeichenbehafteter 16-Bit-Wert mit
 0,01-Grad-Celsius-Auflösung gelesen; Pedalbalance und Temperatur bleiben wie
 alle Messgrößen an ihre tatsächliche Sensorquelle gebunden.
+Beim FTMS-Indoor-Bike-Datensatz werden Gesamtenergie in kcal, Energie pro
+Stunde/Minute, MET sowie verstrichene und verbleibende Zeit in der durch die
+Flags vorgegebenen Reihenfolge gelesen. Die von FTMS reservierten Maximalwerte
+bleiben leer. Nur die tatsächlich gemeldete Gesamtenergie erscheint als
+Kalorien mit FTMS-Quellenkennzeichen; daraus wird weder eine Outdoor-Schätzung
+noch ein HealthKit-Energiewert erfunden.
 Rad-/Kurbelzähler und deren 1/1024-Sekunden-Zeitbasis werden je Gerät getrennt
 geführt. Noch nicht festgelegte Quellenpriorität darf diese ersten Livewerte
 nicht später ungeprüft in Fahrtstrecke oder HealthKit doppelt einrechnen.

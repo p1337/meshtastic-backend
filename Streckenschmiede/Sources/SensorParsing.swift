@@ -32,6 +32,12 @@ struct IndoorBikeMeasurement: Equatable {
     let resistanceLevel: Double?
     let powerWatts: Int?
     let heartRateBpm: Int?
+    let totalEnergyKcal: Int?
+    let energyPerHourKcal: Int?
+    let energyPerMinuteKcal: Int?
+    let metabolicEquivalent: Double?
+    let elapsedSeconds: Int?
+    let remainingSeconds: Int?
 }
 
 enum BikeSensorParser {
@@ -109,22 +115,46 @@ enum BikeSensorParser {
             ? Int(Int16(bitPattern: try cursor.readUInt16()))
             : nil
         if flags & 0x0080 != 0 { _ = try cursor.readUInt16() }
-        if flags & 0x0100 != 0 {
-            _ = try cursor.readUInt16()
-            _ = try cursor.readUInt16()
-            _ = try cursor.readUInt8()
-        }
+        let totalEnergy = flags & 0x0100 != 0
+            ? validUInt16(try cursor.readUInt16())
+            : nil
+        let energyPerHour = flags & 0x0100 != 0
+            ? validUInt16(try cursor.readUInt16())
+            : nil
+        let energyPerMinute = flags & 0x0100 != 0
+            ? validUInt8(try cursor.readUInt8())
+            : nil
         let heartRate = flags & 0x0200 != 0 ? Int(try cursor.readUInt8()) : nil
-        if flags & 0x0400 != 0 { _ = try cursor.readUInt8() }
-        if flags & 0x0800 != 0 { _ = try cursor.readUInt16() }
-        if flags & 0x1000 != 0 { _ = try cursor.readUInt16() }
+        let metabolicEquivalent = flags & 0x0400 != 0
+            ? validUInt8(try cursor.readUInt8()).map { Double($0) / 10 }
+            : nil
+        let elapsedSeconds = flags & 0x0800 != 0
+            ? validUInt16(try cursor.readUInt16())
+            : nil
+        let remainingSeconds = flags & 0x1000 != 0
+            ? validUInt16(try cursor.readUInt16())
+            : nil
         return IndoorBikeMeasurement(
             speedKmh: speed,
             cadenceRpm: cadence,
             resistanceLevel: resistance,
             powerWatts: power,
-            heartRateBpm: heartRate
+            heartRateBpm: heartRate,
+            totalEnergyKcal: totalEnergy,
+            energyPerHourKcal: energyPerHour,
+            energyPerMinuteKcal: energyPerMinute,
+            metabolicEquivalent: metabolicEquivalent,
+            elapsedSeconds: elapsedSeconds,
+            remainingSeconds: remainingSeconds
         )
+    }
+
+    private static func validUInt16(_ value: UInt16) -> Int? {
+        value == .max ? nil : Int(value)
+    }
+
+    private static func validUInt8(_ value: UInt8) -> Int? {
+        value == .max ? nil : Int(value)
     }
 
     static func batteryLevel(_ data: Data) throws -> Int {

@@ -233,6 +233,10 @@ Native iPhone- und später Apple-TV-App für Fahrradaufzeichnung und Indoor-Trai
 - Mehrere gleichzeitige BLE-Verbindungen mit State Restoration sowie Live-Parsern
   für Heart Rate, Cycling Speed/Cadence, Cycling Power, FTMS Indoor Bike,
   Environmental-Sensing-Temperatur, Battery und Device Information;
+  FTMS übernimmt außerdem Gesamtenergie in kcal, Energie pro Stunde/Minute,
+  MET sowie verstrichene und verbleibende Zeit, ohne reservierte
+  Ungültigwerte als Messung auszugeben. Die Trainer-Gesamtenergie steht als
+  eigenes **FTMS**-Kalorienfeld im Indoor-Bereich und Cockpit zur Wahl;
   Pedalbalance sowie Temperatur stehen im Outdoor-Datenfeldmenü und im
   Indoor-Livebereich; echte Sensorabnahme steht noch aus
 - Erste FTMS-Trainersteuerung mit expliziter Gerätewahl, Control-Point-

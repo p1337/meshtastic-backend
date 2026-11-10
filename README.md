@@ -69,7 +69,8 @@ Verbindlicher Gesamtumfang und Abnahmestatus: [TODO.md](TODO.md) · Technische Z
   Fahrradtyp, Schattenbild und Abroll-Durchmesser; der daraus berechnete
   Radumfang wird direkt für BLE-Geschwindigkeitssensoren verwendet;
   Pedalbalance und BLE-Umgebungstemperatur sind zusätzlich als frei wählbare
-  Datenfelder verfügbar;
+  Datenfelder verfügbar; vom FTMS-Trainer tatsächlich gemeldete
+  Gesamtenergie steht ohne Schätzung als Kalorienfeld bereit;
   das optische DJI-Sync-Protokoll validiert Fahrt-ID, monotone Fahrtzeit,
   optionale GPS-Koordinaten und die gekürzte SHA-256-Prüfsumme vor einer
   späteren Videozuordnung; ein bildschirmfüllender Kameramodus zählt drei
@@ -110,7 +111,8 @@ Verbindlicher Gesamtumfang und Abnahmestatus: [TODO.md](TODO.md) · Technische Z
   ein ausführliches, versionsbezogenes Changelog ist direkt in den
   Einstellungen lesbar
 - **Indoor:** gleichzeitige BLE-Sensorverbindungen mit Puls, Tempo,
-  Kadenz, Leistung, Pedalbalance, Umgebungstemperatur, FTMS-Livewerten und Akku
+  Kadenz, Leistung, Pedalbalance, Umgebungstemperatur, FTMS-Kalorien/
+  Zeitfeldern und Akku
   sowie erste begrenzte
   FTMS-Steuerung für D100-kompatible Trainer mit ERG, Widerstand, Steigung,
   Pause und Not-Stopp; eine Bibliothek zeigt jede gespeicherte Fahrt mit
