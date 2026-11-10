@@ -7,7 +7,12 @@ private func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
     }
 }
 
-private func sample(latitude: Double, timestamp: Date, speed: Double = 4) -> RideSample {
+private func sample(
+    latitude: Double,
+    timestamp: Date,
+    speed: Double = 4,
+    heartRateBpm: Int? = nil
+) -> RideSample {
     RideSample(
         latitude: latitude,
         longitude: 9,
@@ -16,7 +21,8 @@ private func sample(latitude: Double, timestamp: Date, speed: Double = 4) -> Rid
         verticalAccuracy: 5,
         speedMetersPerSecond: speed,
         courseDegrees: 90,
-        timestamp: timestamp
+        timestamp: timestamp,
+        heartRateBpm: heartRateBpm
     )
 }
 
@@ -46,13 +52,14 @@ enum RideSessionEngineSelfTest {
         engine.clearPersistedSession()
         let interrupted = RideSessionEngine(storeURL: store, now: base)
         interrupted.start(now: base)
-        expect(interrupted.append(sample(latitude: 48, timestamp: base.addingTimeInterval(1)), now: base.addingTimeInterval(1)), "recovery first point")
+        expect(interrupted.append(sample(latitude: 48, timestamp: base.addingTimeInterval(1), heartRateBpm: 147), now: base.addingTimeInterval(1)), "recovery first point")
         expect(interrupted.append(sample(latitude: 48.0001, timestamp: base.addingTimeInterval(5)), now: base.addingTimeInterval(5)), "recovery second point")
         interrupted.persistNow(now: base.addingTimeInterval(5))
 
         let recovered = RideSessionEngine(storeURL: store, now: base.addingTimeInterval(20))
         expect(recovered.phase == .recoveryRequired, "recovery phase")
         expect(recovered.samples.count == 2, "recovered points")
+        expect(recovered.samples.first?.heartRateBpm == 147, "recovered sensor telemetry")
         let recoveryDurations = recovered.durations(at: base.addingTimeInterval(20))
         expect(recoveryDurations.ridingSeconds == 5, "recovered riding time")
         expect(recoveryDurations.pausedSeconds == 15, "interruption counted as pause")

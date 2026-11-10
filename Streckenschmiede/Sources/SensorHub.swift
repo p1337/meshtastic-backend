@@ -70,6 +70,10 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
     private var balanceSource: UUID?
     private var resistanceSource: UUID?
     private var temperatureSource: UUID?
+    private var heartRateUpdatedAt: Date?
+    private var cadenceUpdatedAt: Date?
+    private var powerUpdatedAt: Date?
+    private var temperatureUpdatedAt: Date?
     private var ftmsControlPoints: [UUID: CBCharacteristic] = [:]
     private var ftmsCapabilities: [UUID: FTMSTargetCapabilities] = [:]
     private var ftmsResistanceRanges: [UUID: FTMSValueRange] = [:]
@@ -138,6 +142,20 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
         guard meters.isFinite, (0.5...4).contains(meters) else { return }
         wheelCircumferenceMeters = meters
         revolutionStates.removeAll()
+    }
+
+    func recordingSnapshot(at timestamp: Date) -> RideSensorSnapshot {
+        RideSensorSnapshotPolicy.snapshot(
+            at: timestamp,
+            heartRateBpm: heartRateBpm,
+            heartRateUpdatedAt: heartRateUpdatedAt,
+            cadenceRpm: cadenceRpm,
+            cadenceUpdatedAt: cadenceUpdatedAt,
+            powerWatts: powerWatts,
+            powerUpdatedAt: powerUpdatedAt,
+            temperatureCelsius: temperatureCelsius,
+            temperatureUpdatedAt: temperatureUpdatedAt
+        )
     }
 
     func assignClick(_ id: UUID, to side: ClickControllerSide) {
@@ -491,6 +509,7 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
     ) {
         guard error == nil, let data = characteristic.value else { return }
         let id = peripheral.identifier
+        let receivedAt = Date()
         do {
             switch characteristic.uuid.uuidString.uppercased() {
             case "2A37":
@@ -498,6 +517,7 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
                 records[id]?.heartRateBpm = measurement.beatsPerMinute
                 heartRateBpm = measurement.beatsPerMinute
                 heartRateSource = id
+                heartRateUpdatedAt = receivedAt
             case "2A5B":
                 updateRevolutions(
                     try BikeSensorParser.cyclingSpeedAndCadence(data),
@@ -508,6 +528,7 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
                 records[id]?.powerWatts = measurement.watts
                 powerWatts = measurement.watts
                 powerSource = id
+                powerUpdatedAt = receivedAt
                 pedalBalancePercent = measurement.pedalPowerBalancePercent
                 if let balance = measurement.pedalPowerBalancePercent {
                     records[id]?.pedalBalancePercent = balance
@@ -525,9 +546,9 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
             case "2AD2":
                 let measurement = try BikeSensorParser.indoorBikeData(data)
                 if let value = measurement.speedKmh { records[id]?.speedKmh = value; speedKmh = value; speedSource = id }
-                if let value = measurement.cadenceRpm { records[id]?.cadenceRpm = value; cadenceRpm = value; cadenceSource = id }
-                if let value = measurement.powerWatts { records[id]?.powerWatts = value; powerWatts = value; powerSource = id }
-                if let value = measurement.heartRateBpm { records[id]?.heartRateBpm = value; heartRateBpm = value; heartRateSource = id }
+                if let value = measurement.cadenceRpm { records[id]?.cadenceRpm = value; cadenceRpm = value; cadenceSource = id; cadenceUpdatedAt = receivedAt }
+                if let value = measurement.powerWatts { records[id]?.powerWatts = value; powerWatts = value; powerSource = id; powerUpdatedAt = receivedAt }
+                if let value = measurement.heartRateBpm { records[id]?.heartRateBpm = value; heartRateBpm = value; heartRateSource = id; heartRateUpdatedAt = receivedAt }
                 if let value = measurement.resistanceLevel {
                     resistanceLevel = value
                     resistanceSource = id
@@ -542,6 +563,7 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
                 records[id]?.temperatureCelsius = value
                 temperatureCelsius = value
                 temperatureSource = id
+                temperatureUpdatedAt = receivedAt
             case "2A29": records[id]?.manufacturer = decodedString(data)
             case "2A24": records[id]?.model = decodedString(data)
             case "2A26": records[id]?.firmware = decodedString(data)
@@ -1042,6 +1064,7 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
                     records[deviceID]?.cadenceRpm = value
                     cadenceRpm = value
                     cadenceSource = deviceID
+                    cadenceUpdatedAt = Date()
                 }
             }
         }
@@ -1107,16 +1130,17 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
     }
 
     private func clearLiveValues(from id: UUID) {
-        if heartRateSource == id { heartRateBpm = nil; heartRateSource = nil }
-        if cadenceSource == id { cadenceRpm = nil; cadenceSource = nil }
+        if heartRateSource == id { heartRateBpm = nil; heartRateSource = nil; heartRateUpdatedAt = nil }
+        if cadenceSource == id { cadenceRpm = nil; cadenceSource = nil; cadenceUpdatedAt = nil }
         if powerSource == id {
             powerWatts = nil
             powerSource = nil
+            powerUpdatedAt = nil
         }
         if balanceSource == id { pedalBalancePercent = nil; balanceSource = nil }
         if resistanceSource == id { resistanceLevel = nil; resistanceSource = nil }
         if speedSource == id { speedKmh = nil; speedSource = nil }
-        if temperatureSource == id { temperatureCelsius = nil; temperatureSource = nil }
+        if temperatureSource == id { temperatureCelsius = nil; temperatureSource = nil; temperatureUpdatedAt = nil }
         if batterySource == id { batteryPercent = nil; batterySource = nil }
     }
 

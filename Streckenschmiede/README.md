@@ -14,8 +14,12 @@ Native iPhone- und später Apple-TV-App für Fahrradaufzeichnung und Indoor-Trai
   Kalendertags. Auto-Pause trennt Stillstand, Wiederanfahren setzt fort und ein
   Tageswechsel schließt die alte GPX-Datei vor dem neuen Tag ab
 - GPX-Tagesexport, getrennte Gesamt-/Fahrt-/Pausenzeit und atomarer
-  Wiederherstellungsstand; Planung, Import, Teilen und DJI-Sync wurden aus der
-  Fahrtkarte in die Einstellungen verschoben
+  Wiederherstellungsstand. Zeitlich frische BLE-/FTMS-Werte für Puls,
+  Trittfrequenz, Leistung und Umgebungstemperatur bleiben zusammen mit dem
+  jeweiligen GPS-Punkt über einen Relaunch erhalten und landen in derselben
+  GPX; veraltete oder unplausible Sensorwerte werden nicht fortgeschrieben.
+  Planung, Import, Teilen und DJI-Sync wurden aus der Fahrtkarte in die
+  Einstellungen verschoben
 - Erste lokale Fahrten-Historie unter Einstellungen: Datum, Distanz,
   Fahrtzeit, Durchschnitt, Maximum, Auf-/Abstieg und GPS-Punktzahl werden
   versioniert und atomar gesichert; jede Tages-GPX ist einzeln teilbar. Im
@@ -84,7 +88,8 @@ Native iPhone- und später Apple-TV-App für Fahrradaufzeichnung und Indoor-Trai
   erhält Tracksegmente, Routen, Wegpunkte, Namen, Zeit, Höhe und bekannte
   Garmin-/Leistungsfelder im Dokumentmodell; die Navigation folgt bevorzugt
   dem Track und sonst der Route. Der Tagesexport schreibt GPX 1.1 mit
-  Zeitstempel, belastbarer Höhe und vorhandener GPS-Geschwindigkeit atomar.
+  Zeitstempel, belastbarer Höhe, vorhandener GPS-Geschwindigkeit sowie
+  tatsächlich frischem Puls, Kadenz, Leistung und Temperatur atomar.
   Referenztests decken beide GPX-Versionen, Namespaces, mehrere Segmente,
   ungültige Koordinaten, XML-Escaping und Export/Import-Roundtrip ab; echter
   App-zu-App-Austausch und unabhängige Werkzeugprüfung stehen aus

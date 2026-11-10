@@ -87,7 +87,10 @@ Verbindlicher Gesamtumfang und Abnahmestatus: [TODO.md](TODO.md) · Technische Z
   verknüpfte Player bildet Videozeit mit Offset/Drift auf Fahrtzeit ab und
   führt Kartenpunkt sowie verfügbare GPS-/Sensorwerte mit; große GPS-Lücken
   bleiben sichtbar und liefern keine erfundenen Werte;
-  atomare Notfall-Wiederherstellung, Distanz und Tages-GPX-Export; Planung,
+  atomare Notfall-Wiederherstellung, Distanz und Tages-GPX-Export; frische
+  BLE-/FTMS-Werte für Puls, Kadenz, Leistung und Temperatur werden zeitlich
+  passend mit den GPS-Punkten gesichert und nicht nach einem Sensorabbruch
+  endlos fortgeschrieben; Planung,
   Import, Teilen und Kamera-Sync liegen außerhalb der störungsfreien Fahrkarte;
   Fahrtdetails öffnen die gespeicherte GPX mit interaktiver Karte sowie
   umschaltbaren Zeit-/Distanzdiagrammen für Höhe, Tempo, Puls, Kadenz und

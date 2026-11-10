@@ -60,6 +60,17 @@ aktuelle JSON-Gesamtsicherung ist ein
 migrationsfähiger MVP. Vor sehr langen produktiven Aufzeichnungen wird die
 Punktreihe in das vorgesehene append-orientierte kompakte Format getrennt.
 
+Jeder akzeptierte GPS-`RideSample` kann zusätzlich den zu diesem Zeitpunkt
+frischen Sensorstand für Puls, Kadenz, Leistung und Umgebungstemperatur tragen.
+`SensorHub` versieht diese Messgrößen beim Empfang mit einem lokalen Zeitanker;
+`RideSensorSnapshotPolicy` übernimmt schnelle Werte höchstens fünf Sekunden
+und Temperatur höchstens fünf Minuten. Eine Sekunde Toleranz gleicht nur die
+Callback-Reihenfolge aus. Ältere, weiter in der Zukunft liegende oder
+unplausible Werte bleiben leer. Dadurch überstehen echte Sensorwerte den
+atomaren Relaunch-Stand, ohne nach einer Trennung unbegrenzt weitergeschrieben
+zu werden. GPS-Distanz und GPS-Geschwindigkeit werden in dieser Stufe nicht
+durch BLE-/FTMS-Werte ersetzt oder doppelt gezählt.
+
 `AutoPauseController` ist eine getrennt getestete Zustandsmaschine vor dem
 Session-Engine: anhaltende GPS-Geschwindigkeit unter der einstellbaren Schwelle
 pausiert erst nach der gewählten Verzögerung. Fortgesetzt wird oberhalb einer
@@ -162,6 +173,12 @@ alle Messgrößen an ihre tatsächliche Sensorquelle gebunden.
 Rad-/Kurbelzähler und deren 1/1024-Sekunden-Zeitbasis werden je Gerät getrennt
 geführt. Noch nicht festgelegte Quellenpriorität darf diese ersten Livewerte
 nicht später ungeprüft in Fahrtstrecke oder HealthKit doppelt einrechnen.
+Puls, Kadenz, Leistung und Umgebungstemperatur werden inzwischen mit ihrem
+Empfangszeitpunkt in einen begrenzten `RideSensorSnapshot` für den nächsten
+passenden GPS-Punkt überführt. Trennung der aktiven Quelle löscht auch deren
+Frischezeit. Dauerhafte Sensorwahl je Fahrrad und ein protokollierter
+Quellenwechsel bleiben offen; die Aufzeichnung behauptet daher noch keine
+vollständige Prioritätslogik.
 
 „Alle Fahrradsensoren“ bedeutet in der Basisschicht alle relevanten öffentlichen BLE-Standarddienste und eine erweiterbare Adapterarchitektur. Proprietäre Gerätefamilien wie manche Radar-, Licht-, Reifendruck-, E-Bike-, elektronische Schalt- und Kamera-Systeme benötigen jeweils dokumentierte Protokolle, Lizenzprüfung und echte Hardware. Reines ANT+ ist auf dem iPhone nicht nativ erreichbar; es braucht Dual-BLE oder einen getesteten Bridge-Adapter. Diese Grenzen werden in der UI sichtbar, nicht verschwiegen.
 
@@ -320,7 +337,12 @@ Herzfrequenz-, Kadenz-, Temperatur-, Leistungs- und Geschwindigkeitsfelder in
 einem Foundation-Modell. Die Kartenintegration projiziert daraus bewusst nur
 die bevorzugte Track- beziehungsweise ersatzweise Routengeometrie; sie besitzt
 keinen zweiten XML-Parser. Tagesfahrten werden über denselben Kern atomar als
-GPX 1.1 geschrieben. Unbekannte Extensions bleiben eine spätere verlustfreie
+GPX 1.1 geschrieben. `RideSampleGPXMapper` übernimmt dabei neben GPS-Zeit,
+Position, belastbarer Höhe und Geschwindigkeit nur die bereits zeitlich
+gefilterten Puls-, Kadenz-, Leistungs- und Temperaturwerte aus dem
+Wiederherstellungsstand. Fahrtdiagramme, TCX/CSV/FIT und Action-Video lesen
+damit dieselbe GPX-Rohdatenquelle statt einer parallelen Sensorablage.
+Unbekannte Extensions bleiben eine spätere verlustfreie
 Roundtrip-Stufe. Eine Kontosynchronisation mit Komoot wird nicht aus
 undokumentierten Web-Endpunkten gebaut; bis zu einer offiziellen
 Partnervereinbarung bleibt es beim lokalen Dateiaustausch.

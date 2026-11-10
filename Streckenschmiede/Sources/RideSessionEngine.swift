@@ -19,6 +19,38 @@ struct RideSample: Codable, Equatable {
     let speedMetersPerSecond: Double
     let courseDegrees: Double
     let timestamp: Date
+    let heartRateBpm: Int?
+    let cadenceRpm: Int?
+    let powerWatts: Int?
+    let temperatureCelsius: Double?
+
+    init(
+        latitude: Double,
+        longitude: Double,
+        altitude: Double,
+        horizontalAccuracy: Double,
+        verticalAccuracy: Double,
+        speedMetersPerSecond: Double,
+        courseDegrees: Double,
+        timestamp: Date,
+        heartRateBpm: Int? = nil,
+        cadenceRpm: Int? = nil,
+        powerWatts: Int? = nil,
+        temperatureCelsius: Double? = nil
+    ) {
+        self.latitude = latitude
+        self.longitude = longitude
+        self.altitude = altitude
+        self.horizontalAccuracy = horizontalAccuracy
+        self.verticalAccuracy = verticalAccuracy
+        self.speedMetersPerSecond = speedMetersPerSecond
+        self.courseDegrees = courseDegrees
+        self.timestamp = timestamp
+        self.heartRateBpm = heartRateBpm
+        self.cadenceRpm = cadenceRpm
+        self.powerWatts = powerWatts
+        self.temperatureCelsius = temperatureCelsius
+    }
 }
 
 struct RideDurations: Equatable {

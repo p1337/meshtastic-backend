@@ -1,5 +1,25 @@
 # Streckenschmiede – Changelog
 
+## 2.45.0 – Sensorwerte werden mit der Fahrt gespeichert
+
+- Während der GPS-Aufzeichnung übernimmt die Fahrt jetzt zeitlich passende
+  BLE-/FTMS-Werte für Puls, Trittfrequenz, Leistung und
+  Umgebungstemperatur. Sie bleiben im atomaren Wiederherstellungsstand und
+  werden anschließend in die GPX geschrieben.
+- Schnell wechselnde Werte verfallen nach fünf Sekunden. Temperatur darf bis
+  zu fünf Minuten alt sein; spätere, unplausible oder bereits veraltete Werte
+  werden nicht in frühere GPS-Punkte kopiert. Ein Sensorabbruch erzeugt daher
+  keine endlos fortgeschriebene Messreihe.
+- Fahrtdiagramme, TCX/CSV/FIT-Export und die zeitgekoppelte
+  Action-Video-Wiedergabe erhalten diese real aufgezeichneten Werte über
+  denselben vorhandenen GPX-Pfad. GPS-Distanz und GPS-Geschwindigkeit bleiben
+  unabhängig, damit Sensorquellen nicht doppelt gezählt werden.
+- Ein neuer Referenztest prüft Frischegrenzen, Empfangsreihenfolge,
+  Plausibilitätsgrenzen, die Zuordnung zum GPS-Punkt und den
+  GPX-Export/Import-Roundtrip. Die echte Aufzeichnung mit Brustgurt,
+  Kadenz-/Leistungs-/Temperatursensor und FTMS-Trainer muss weiterhin auf dem
+  iPhone geprüft werden.
+
 ## 2.44.0 – Action-Video folgt der aufgezeichneten Fahrt
 
 - Verknüpfte Action-5-Pro-Videos lassen sich jetzt direkt aus den

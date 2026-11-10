@@ -47,6 +47,10 @@ jobs:
         run: |
           xcrun swiftc Streckenschmiede/Sources/RideSessionEngine.swift Streckenschmiede/Tests/RideSessionEngineSelfTest.swift -o "$RUNNER_TEMP/ride-session-tests"
           "$RUNNER_TEMP/ride-session-tests"
+      - name: Test ride sensor recording and GPX persistence
+        run: |
+          xcrun swiftc Streckenschmiede/Sources/RideSessionEngine.swift Streckenschmiede/Sources/GPXCodec.swift Streckenschmiede/Sources/RideSensorRecording.swift Streckenschmiede/Tests/RideSensorRecordingSelfTest.swift -o "$RUNNER_TEMP/ride-sensor-recording-tests"
+          "$RUNNER_TEMP/ride-sensor-recording-tests"
       - name: Test robust GPS grade estimation
         run: |
           xcrun swiftc Streckenschmiede/Sources/RideSessionEngine.swift Streckenschmiede/Sources/RideGradeEstimator.swift Streckenschmiede/Tests/RideGradeEstimatorSelfTest.swift -o "$RUNNER_TEMP/ride-grade-tests"
