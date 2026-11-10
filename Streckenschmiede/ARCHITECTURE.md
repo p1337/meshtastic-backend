@@ -1162,6 +1162,18 @@ und SHA-256
 `66643338aece612a5d2911202e731f9f64403c41aea9fba9c8570dfd447857c7`.
 Die Bedienfolge und anschließende Navigation bleiben auf dem echten iPhone zu
 prüfen.
+CI-Lauf 168 bestand zusätzlich die vollständige FTMS-Indoor-Bike-Dekodierung
+von Gesamtenergie, Energie pro Stunde/Minute, MET sowie verstrichener und
+verbleibender Zeit einschließlich reservierter Ungültigwerte, das neue
+Kalorien-Cockpitfeld, Simulatorstart, unsigned Geräte-Compile, Archiv,
+Apple-Signierung, IPA-Export und Pages. Der öffentliche HTTPS-Wiederabruf
+bestätigte Version 2.48.0, Build 168, Bundle `de.p1337.LoRaLab`, 5.090.424 Byte
+und SHA-256
+`6350175ba48beb1658b039cbeb1cba1afb6285ab2ef1f4f42864697c6bf7279f`.
+Der Nachweis gilt nur für echte vom Trainer gemeldete Energie; die D100-
+Ausgabe, ein Trainer-Neustart sowie Outdoor-/HealthKit-Kalorien bleiben auf
+echter Hardware beziehungsweise mit der HealthKit-Zielkonfiguration zu
+prüfen.
 Der unsigned Geräte-Compile und das anschließende manuell signierte Archiv
 verwenden denselben temporären Derived-Data-Pfad. Dadurch bleibt der getrennte
 Compile-Nachweis erhalten, ohne auf dem langsamen Intel-Runner alle Release-
