@@ -925,6 +925,11 @@ struct MainView: View {
             TrainerControlPanel(sensors: sensors)
             Section("Gefahrene Strecken") {
                 NavigationLink {
+                    HealthRouteLibraryView(sensors: sensors)
+                } label: {
+                    Label("Apple Health – Radfahrten", systemImage: "heart.text.square")
+                }
+                NavigationLink {
                     IndoorRideLibraryView(ride: ride)
                 } label: {
                     Label("Alle Fahrten mit Karte", systemImage: "map.fill")
