@@ -43,6 +43,9 @@ struct IndoorWorldView: View {
     @State private var demoSpeed = 20.0
     @State private var chaseDistance = 9.0
     @State private var cameraHeading: Double?
+    @State private var cameraEyePosition: CLLocationCoordinate2D?
+    @State private var cameraLastUpdate: Date?
+    @State private var smoothedZoom = 9.0
     @State private var lastTick: Date?
     @State private var traveledLine: [CLLocationCoordinate2D] = []
     @State private var lastLineIndex = -1
@@ -169,7 +172,7 @@ struct IndoorWorldView: View {
         points = doc.primaryRoutePoints.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }
         index = 0; carry = 0; accumulated = 0; running = false; lastPanoramaIndex = -100; message = ""; routeError = false; riderPosition = nil
         resetRoutePanoramas(base: 0)
-        cameraHeading = nil; traveledLine = []; lastLineIndex = -1
+        cameraHeading = nil; cameraEyePosition = nil; cameraLastUpdate = nil; traveledLine = []; lastLineIndex = -1
         if let p = current { updateCamera(p); fitPreview(); requestPanorama(p) }
     }
     private var addressSetup: some View {
@@ -372,7 +375,7 @@ struct IndoorWorldView: View {
                 if traveledLine.count > 1 { MapPolyline(coordinates: traveledLine).stroke(.orange, lineWidth: 4) }
                 if visualMode != .overhead, let p = riderPosition ?? current {
                     Annotation("", coordinate: p, anchor: .bottom) {
-                        ChaseRiderBlock().frame(width: 22 * 9 / chaseDistance, height: 38 * 9 / chaseDistance).accessibilityLabel("Fahrradfahrer")
+                        ChaseRiderBlock().rotationEffect(.degrees((heading - (cameraHeading ?? heading) + 540).truncatingRemainder(dividingBy: 360) - 180)).frame(width: 22 * 9 / smoothedZoom, height: 38 * 9 / smoothedZoom).accessibilityLabel("Fahrradfahrer")
                     }.annotationTitles(.hidden)
                 }
                 
@@ -434,7 +437,7 @@ struct IndoorWorldView: View {
         case .up: chaseDistance = max(4, chaseDistance * 0.8)
         case .down: chaseDistance = min(45, chaseDistance * 1.25)
         }
-        if key == .up || key == .down, let p = riderPosition ?? current { updateCamera(p) }
+        if !running, key == .up || key == .down, let p = riderPosition ?? current { updateCamera(p) }
     }
     private func demoKey(_ key: DemoKey, symbol: String, color: Color, label: String) -> some View {
         return Button { pressDemo(key) } label: {
@@ -498,7 +501,12 @@ struct IndoorWorldView: View {
     private func coordinateAtDistance(_ distance: Double) -> CLLocationCoordinate2D? {
         guard points.count == routeDistances.count, let total = routeDistances.last,
               distance >= 0, distance <= total else { return nil }
-        guard let end = routeDistances.firstIndex(where: { $0 >= distance }) else { return nil }
+        var low = 0, high = routeDistances.count - 1
+        while low < high {
+            let mid = low + (high - low) / 2
+            if routeDistances[mid] < distance { low = mid + 1 } else { high = mid }
+        }
+        let end = low
         if end == 0 { return points.first }
         let start = end - 1
         let span = routeDistances[end] - routeDistances[start]
@@ -577,22 +585,57 @@ struct IndoorWorldView: View {
             } else { riddenHUD.append(p) }
             if riddenHUD.count > 300 { riddenHUD.removeFirst(riddenHUD.count - 300) }
         }
+        let now = Date()
+        let dt = min(0.15, max(1.0 / 120, now.timeIntervalSince(cameraLastUpdate ?? now)))
+        cameraLastUpdate = now
         let along = (routeDistances.indices.contains(index) ? routeDistances[index] : 0) + carry
-        let aheadDistance = max(12, min(45, speed / 3.6 * 2.2))
-        let targetDistance = min(routeDistances.last ?? along, along + aheadDistance)
-        let ahead = coordinateAtDistance(targetDistance)
-        let desired = ahead.map { bearing(p, $0) } ?? heading
+        let total = routeDistances.last ?? along
+        // Smooth a separate camera rail spatially. Never alter the rider's GPX path.
+        // Gaussian-weighted distance samples ignore short GPS zigzags and sharp vertices.
+        func rail(_ distance: Double, radius: Double) -> CLLocationCoordinate2D {
+            var lat = 0.0, lon = 0.0, weightSum = 0.0
+            for i in -4...4 {
+                let x = Double(i) / 4
+                let weight = exp(-3 * x * x)
+                if let q = coordinateAtDistance(min(total, max(0, distance + radius * x))) {
+                    lat += q.latitude * weight; lon += q.longitude * weight; weightSum += weight
+                }
+            }
+            return weightSum > 0 ? CLLocationCoordinate2D(latitude: lat / weightSum, longitude: lon / weightSum) : p
+        }
+        let local = rail(along, radius: 12)
+        let near = rail(min(total, along + 25), radius: 18)
+        let middle = rail(min(total, along + 80), radius: 30)
+        let far = rail(min(total, along + 200), radius: 45)
+        // Keep the rider visible while anticipating upcoming turns. Far lookahead
+        // contributes to the direction, but cannot pull the rider off-screen.
+        let localDirection = bearing(p, near)
+        func angleDelta(_ a: Double, _ b: Double) -> Double {
+            (b - a + 540).truncatingRemainder(dividingBy: 360) - 180
+        }
+        let nearDistance = CLLocation(latitude: p.latitude, longitude: p.longitude).distance(from: CLLocation(latitude: near.latitude, longitude: near.longitude))
+        let middleDistance = CLLocation(latitude: p.latitude, longitude: p.longitude).distance(from: CLLocation(latitude: middle.latitude, longitude: middle.longitude))
+        let farDistance = CLLocation(latitude: p.latitude, longitude: p.longitude).distance(from: CLLocation(latitude: far.latitude, longitude: far.longitude))
+        let base = nearDistance > 2 ? localDirection : (cameraHeading ?? heading)
+        let middleDelta = middleDistance > 5 ? angleDelta(base, bearing(p, middle)) : 0
+        let farDelta = farDistance > 5 ? angleDelta(base, bearing(p, far)) : 0
+        let desired = base + min(28, max(-28, 0.22 * middleDelta + 0.13 * farDelta))
         let previous = cameraHeading ?? desired
-        let delta = (desired - previous + 540).truncatingRemainder(dividingBy: 360) - 180
-        let smooth = previous + delta * 0.14
+        let angularAlpha = 1 - exp(-dt / 0.9)
+        let smooth = (previous + angleDelta(previous, desired) * angularAlpha + 360).truncatingRemainder(dividingBy: 360)
         cameraHeading = smooth
+        smoothedZoom += (chaseDistance - smoothedZoom) * (1 - exp(-dt / 0.35))
         if visualMode == .overhead {
-            camera = .camera(MapCamera(centerCoordinate: p, distance: chaseDistance * 22, heading: smooth, pitch: 0))
+            camera = .camera(MapCamera(centerCoordinate: local, distance: smoothedZoom * 22, heading: smooth, pitch: 0))
         } else {
-            // Chase camera: eye behind the rider, looking beyond it along the route.
-            let eyePosition = projected(p, meters: -chaseDistance, bearing: smooth)
-            let target = projected(p, meters: 18, bearing: smooth)
-            let eye = MKMapCamera(lookingAtCenter: target, fromEyeCoordinate: eyePosition, eyeAltitude: max(2.5, chaseDistance * 0.36))
+            let desiredEye = projected(local, meters: -smoothedZoom, bearing: smooth)
+            let old = cameraEyePosition ?? desiredEye
+            let alpha = 1 - exp(-dt / 0.48)
+            let eyePosition = CLLocationCoordinate2D(latitude: old.latitude + (desiredEye.latitude - old.latitude) * alpha,
+                longitude: old.longitude + (desiredEye.longitude - old.longitude) * alpha)
+            cameraEyePosition = eyePosition
+            let target = projected(eyePosition, meters: smoothedZoom + 20, bearing: smooth)
+            let eye = MKMapCamera(lookingAtCenter: target, fromEyeCoordinate: eyePosition, eyeAltitude: max(2.5, smoothedZoom * 0.36))
             camera = .camera(MapCamera(eye))
         }
     }
@@ -662,7 +705,7 @@ struct IndoorWorldView: View {
             else { target = projected(p, meters: 350, bearing: heading) }
             message = "Fahrradroute wird berechnet …"
             let route = try await cyclingPath(from: p, to: target)
-            points = route; index = 0; carry = 0; riddenHUD = []; accumulated = 0; resetRoutePanoramas(base: 0)
+            points = route; index = 0; carry = 0; riddenHUD = []; accumulated = 0; cameraHeading = nil; cameraEyePosition = nil; cameraLastUpdate = nil; resetRoutePanoramas(base: 0)
             freeCoordinate = route.first; pendingTurn = nil; blinkDirection = 0
             lastPanoramaIndex = -100
             heading = bearing(route[0], route[1])
@@ -701,7 +744,11 @@ struct IndoorWorldView: View {
     private func advance(now: Date) {
         let dt = min(0.25, max(0, now.timeIntervalSince(lastTick ?? now)))
         lastTick = now
-        guard running, !routing, speed > 0 else { if player?.rate != 0 { player?.pause() }; return }
+        guard running, !routing, speed > 0 else {
+            if player?.rate != 0 { player?.pause() }
+            if abs(smoothedZoom - chaseDistance) > 0.02, let p = riderPosition ?? current { updateCamera(p) }
+            return
+        }
         let step = speed / 3.6 * dt
         accumulated += step
         if mode == .video { player?.rate = Float(min(2, max(0.25, speed / 20))) }
