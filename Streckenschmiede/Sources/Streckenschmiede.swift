@@ -1639,7 +1639,7 @@ private struct RideDashboard: View {
     @AppStorage("navigationSpeechVolume") private var navigationSpeechVolume = 0.8
     @AppStorage("navigationSpeechDucksOtherAudio") private var navigationSpeechDucksOtherAudio = false
     @AppStorage("rideCockpitFieldCount") private var rideCockpitFieldCount = 6
-    @AppStorage("rideCockpitTextSize") private var rideCockpitTextSizeRaw = "suggested"
+    @AppStorage("rideCockpitTextSizeV2") private var rideCockpitTextSizeRaw = "large"
     @AppStorage("rideCockpitField0") private var rideCockpitField0 = RideDataField.speed.rawValue
     @AppStorage("rideCockpitField1") private var rideCockpitField1 = RideDataField.distance.rawValue
     @AppStorage("rideCockpitField2") private var rideCockpitField2 = RideDataField.averageSpeed.rawValue
@@ -1696,7 +1696,7 @@ private struct RideDashboard: View {
 
                 rideControlButton
             }
-            .offset(x: 1)
+            .padding(.trailing, 6)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
         }
         .background(Color.black)
@@ -1771,9 +1771,9 @@ private struct RideDashboard: View {
                     .font(.system(size: 16, weight: .black))
                     .offset(x: 6, y: -5)
             }
-            .frame(width: 50, height: 50)
-            .modifier(RideGlassControl())
-            .frame(width: 80, height: 100, alignment: .trailing)
+            .frame(width: 76, height: 88)
+            .modifier(RideGlyphContrast())
+            .modifier(RideClearGlass(shape: RoundedRectangle(cornerRadius: 25, style: .continuous), interactive: true))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -1807,10 +1807,10 @@ private struct RideDashboard: View {
         } label: {
             Image(systemName: rideControlIcon)
                 .font(.system(size: 19, weight: .black))
-                .frame(width: 50, height: 50)
-                .modifier(RideGlassControl())
-            .frame(width: 80, height: 100, alignment: .trailing)
-            .contentShape(Rectangle())
+                .frame(width: 76, height: 88)
+                .modifier(RideGlyphContrast())
+                .modifier(RideClearGlass(shape: RoundedRectangle(cornerRadius: 25, style: .continuous), interactive: true))
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .foregroundStyle(.orange)
@@ -1874,17 +1874,18 @@ private struct RideDashboard: View {
                 Spacer()
                 Text("\(visibleFieldCount) FELDER · ANTIPPEN")
             }
-            .font(.system(size: 9, weight: .bold))
-            .foregroundStyle(.secondary)
+            .font(.system(size: 10, weight: .bold))
+            .foregroundStyle(.white.opacity(0.85))
 
-            LazyVGrid(columns: cockpitColumns, spacing: 3) {
+            LazyVGrid(columns: cockpitColumns, spacing: 4) {
                 ForEach(0..<visibleFieldCount, id: \.self) { slot in
                     cockpitFieldMenu(slot: slot)
                 }
             }
         }
         .padding(.horizontal, 7)
-        .padding(.vertical, 6)
+        .padding(.vertical, 8)
+        .background(Color.black.opacity(0.94), in: RoundedRectangle(cornerRadius: 16))
         .modifier(RideClearGlass(shape: RoundedRectangle(cornerRadius: 16)))
     }
 
@@ -2233,7 +2234,7 @@ private struct CockpitFieldCell: View {
         switch textSize {
         case .compact: 8
         case .medium: 10
-        case .large: 12
+        case .large: 16
         }
     }
 
@@ -2241,7 +2242,7 @@ private struct CockpitFieldCell: View {
         switch textSize {
         case .compact: 15
         case .medium: 23
-        case .large: 36
+        case .large: 72
         }
     }
 
@@ -2249,7 +2250,7 @@ private struct CockpitFieldCell: View {
         switch textSize {
         case .compact: 8
         case .medium: 10
-        case .large: 13
+        case .large: 21
         }
     }
 
@@ -2257,7 +2258,7 @@ private struct CockpitFieldCell: View {
         switch textSize {
         case .compact: 36
         case .medium: 50
-        case .large: 72
+        case .large: 104
         }
     }
 
@@ -2274,37 +2275,43 @@ private struct CockpitFieldCell: View {
                     .minimumScaleFactor(0.7)
             }
             .font(.system(size: titleSize, weight: .bold))
-            HStack(alignment: .firstTextBaseline, spacing: 3) {
-                Text(value)
-                    .font(.system(
-                        size: valueSize,
-                        weight: textSize == .large ? .black : .bold,
-                        design: .rounded
-                    ))
-                    .monospacedDigit()
-                if !unit.isEmpty {
-                    Text(unit)
-                        .font(.system(size: unitSize, weight: .bold))
-                        .foregroundStyle(.secondary)
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 3) {
+                    numericValue
+                    if !unit.isEmpty { unitLabel }
+                }
+                VStack(spacing: 0) {
+                    numericValue
+                    if !unit.isEmpty { unitLabel }
                 }
             }
-            .minimumScaleFactor(0.45)
-            .lineLimit(1)
+            .frame(maxWidth: .infinity)
         }
         .padding(.horizontal, 4)
-        .frame(
-            maxWidth: .infinity,
-            minHeight: cellHeight,
-            maxHeight: cellHeight
-        )
+        .frame(maxWidth: .infinity, minHeight: cellHeight, maxHeight: cellHeight)
         .background(.clear, in: RoundedRectangle(cornerRadius: 9))
-        .overlay(
-            RoundedRectangle(cornerRadius: 9)
-                .stroke(.white.opacity(0.08), lineWidth: 0.75)
-        )
+        .overlay(RoundedRectangle(cornerRadius: 9).stroke(.white.opacity(0.16), lineWidth: 0.75))
         .contentShape(RoundedRectangle(cornerRadius: 9))
-        .foregroundStyle(.primary)
+        .foregroundStyle(.white)
         .accessibilityElement(children: .combine)
+    }
+
+    private var numericValue: some View {
+        Text(value)
+            .font(.system(size: valueSize, weight: textSize == .large ? .black : .bold, design: .rounded))
+            .monospacedDigit()
+            .foregroundStyle(.white)
+            .lineLimit(1)
+            .minimumScaleFactor(0.48)
+            .modifier(RideGlyphContrast())
+    }
+
+    private var unitLabel: some View {
+        Text(unit)
+            .font(.system(size: unitSize, weight: .bold))
+            .foregroundStyle(.white.opacity(0.9))
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
     }
 }
 
@@ -2611,7 +2618,7 @@ struct SettingsView: View {
     @AppStorage("rideAutoPauseDelaySeconds") private var rideAutoPauseDelaySeconds = 8.0
     @AppStorage("rideMusicControlsEnabled") private var rideMusicControlsEnabled = false
     @AppStorage("rideCockpitFieldCount") private var rideCockpitFieldCount = 6
-    @AppStorage("rideCockpitTextSize") private var rideCockpitTextSizeRaw = "suggested"
+    @AppStorage("rideCockpitTextSizeV2") private var rideCockpitTextSizeRaw = "large"
     @AppStorage("rideKeepDisplayAwake") private var rideKeepDisplayAwake = false
 
     private let zoomPresets: [(String, Double)] = [
@@ -2683,10 +2690,8 @@ struct SettingsView: View {
                 rideMapLayerRaw = RideMapLayer.appleStandard.rawValue
             }
         }
-        .onChange(of: rideCockpitFieldCount) { _, count in
-            rideCockpitTextSizeRaw = CockpitConfiguration.suggestedTextSize(
-                fieldCount: count
-            ).rawValue
+         .onChange(of: rideCockpitFieldCount) { _, _ in
+            // Preserve the explicitly chosen font size when changing field count.
         }
     }
 
@@ -2795,7 +2800,7 @@ struct SettingsView: View {
                     }
                 }
                 .pickerStyle(.segmented)
-                Text("Für 1 Feld wird Groß, für 2 oder 4 Felder Mittel und für 6 oder 8 Felder Klein vorgeschlagen. Jedes Feld bleibt im Outdoor-Hauptbild antippbar.")
+                Text("Groß ist die Standardeinstellung. Die gewählte Schriftgröße bleibt beim Wechsel der Feldanzahl erhalten. Jedes Feld bleibt im Outdoor-Hauptbild antippbar.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
