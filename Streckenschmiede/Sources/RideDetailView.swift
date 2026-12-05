@@ -91,7 +91,7 @@ struct RideDetailView: View {
                         Image(systemName: "square.and.arrow.up")
                             .frame(width: 44, height: 44)
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(RideGlassButtonStyle())
                     .tint(.orange)
                     .accessibilityLabel("Fahrt exportieren und teilen")
                 }
@@ -148,7 +148,7 @@ struct RideDetailView: View {
                                 Image(systemName: "link.badge.minus")
                                     .frame(width: 40, height: 40)
                             }
-                            .buttonStyle(.bordered)
+                            .buttonStyle(RideGlassButtonStyle())
                             .accessibilityLabel("Videoverknüpfung lösen")
                         }
 
@@ -186,7 +186,7 @@ struct RideDetailView: View {
                                 Label("Video mit Fahrt öffnen", systemImage: "play.rectangle.fill")
                                     .frame(maxWidth: .infinity)
                             }
-                            .buttonStyle(.borderedProminent)
+                            .buttonStyle(RideGlassButtonStyle())
                             .tint(.orange)
                         } else if let timelineError = payload?.videoTimelineError {
                             Label(timelineError, systemImage: "location.slash")
