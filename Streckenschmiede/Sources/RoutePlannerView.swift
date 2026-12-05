@@ -88,7 +88,7 @@ struct RoutePlannerView: View {
                                 Image(systemName: "magnifyingglass")
                             }
                         }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(RideGlassButtonStyle())
                         .tint(.orange)
                         .disabled(searchText.isEmpty || isSearching)
                         .accessibilityLabel("Ziel suchen")
@@ -177,7 +177,7 @@ struct RoutePlannerView: View {
                                 Button("Übernehmen") {
                                     use(route: route)
                                 }
-                                .buttonStyle(.borderedProminent)
+                                .buttonStyle(RideGlassButtonStyle())
                                 .tint(.orange)
                             }
                         }
