@@ -230,7 +230,7 @@ struct AppleMusicRideFlyout: View {
                 .frame(maxWidth: .infinity, minHeight: 44, maxHeight: 44)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(RideHapticPlainButtonStyle())
         .foregroundStyle(.orange)
         .accessibilityLabel(label)
     }
@@ -283,7 +283,7 @@ struct AppleMusicControlsView: View {
                 .frame(width: 42, height: 42)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(RideHapticPlainButtonStyle())
         .foregroundStyle(.orange)
         .accessibilityLabel(label)
     }
@@ -379,7 +379,7 @@ struct LocalAudioControlsView: View {
                 .frame(width: 42, height: 42)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(RideHapticPlainButtonStyle())
         .foregroundStyle(.orange)
         .accessibilityLabel(label)
     }
@@ -534,7 +534,7 @@ struct AppleMusicPlayerSheet: View {
                                         .frame(minHeight: 46)
                                         .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
                                     }
-                                    .buttonStyle(.plain)
+                                    .buttonStyle(RideHapticPlainButtonStyle())
                                 }
                             }
                         }
@@ -634,7 +634,7 @@ struct AppleMusicPlayerSheet: View {
                                 .frame(minHeight: 46)
                                 .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(RideHapticPlainButtonStyle())
                         }
                     }
                 }
@@ -670,7 +670,7 @@ struct AppleMusicPlayerSheet: View {
             .frame(minHeight: 42)
             .background(.white.opacity(0.045), in: RoundedRectangle(cornerRadius: 11))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(RideHapticPlainButtonStyle())
     }
 
     private func selectSource(_ newSource: RideMusicSource) {
