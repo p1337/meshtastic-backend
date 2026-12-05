@@ -117,9 +117,6 @@ struct IndoorWorldView: View {
                     }.pickerStyle(.menu)
                 }
                 Toggle("Demomodus (ohne Trainer)", isOn: $demo)
-                if demo {
-                    HStack { Spacer(); demoControls; Spacer() }
-                }
                 if routing {
                     HStack { ProgressView(); Text(message.isEmpty ? "Route wird berechnet …" : message) }
                         .font(.subheadline)
