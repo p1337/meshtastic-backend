@@ -103,7 +103,7 @@ struct IntermediateRouteManagerView: View {
                 Image(systemName: "arrow.up")
                     .frame(width: 32, height: 36)
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(RideGlassButtonStyle())
             .disabled(isUpdating || index == points.startIndex)
             .accessibilityLabel("Zwischenziel nach oben")
             Button {
@@ -112,7 +112,7 @@ struct IntermediateRouteManagerView: View {
                 Image(systemName: "arrow.down")
                     .frame(width: 32, height: 36)
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(RideGlassButtonStyle())
             .disabled(isUpdating || index == points.index(before: points.endIndex))
             .accessibilityLabel("Zwischenziel nach unten")
             Button(role: .destructive) {
@@ -121,7 +121,7 @@ struct IntermediateRouteManagerView: View {
                 Image(systemName: "trash")
                     .frame(width: 32, height: 36)
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(RideGlassButtonStyle())
             .disabled(isUpdating)
             .accessibilityLabel("Zwischenziel entfernen")
         }
