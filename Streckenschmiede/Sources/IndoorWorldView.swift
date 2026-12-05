@@ -110,7 +110,7 @@ struct IndoorWorldView: View {
                             .frame(width: surface.size.width, height: surface.size.height)
                             .clipped()
                     }.ignoresSafeArea()
-                    if mode != .video && visualMode != .overhead {
+                    if mode != .video && visualMode != .overhead && (visualMode == .aerial3D || panoramaImage == nil) {
                         VStack { Spacer(); handlebar.frame(height: 90) }.allowsHitTesting(false)
                     }
                     if pendingTurn != nil || Date() < blinkUntil {
@@ -393,10 +393,15 @@ struct IndoorWorldView: View {
             } else { riddenHUD.append(p) }
             if riddenHUD.count > 300 { riddenHUD.removeFirst(riddenHUD.count - 300) }
         }
-        let overhead = visualMode == .overhead
-        let target = overhead ? p : projected(p, meters: 22, bearing: heading)
-        let next = MapCamera(centerCoordinate: target, distance: overhead ? 500 : 22, heading: heading, pitch: overhead ? 0 : 85)
-        withAnimation(.linear(duration: 0.1)) { camera = .camera(next) }
+        if visualMode == .overhead {
+            let next = MapCamera(centerCoordinate: p, distance: 500, heading: heading, pitch: 0)
+            withAnimation(.linear(duration: 0.1)) { camera = .camera(next) }
+        } else {
+            // Request a rider-eye camera looking ahead, rather than a tilted aerial orbit.
+            let target = projected(p, meters: 100, bearing: heading)
+            let eye = MKMapCamera(lookingAtCenter: target, fromEyeCoordinate: p, eyeAltitude: 1.7)
+            withAnimation(.linear(duration: 0.1)) { camera = .camera(MapCamera(eye)) }
+        }
     }
     private func projected(_ p: CLLocationCoordinate2D, meters: Double, bearing: Double) -> CLLocationCoordinate2D {
         let angle = bearing * .pi / 180
