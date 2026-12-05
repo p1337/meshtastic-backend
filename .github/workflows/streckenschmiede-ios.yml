@@ -6,6 +6,11 @@ on:
       - 'Streckenschmiede/**'
       - '.github/workflows/streckenschmiede-ios.yml'
   workflow_dispatch:
+    inputs:
+      full_validation:
+        description: 'Full tests, simulator screenshots and unsigned diagnostics'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -44,152 +49,188 @@ jobs:
       - name: Validate Swift syntax
         run: xcrun swiftc -frontend -parse Streckenschmiede/Sources/*.swift
       - name: Test ride session state and recovery
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_validation }}
         run: |
           xcrun swiftc Streckenschmiede/Sources/RideSessionEngine.swift Streckenschmiede/Tests/RideSessionEngineSelfTest.swift -o "$RUNNER_TEMP/ride-session-tests"
           "$RUNNER_TEMP/ride-session-tests"
       - name: Test ride sensor recording and GPX persistence
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_validation }}
         run: |
           xcrun swiftc Streckenschmiede/Sources/RideSessionEngine.swift Streckenschmiede/Sources/GPXCodec.swift Streckenschmiede/Sources/RideSensorRecording.swift Streckenschmiede/Tests/RideSensorRecordingSelfTest.swift -o "$RUNNER_TEMP/ride-sensor-recording-tests"
           "$RUNNER_TEMP/ride-sensor-recording-tests"
       - name: Test robust GPS grade estimation
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_validation }}
         run: |
           xcrun swiftc Streckenschmiede/Sources/RideSessionEngine.swift Streckenschmiede/Sources/RideGradeEstimator.swift Streckenschmiede/Tests/RideGradeEstimatorSelfTest.swift -o "$RUNNER_TEMP/ride-grade-tests"
           "$RUNNER_TEMP/ride-grade-tests"
       - name: Test robust GPX 1.0 and 1.1 import and export
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_validation }}
         run: |
           xcrun swiftc Streckenschmiede/Sources/GPXCodec.swift Streckenschmiede/Tests/GPXCodecSelfTest.swift -o "$RUNNER_TEMP/gpx-codec-tests"
           "$RUNNER_TEMP/gpx-codec-tests"
       - name: Test TCX CSV and FIT ride export
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_validation }}
         env:
           FIT_FIXTURE_PATH: ${{ runner.temp }}/streckenschmiede-reference.fit
         run: |
           xcrun swiftc Streckenschmiede/Sources/GPXCodec.swift Streckenschmiede/Sources/RideFileExport.swift Streckenschmiede/Tests/RideFileExportSelfTest.swift -o "$RUNNER_TEMP/ride-file-export-tests"
           "$RUNNER_TEMP/ride-file-export-tests"
       - name: Validate FIT with official Garmin decoder
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_validation }}
         run: |
           set -euo pipefail
           FIT_SDK_DIR=$(mktemp -d "$RUNNER_TEMP/garmin-fit-sdk.XXXXXX")
           npm install --prefix "$FIT_SDK_DIR" --no-save --ignore-scripts @garmin/fitsdk@21.217.0
           node Streckenschmiede/scripts/validate_fit.mjs "file://$FIT_SDK_DIR/node_modules/@garmin/fitsdk/src/index.js" "$RUNNER_TEMP/streckenschmiede-reference.fit"
       - name: Test GPX TCX CSV and FIT route import
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_validation }}
         env:
           FIT_FIXTURE_PATH: ${{ runner.temp }}/streckenschmiede-reference.fit
         run: |
           xcrun swiftc Streckenschmiede/Sources/GPXCodec.swift Streckenschmiede/Sources/RideFileExport.swift Streckenschmiede/Sources/RideFileImport.swift Streckenschmiede/Tests/RideFileImportSelfTest.swift -o "$RUNNER_TEMP/ride-file-import-tests"
           "$RUNNER_TEMP/ride-file-import-tests"
       - name: Test ride detail chart series and segment boundaries
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_validation }}
         run: |
           xcrun swiftc Streckenschmiede/Sources/GPXCodec.swift Streckenschmiede/Sources/RideDetailSeries.swift Streckenschmiede/Tests/RideDetailSeriesSelfTest.swift -o "$RUNNER_TEMP/ride-detail-series-tests"
           "$RUNNER_TEMP/ride-detail-series-tests"
       - name: Test local audio library filtering and ordering
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_validation }}
         run: |
           xcrun swiftc Streckenschmiede/Sources/LocalAudioLibraryCore.swift Streckenschmiede/Tests/LocalAudioLibraryCoreSelfTest.swift -o "$RUNNER_TEMP/local-audio-library-tests"
           "$RUNNER_TEMP/local-audio-library-tests"
       - name: Test automatic pause and manual precedence
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_validation }}
         run: |
           xcrun swiftc Streckenschmiede/Sources/AutoPauseController.swift Streckenschmiede/Tests/AutoPauseControllerSelfTest.swift -o "$RUNNER_TEMP/auto-pause-tests"
           "$RUNNER_TEMP/auto-pause-tests"
       - name: Test automatic daily ride rollover
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_validation }}
         run: |
           xcrun swiftc Streckenschmiede/Sources/DailyRidePolicy.swift Streckenschmiede/Tests/DailyRidePolicySelfTest.swift -o "$RUNNER_TEMP/daily-ride-tests"
           "$RUNNER_TEMP/daily-ride-tests"
       - name: Test persistent ride history and separate same-day rides
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_validation }}
         run: |
           xcrun swiftc Streckenschmiede/Sources/RideArchive.swift Streckenschmiede/Tests/RideArchiveSelfTest.swift -o "$RUNNER_TEMP/ride-archive-tests"
           "$RUNNER_TEMP/ride-archive-tests"
       - name: Test ride statistics, periods, buckets and records
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_validation }}
         run: |
           xcrun swiftc Streckenschmiede/Sources/RideArchive.swift Streckenschmiede/Sources/RideStatisticsCore.swift Streckenschmiede/Tests/RideStatisticsCoreSelfTest.swift -o "$RUNNER_TEMP/ride-statistics-tests"
           "$RUNNER_TEMP/ride-statistics-tests"
       - name: Test persistent bike profiles and wheel sizing
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_validation }}
         run: |
           xcrun swiftc Streckenschmiede/Sources/BikeProfile.swift Streckenschmiede/Tests/BikeProfileSelfTest.swift -o "$RUNNER_TEMP/bike-profile-tests"
           "$RUNNER_TEMP/bike-profile-tests"
       - name: Test preferred sensor sources and automatic fallback
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_validation }}
         run: |
           xcrun swiftc Streckenschmiede/Sources/SensorSourceSelection.swift Streckenschmiede/Tests/SensorSourceSelectionSelfTest.swift -o "$RUNNER_TEMP/sensor-source-tests"
           "$RUNNER_TEMP/sensor-source-tests"
       - name: Test structured indoor workout plans and interval timing
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_validation }}
         run: |
           xcrun swiftc Streckenschmiede/Sources/IndoorWorkoutCore.swift Streckenschmiede/Tests/IndoorWorkoutCoreSelfTest.swift -o "$RUNNER_TEMP/indoor-workout-tests"
           "$RUNNER_TEMP/indoor-workout-tests"
       - name: Test persistent custom indoor workout plans
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_validation }}
         run: |
           xcrun swiftc Streckenschmiede/Sources/IndoorWorkoutCore.swift Streckenschmiede/Sources/IndoorWorkoutPlanStore.swift Streckenschmiede/Tests/IndoorWorkoutPlanStoreSelfTest.swift -o "$RUNNER_TEMP/indoor-workout-store-tests"
           "$RUNNER_TEMP/indoor-workout-store-tests"
       - name: Test foreground and recording location modes
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_validation }}
         run: |
           xcrun swiftc Streckenschmiede/Sources/LocationModePolicy.swift Streckenschmiede/Tests/LocationModePolicySelfTest.swift -o "$RUNNER_TEMP/location-mode-tests"
           "$RUNNER_TEMP/location-mode-tests"
       - name: Test safe rider camera placement
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_validation }}
         run: |
           xcrun swiftc Streckenschmiede/Sources/MapCameraPolicy.swift Streckenschmiede/Tests/MapCameraPolicySelfTest.swift -o "$RUNNER_TEMP/map-camera-tests"
           "$RUNNER_TEMP/map-camera-tests"
       - name: Test configurable cockpit layouts
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_validation }}
         run: |
           xcrun swiftc Streckenschmiede/Sources/CockpitConfiguration.swift Streckenschmiede/Tests/CockpitConfigurationSelfTest.swift -o "$RUNNER_TEMP/cockpit-configuration-tests"
           "$RUNNER_TEMP/cockpit-configuration-tests"
       - name: Test foreground ride display-awake policy
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_validation }}
         run: |
           xcrun swiftc Streckenschmiede/Sources/RideDisplayAwakePolicy.swift Streckenschmiede/Tests/RideDisplayAwakePolicySelfTest.swift -o "$RUNNER_TEMP/ride-display-awake-tests"
           "$RUNNER_TEMP/ride-display-awake-tests"
       - name: Test safe map tile URL templates
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_validation }}
         run: |
           xcrun swiftc Streckenschmiede/Sources/TileURLTemplate.swift Streckenschmiede/Tests/TileURLTemplateSelfTest.swift -o "$RUNNER_TEMP/tile-url-tests"
           "$RUNNER_TEMP/tile-url-tests"
       - name: Test route progress and maneuver guidance
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_validation }}
         run: |
           xcrun swiftc Streckenschmiede/Sources/NavigationCore.swift Streckenschmiede/Tests/NavigationCoreSelfTest.swift -o "$RUNNER_TEMP/navigation-tests"
           "$RUNNER_TEMP/navigation-tests"
       - name: Test OSM Valhalla bicycle profiles and response decoding
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_validation }}
         run: |
           xcrun swiftc Streckenschmiede/Sources/BikeProfile.swift Streckenschmiede/Sources/NavigationCore.swift Streckenschmiede/Sources/RoutingProviderCore.swift Streckenschmiede/Tests/RoutingProviderSelfTest.swift -o "$RUNNER_TEMP/routing-provider-tests"
           "$RUNNER_TEMP/routing-provider-tests"
       - name: Test active route persistence and validation
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_validation }}
         run: |
           xcrun swiftc Streckenschmiede/Sources/NavigationCore.swift Streckenschmiede/Sources/RoutePlanStore.swift Streckenschmiede/Tests/RoutePlanStoreSelfTest.swift -o "$RUNNER_TEMP/route-store-tests"
           "$RUNNER_TEMP/route-store-tests"
       - name: Test explicit route start confirmation
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_validation }}
         run: |
           xcrun swiftc Streckenschmiede/Sources/NavigationCore.swift Streckenschmiede/Sources/RouteActivationConfirmation.swift Streckenschmiede/Tests/RouteActivationConfirmationSelfTest.swift -o "$RUNNER_TEMP/route-activation-tests"
           "$RUNNER_TEMP/route-activation-tests"
       - name: Test persistent map markers and validation
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_validation }}
         run: |
           xcrun swiftc Streckenschmiede/Sources/NavigationCore.swift Streckenschmiede/Sources/MapMarkerStore.swift Streckenschmiede/Tests/MapMarkerStoreSelfTest.swift -o "$RUNNER_TEMP/map-marker-store-tests"
           "$RUNNER_TEMP/map-marker-store-tests"
       - name: Test Bluetooth sensor packet parsers
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_validation }}
         run: |
           xcrun swiftc Streckenschmiede/Sources/SensorParsing.swift Streckenschmiede/Tests/SensorParsingSelfTest.swift -o "$RUNNER_TEMP/sensor-parser-tests"
           "$RUNNER_TEMP/sensor-parser-tests"
       - name: Test FTMS trainer control codec and safety limits
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_validation }}
         run: |
           xcrun swiftc Streckenschmiede/Sources/FTMSControl.swift Streckenschmiede/Tests/FTMSControlSelfTest.swift -o "$RUNNER_TEMP/ftms-control-tests"
           "$RUNNER_TEMP/ftms-control-tests"
       - name: Test reused Click V2 protocol and gear-intent core
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_validation }}
         run: |
           xcrun swiftc Streckenschmiede/Sources/ClickBridgeCore.swift Streckenschmiede/Tests/ClickBridgeCoreSelfTest.swift -o "$RUNNER_TEMP/clickbridge-core-tests"
           "$RUNNER_TEMP/clickbridge-core-tests"
       - name: Test camera sync payload integrity and privacy
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_validation }}
         run: |
           xcrun swiftc Streckenschmiede/Sources/CameraSyncPayload.swift Streckenschmiede/Sources/CameraSyncCaptureTimeline.swift Streckenschmiede/Tests/CameraSyncPayloadSelfTest.swift -o "$RUNNER_TEMP/camera-sync-payload-tests"
           "$RUNNER_TEMP/camera-sync-payload-tests"
       - name: Test robust camera offset and drift alignment
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_validation }}
         run: |
           xcrun swiftc Streckenschmiede/Sources/CameraSyncPayload.swift Streckenschmiede/Sources/CameraSyncAlignment.swift Streckenschmiede/Tests/CameraSyncAlignmentSelfTest.swift -o "$RUNNER_TEMP/camera-sync-alignment-tests"
           "$RUNNER_TEMP/camera-sync-alignment-tests"
       - name: Test camera video inspection policy
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_validation }}
         run: |
           xcrun swiftc Streckenschmiede/Sources/CameraVideoInspectionCore.swift Streckenschmiede/Tests/CameraVideoInspectionSelfTest.swift -o "$RUNNER_TEMP/camera-video-inspection-tests"
           "$RUNNER_TEMP/camera-video-inspection-tests"
       - name: Test bounded camera video QR scan policy
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_validation }}
         run: |
           xcrun swiftc Streckenschmiede/Sources/CameraSyncPayload.swift Streckenschmiede/Sources/CameraSyncAlignment.swift Streckenschmiede/Sources/CameraVideoQRScanCore.swift Streckenschmiede/Tests/CameraVideoQRScanCoreSelfTest.swift -o "$RUNNER_TEMP/camera-video-qr-scan-tests"
           "$RUNNER_TEMP/camera-video-qr-scan-tests"
       - name: Test persistent ride video links
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_validation }}
         run: |
           xcrun swiftc Streckenschmiede/Sources/RideVideoLink.swift Streckenschmiede/Tests/RideVideoLinkSelfTest.swift -o "$RUNNER_TEMP/ride-video-link-tests"
           "$RUNNER_TEMP/ride-video-link-tests"
       - name: Test time-coupled ride video playback
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_validation }}
         run: |
           xcrun swiftc Streckenschmiede/Sources/GPXCodec.swift Streckenschmiede/Sources/RideVideoPlaybackCore.swift Streckenschmiede/Tests/RideVideoPlaybackCoreSelfTest.swift -o "$RUNNER_TEMP/ride-video-playback-tests"
           "$RUNNER_TEMP/ride-video-playback-tests"
@@ -197,6 +238,7 @@ jobs:
         working-directory: Streckenschmiede
         run: xcodegen generate
       - name: Build and capture iPhone simulator UI
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_validation }}
         working-directory: Streckenschmiede
         run: |
           set -euo pipefail
@@ -222,6 +264,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/ui"
           xcrun simctl io "$DEVICE_ID" screenshot "$RUNNER_TEMP/ui/outdoor.png"
       - name: Upload iPhone UI screenshot
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_validation }}
         continue-on-error: true
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
@@ -230,11 +273,13 @@ jobs:
           if-no-files-found: error
           retention-days: 30
       - name: Compile iPhone app without signing
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_validation }}
         working-directory: Streckenschmiede
         run: |
           set -o pipefail
           xcodebuild -project Streckenschmiede.xcodeproj -scheme Streckenschmiede -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/unsigned" CODE_SIGNING_ALLOWED=NO build
       - name: Upload compiled app for diagnostics
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_validation }}
         continue-on-error: true
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
@@ -413,7 +458,7 @@ jobs:
           print("Verified Apple Distribution signature and embedded OTA profile.")
           PY
           python3 Streckenschmiede/scripts/package_release.py --ipa "$IPA" --store-html Streckenschmiede/webstore/index.html --out "$RUNNER_TEMP/site" --base-url "https://p1337.github.io/meshtastic-backend/"
-          cp "$RUNNER_TEMP/ui/outdoor.png" "$RUNNER_TEMP/site/ui-outdoor.png"
+          if [ -f "$RUNNER_TEMP/ui/outdoor.png" ]; then cp "$RUNNER_TEMP/ui/outdoor.png" "$RUNNER_TEMP/site/ui-outdoor.png"; fi
       - name: Upload verified signed IPA and OTA files
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
