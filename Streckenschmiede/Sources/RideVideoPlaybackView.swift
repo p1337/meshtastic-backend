@@ -326,7 +326,7 @@ struct RideVideoPlaybackView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
-            Slider(
+            RideGlassSlider(
                 value: Binding(
                     get: { controller.manualOffsetCorrectionSeconds },
                     set: { controller.setManualOffsetCorrectionSeconds($0) }
@@ -349,14 +349,14 @@ struct RideVideoPlaybackView: View {
                 Button("Zurücksetzen", role: .destructive) {
                     controller.resetManualOffsetCorrection()
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(RideGlassButtonStyle())
 
                 Spacer()
 
                 Button("Speichern") {
                     controller.saveManualOffsetCorrection()
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(RideGlassButtonStyle())
                 .tint(.orange)
                 .disabled(!controller.isManualAdjustmentDirty)
             }
@@ -381,7 +381,7 @@ struct RideVideoPlaybackView: View {
         Button(title) {
             controller.shiftManualOffsetCorrectionSeconds(by: delta)
         }
-        .buttonStyle(.bordered)
+        .buttonStyle(RideGlassButtonStyle())
         .frame(maxWidth: .infinity)
         .accessibilityLabel(
             delta < 0
