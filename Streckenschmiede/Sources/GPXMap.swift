@@ -615,38 +615,42 @@ struct RouteMap: View {
     }
 }
 
-struct RideGlassControl: ViewModifier {
+struct RideClearGlass<S: Shape>: ViewModifier {
+    let shape: S
+    var interactive = false
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
     @ViewBuilder func body(content: Content) -> some View {
-        #if compiler(>=6.2)
-        if #available(iOS 26.0, *) {
-            content.glassEffect(.regular.interactive(), in: .circle)
+        if reduceTransparency {
+            content.background(.regularMaterial, in: shape)
         } else {
-            content.background(.regularMaterial, in: Circle())
-                .overlay(Circle().strokeBorder(.white.opacity(0.25), lineWidth: 1))
+            #if compiler(>=6.2)
+            if #available(iOS 26.0, *) {
+                if interactive {
+                    content.glassEffect(.clear.interactive(), in: shape)
+                } else {
+                    content.glassEffect(.clear, in: shape)
+                }
+            } else {
+                content.background(.ultraThinMaterial, in: shape)
+                    .overlay(shape.stroke(.white.opacity(0.18), lineWidth: 0.75))
+            }
+            #else
+            content.background(.ultraThinMaterial, in: shape)
+                .overlay(shape.stroke(.white.opacity(0.18), lineWidth: 0.75))
+            #endif
         }
-        #else
-        content.background(.regularMaterial, in: Circle())
-            .overlay(Circle().strokeBorder(.white.opacity(0.25), lineWidth: 1))
-        #endif
+    }
+}
+
+struct RideGlassControl: ViewModifier {
+    func body(content: Content) -> some View {
+        content.modifier(RideClearGlass(shape: Circle(), interactive: true))
     }
 }
 
 private struct RideGlassPanel: ViewModifier {
-    @ViewBuilder func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 19, style: .continuous)
-        #if compiler(>=6.2)
-        if #available(iOS 26.0, *) {
-            content.glassEffect(.regular.tint(Color.black.opacity(0.30)).interactive(), in: shape)
-                .overlay(shape.strokeBorder(.white.opacity(0.45), lineWidth: 1.2))
-        } else {
-            content.background(.regularMaterial, in: shape)
-                .background(Color.black.opacity(0.30), in: shape)
-                .overlay(shape.strokeBorder(.white.opacity(0.45), lineWidth: 1.2))
-        }
-        #else
-        content.background(.regularMaterial, in: shape)
-            .background(Color.black.opacity(0.30), in: shape)
-            .overlay(shape.strokeBorder(.white.opacity(0.45), lineWidth: 1.2))
-        #endif
+    func body(content: Content) -> some View {
+        content.modifier(RideClearGlass(shape: RoundedRectangle(cornerRadius: 19, style: .continuous), interactive: true))
     }
 }
