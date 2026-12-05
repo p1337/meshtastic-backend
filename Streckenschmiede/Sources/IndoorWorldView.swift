@@ -44,6 +44,8 @@ struct IndoorWorldView: View {
     @State private var running = false
     @State private var demo = false
     @State private var demoSpeed = 20.0
+    @State private var speedDragOrigin: Double?
+    @State private var speedDragMoved = false
     @State private var chaseDistance = 28.0
     @State private var cameraTilt = 6.0
     @State private var smoothedTilt = 6.0
@@ -379,7 +381,7 @@ struct IndoorWorldView: View {
                     VStack {
                         HStack(alignment: .top) {
                             VStack(alignment: .leading) {
-                                Text(String(format: "%.1f km/h", speed)).font(.title.bold().monospacedDigit())
+                                speedPauseControl
                                 Text(String(format: "%.2f km", accumulated / 1000))
                                 if demo { Text("DEMO").font(.caption.bold()).foregroundStyle(.orange) }
                                 if mode != .video && (visualMode == .automatic || visualMode == .panorama) {
@@ -432,17 +434,6 @@ struct IndoorWorldView: View {
                                     }
                                 }
                                 if demo { demoControls }
-                                Button {
-                                    running.toggle()
-                                    if !running { player?.pause() }
-                                } label: {
-                                    Image(systemName: running ? "pause.fill" : "play.fill")
-                                        .font(.system(size: 20, weight: .semibold))
-                                        .foregroundStyle(Color.orange)
-                                        .frame(width: 48, height: 48)
-                                        .modifier(RideGlassControl())
-                                }.buttonStyle(.plain)
-                                .accessibilityLabel(running ? "Pause" : "Weiter")
                             }.buttonStyle(RideGlassButtonStyle()).tint(.orange)
                         }
                     }.padding()
@@ -597,37 +588,78 @@ struct IndoorWorldView: View {
         .accessibilityLabel(label)
     }
 
+    private func toggleRidePlayback() {
+        running.toggle()
+        if !running { player?.pause() }
+    }
+
+    private var speedPauseControl: some View {
+        HStack(spacing: 7) {
+            Image(systemName: running ? "pause.fill" : "play.fill")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(Color.orange)
+            Text(String(format: "%.1f km/h", speed))
+                .font(.title.bold().monospacedDigit())
+                .foregroundStyle(.white)
+        }
+        .contentShape(Rectangle())
+        .gesture(DragGesture(minimumDistance: 0)
+            .onChanged { event in
+                if speedDragOrigin == nil {
+                    speedDragOrigin = demoSpeed
+                    speedDragMoved = false
+                }
+                if abs(event.translation.width) > 5 {
+                    speedDragMoved = true
+                }
+                if demo, speedDragMoved, let origin = speedDragOrigin {
+                    demoSpeed = min(80, max(0, origin + event.translation.width / 4))
+                }
+            }
+            .onEnded { _ in
+                if !speedDragMoved { toggleRidePlayback() }
+                speedDragOrigin = nil
+                speedDragMoved = false
+            })
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Geschwindigkeit, Pause und Weiter")
+        .accessibilityValue(String(format: "%.1f km/h, %@", speed, running ? "Fahrt läuft" : "Pausiert"))
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { toggleRidePlayback() }
+        .accessibilityAdjustableAction { direction in
+            guard demo else { return }
+            switch direction {
+            case .increment: demoSpeed = min(80, demoSpeed + 5)
+            case .decrement: demoSpeed = max(0, demoSpeed - 5)
+            @unknown default: break
+            }
+        }
+    }
+
     private var demoControls: some View {
-        VStack(spacing: 5) {
+        VStack(spacing: 4) {
             if detourSide == nil {
-                Menu {
-                    ForEach([10.0, 15, 20, 25, 30, 35, 40, 50], id: \.self) { preset in
-                        Button(String(format: "%.0f km/h", preset)) { demoSpeed = preset }
-                    }
-                } label: {
-                    Text(String(format: "%.0f km/h", demoSpeed))
-                        .font(.system(size: 13, weight: .semibold, design: .monospaced))
-                        .foregroundStyle(.orange)
-                        .padding(.horizontal, 12).frame(height: 32)
-                        .modifier(RideGlyphContrast())
-                        .modifier(RideClearGlass(shape: Capsule()))
-                }.buttonStyle(.plain)
-            }
-            HStack(spacing: 5) {
-                demoKey(.left, symbol: "chevron.left", label: "Links")
-                demoKey(.up, symbol: "chevron.up", label: "Blick flacher")
-                demoKey(.right, symbol: "chevron.right", label: "Rechts")
-            }
-            demoKey(.down, symbol: "chevron.down", label: "Blick steiler")
-            HStack(spacing: 6) {
-                if detourSide == nil {
+                HStack(spacing: 7) {
                     demoKey(.minus, symbol: "minus", label: "Herauszoomen")
                     demoKey(.plus, symbol: "plus", label: "Hineinzoomen")
-                } else {
+                }
+            } else {
+                HStack(spacing: 7) {
                     demoKey(.zoomOut, symbol: "minus.magnifyingglass", label: "Kleinere Umfahrung")
                     demoKey(.zoomIn, symbol: "plus.magnifyingglass", label: "Größere Umfahrung")
                 }
             }
+            ZStack {
+                demoKey(.up, symbol: "chevron.up", label: "Blick flacher")
+                    .offset(y: -32)
+                demoKey(.left, symbol: "chevron.left", label: "Links")
+                    .offset(x: -32)
+                demoKey(.right, symbol: "chevron.right", label: "Rechts")
+                    .offset(x: 32)
+                demoKey(.down, symbol: "chevron.down", label: "Blick steiler")
+                    .offset(y: 32)
+            }
+            .frame(width: 110, height: 110)
         }
         .fixedSize(horizontal: true, vertical: false)
     }
