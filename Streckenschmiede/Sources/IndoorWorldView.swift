@@ -1052,6 +1052,90 @@ struct IndoorWorldView: View {
         return true
     }
 
+    // A lateral waypoint ahead of the rider is a real two-leg bicycle route,
+    // not a request for Apple's optional alternative-route feature.
+    // Validate the onward leg BEFORE offering it, so the intermediate point
+    // can never force a dead-end U-turn after confirmation.
+    private func forwardWaypointChoices(
+        side: Double, scale: Double, reference: [CLLocationCoordinate2D],
+        generation: UUID, limit: Int
+    ) async -> [DetourChoice] {
+        guard limit > 0, let destination = reference.last,
+              let rider = riderPosition ?? current,
+              reference.count > 2, routeDistances.indices.contains(index),
+              let total = routeDistances.last else { return [] }
+        let along = min(total, routeDistances[index] + max(0, carry))
+        // Preserve the currently travelled road for a short decision window,
+        // so the rider can keep moving while network requests are in progress.
+        let decisionDistance = min(total, along + max(120, speed / 3.6 * 15))
+        guard decisionDistance > along + 20,
+              let decisionPoint = coordinateAtDistance(decisionDistance),
+              meterDistance(decisionPoint, destination) > 150 else { return [] }
+        var prefix = [rider]
+        for i in (index + 1)..<routeDistances.count {
+            if routeDistances[i] >= decisionDistance { break }
+            prefix.append(points[i])
+        }
+        prefix.append(decisionPoint)
+        let next = coordinateAtDistance(min(total, decisionDistance + 20)) ?? decisionPoint
+        let travelHeading = meterDistance(decisionPoint, next) > 2 ? bearing(decisionPoint, next) : heading
+        let directHeading = bearing(decisionPoint, destination)
+        let directDistance = meterDistance(decisionPoint, destination)
+        let midpoint = projected(decisionPoint, meters: directDistance * 0.5, bearing: directHeading)
+        let baseline = min(max(directDistance * 0.16 * scale, 180), 3500)
+        let forbidden = Array(detourHistory.suffix(6000))
+        var results: [DetourChoice] = []
+
+        func length(_ road: [CLLocationCoordinate2D]) -> Double {
+            zip(road, road.dropFirst()).reduce(0) { $0 + meterDistance($1.0, $1.1) }
+        }
+
+        for multiplier in [1.0, 0.55, 1.6] {
+            guard !Task.isCancelled, detourGeneration == generation else { return [] }
+            let waypoint = projected(midpoint, meters: baseline * multiplier, bearing: directHeading + side)
+            guard CLLocationCoordinate2DIsValid(waypoint),
+                  let raw = try? await cyclingPath(from: decisionPoint, to: waypoint),
+                  raw.count > 1, meterDistance(decisionPoint, raw[0]) < 30,
+                  let via = raw.last, meterDistance(via, waypoint) < max(100, baseline * 0.5) else { continue }
+            let first = [decisionPoint] + raw
+            guard detourIsForward(first, initialHeading: travelHeading, forbidden: forbidden) else { continue }
+            // Find the actual first departure toward the requested side, not
+            // merely a point geographically right/left of the final destination.
+            let samples = sampledRoad(first, spacing: 10)
+            var departure: CLLocationCoordinate2D?
+            for q in samples.dropFirst() where meterDistance(decisionPoint, q) >= 25 {
+                let angle = signedHeadingChange(travelHeading, bearing(decisionPoint, q))
+                if abs(angle) >= 145 || (side * angle < 0 && abs(angle) > 65) { break }
+                if side * angle > 0 && abs(angle) >= 30 && abs(angle) <= 135 {
+                    departure = q
+                    break
+                }
+                if meterDistance(decisionPoint, q) > max(900, min(2500, directDistance * 0.4)) { break }
+            }
+            guard let departure else { continue }
+            let exitHeading = bearing(first[first.count - 2], via)
+            guard !Task.isCancelled, detourGeneration == generation,
+                  let tail = try? await cyclingPath(from: via, to: destination),
+                  tail.count > 1, meterDistance(via, tail[0]) < 30,
+                  let finish = tail.last, meterDistance(finish, destination) < 30,
+                  detourIsForward([via] + tail, initialHeading: exitHeading,
+                                  forbidden: forbidden + sampledRoad(first)) else { continue }
+            guard !Task.isCancelled, detourGeneration == generation else { return [] }
+            // Both legs are already road-routed; passing the hidden waypoint
+            // seamlessly continues toward the unchanged original destination.
+            var combined = prefix + Array(raw.dropFirst()) + Array(tail.dropFirst())
+            if let last = combined.last, meterDistance(last, destination) > 0.5 { combined.append(destination) }
+            let remainingOriginal = max(0, total - along)
+            let extra = length(combined) - remainingOriginal
+            guard !results.contains(where: { abs($0.extra - extra) < 100 &&
+                meterDistance($0.turn, departure) < 70 }) else { continue }
+            results.append(DetourChoice(path: combined, turn: departure,
+                                        rejoin: reference.count - 1, extra: extra))
+            if results.count >= limit { break }
+        }
+        return results.sorted { $0.extra < $1.extra }
+    }
+
     private func extendGuidedDetour(from p: CLLocationCoordinate2D) {
         guard let desired = detourSide else { return }
         detourTask?.cancel()
@@ -1086,6 +1170,18 @@ struct IndoorWorldView: View {
             }
             if distance >= 250 && rejoinIndices.last != reference.count - 1 {
                 rejoinIndices.append(reference.count - 1)
+            }
+            // Try the forward-offset waypoint first: a probe directly sideways
+            // often lands on a building, river or inaccessible road.
+            let waypointOptions = await forwardWaypointChoices(
+                side: desired, scale: scale, reference: reference, generation: generation, limit: 3
+            )
+            guard !Task.isCancelled, detourGeneration == generation else { return }
+            candidates = waypointOptions
+            if !candidates.isEmpty {
+                detourChoices = candidates
+                detourSelection = 0
+                return
             }
             for sideDistance in [350.0, 700.0, 1200.0].map({ $0 * scale }) {
                 guard !Task.isCancelled, detourGeneration == generation else { return }
@@ -1122,6 +1218,17 @@ struct IndoorWorldView: View {
                     detourSelection = min(detourSelection, detourChoices.count - 1)
                     if candidates.count >= 3 { return }
                 }
+            }
+            // Retry from the latest position if the rider has moved while
+            // the first set of requests was being evaluated.
+            if candidates.isEmpty, let live = riderPosition, meterDistance(live, p) > 50,
+               !Task.isCancelled, detourGeneration == generation {
+                let refreshed = await forwardWaypointChoices(
+                    side: desired, scale: scale, reference: reference, generation: generation, limit: 3
+                )
+                guard !Task.isCancelled, detourGeneration == generation else { return }
+                detourChoices = refreshed
+                candidates = refreshed
             }
             // Never replace a failed detour with a U-turn or the old road.
             if candidates.isEmpty && detourGeneration == generation { message = "Keine vorwärts führende Umfahrung gefunden" }
