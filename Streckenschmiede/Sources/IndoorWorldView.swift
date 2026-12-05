@@ -9,6 +9,8 @@ struct IndoorWorldView: View {
     enum Mode: String { case route = "GPX-Streckenfahrt", free = "Freie Welt", video = "Real Video" }
     let mode: Mode
     @ObservedObject var sensors: SensorHub
+    var initialRouteURL: URL? = nil
+    @State private var initialRouteLoaded = false
     enum VisualMode: String, CaseIterable { case automatic = "Automatisch", aerial3D = "3D-Luftbild", overhead = "Satellit", panorama = "Look Around" }
     @State private var visualMode: VisualMode = .aerial3D
     @State private var points: [CLLocationCoordinate2D] = []
@@ -120,10 +122,7 @@ struct IndoorWorldView: View {
                 let url = try result.get()
                 let access = url.startAccessingSecurityScopedResource()
                 defer { if access { url.stopAccessingSecurityScopedResource() } }
-                let doc = try RideRouteFileLoader.loadDocument(url)
-                points = doc.primaryRoutePoints.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }
-                index = 0; carry = 0; accumulated = 0; running = false; lastPanoramaIndex = -100; message = ""; resetRoutePanoramas(base: 0)
-                if let p = current { updateCamera(p); fitPreview(); requestPanorama(p) }
+                try loadIndoorRoute(url)
             } catch { message = error.localizedDescription }
         }
         .fileImporter(isPresented: $videoImporter, allowedContentTypes: [.movie]) { result in
@@ -135,6 +134,13 @@ struct IndoorWorldView: View {
                 player = AVPlayer(url: url)
                 message = "Video geladen. Vorläufige Wiedergabe mit Referenztempo 20 km/h."
             } catch { message = error.localizedDescription }
+        }
+        .onAppear {
+            if let initialRouteURL, !initialRouteLoaded {
+                initialRouteLoaded = true
+                do { try loadIndoorRoute(initialRouteURL) }
+                catch { message = error.localizedDescription; routeError = true }
+            }
         }
         .onReceive(tick) { _ in advance() }
         .onReceive(sensors.indoorClickEvents) { button in
@@ -153,6 +159,13 @@ struct IndoorWorldView: View {
             if let p = riderPosition ?? current { updateCamera(p); requestPanorama(p) }
         }
         .onDisappear { if !fullscreen { running = false; player?.pause(); resetPanoramaBuffer(); videoURL?.stopAccessingSecurityScopedResource() } }
+    }
+    private func loadIndoorRoute(_ url: URL) throws {
+        let doc = try RideRouteFileLoader.loadDocument(url)
+        points = doc.primaryRoutePoints.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }
+        index = 0; carry = 0; accumulated = 0; running = false; lastPanoramaIndex = -100; message = ""; routeError = false; riderPosition = nil
+        resetRoutePanoramas(base: 0)
+        if let p = current { updateCamera(p); fitPreview(); requestPanorama(p) }
     }
     private var addressSetup: some View {
         VStack(alignment: .leading, spacing: 12) {
