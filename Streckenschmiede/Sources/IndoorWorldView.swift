@@ -28,7 +28,10 @@ struct IndoorWorldView: View {
     @State private var pendingTurn: Double?
     @State private var panoramaTask: Task<Void, Never>?
     @State private var miniCamera: MapCameraPosition = .automatic
-    @State private var sceneRevision = 0
+    @State private var panoramaImage: UIImage?
+    @State private var riderPosition: CLLocationCoordinate2D?
+    @State private var blinkUntil = Date.distantPast
+    @State private var blinkDirection = 0.0
     @State private var accumulated = 0.0
     @State private var lastPanoramaIndex = -100
     @State private var heading = 0.0
@@ -58,9 +61,9 @@ struct IndoorWorldView: View {
                 TextField("Ort oder Adresse", text: $query).textFieldStyle(.roundedBorder)
                 Button("Startpunkt suchen") { Task { await findStart() } }
                 HStack {
-                    Button("Links") { pendingTurn = -90 }
+                    Button("Links") { signalTurn(-90) }
                     Spacer()
-                    Button("Rechts") { pendingTurn = 90 }
+                    Button("Rechts") { signalTurn(90) }
                 }
             } else {
                 Button("GPX auswählen") { importer = true }
@@ -85,6 +88,16 @@ struct IndoorWorldView: View {
                             .frame(width: surface.size.width, height: surface.size.height)
                             .clipped()
                     }.ignoresSafeArea()
+                    if mode != .video && visualMode != .overhead {
+                        VStack { Spacer(); handlebar.frame(height: 90) }.allowsHitTesting(false)
+                    }
+                    if pendingTurn != nil || Date() < blinkUntil {
+                        HStack {
+                            if blinkDirection < 0 { Image(systemName: "arrow.left.circle.fill").foregroundStyle(.green).font(.system(size: 48)) }
+                            Spacer()
+                            if blinkDirection > 0 { Image(systemName: "arrow.right.circle.fill").foregroundStyle(.green).font(.system(size: 48)) }
+                        }.padding(12).frame(maxHeight: .infinity).allowsHitTesting(false)
+                    }
                     VStack {
                         HStack(alignment: .top) {
                             VStack(alignment: .leading) {
@@ -119,8 +132,8 @@ struct IndoorWorldView: View {
                             VStack {
                                 if mode == .free {
                                     HStack {
-                                        Button { pendingTurn = -90 } label: { Image(systemName: "arrow.turn.up.left") }
-                                        Button { pendingTurn = 90 } label: { Image(systemName: "arrow.turn.up.right") }
+                                        Button { signalTurn(-90) } label: { Image(systemName: "arrow.turn.up.left") }
+                                        Button { signalTurn(90) } label: { Image(systemName: "arrow.turn.up.right") }
                                     }
                                 }
                                 if demo { demoControls }
@@ -144,7 +157,7 @@ struct IndoorWorldView: View {
                 defer { if access { url.stopAccessingSecurityScopedResource() } }
                 let doc = try RideRouteFileLoader.loadDocument(url)
                 points = doc.primaryRoutePoints.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }
-                index = 0; carry = 0; accumulated = 0; running = false; lastPanoramaIndex = -100; message = ""; scene = nil
+                index = 0; carry = 0; accumulated = 0; running = false; lastPanoramaIndex = -100; message = ""; scene = nil; panoramaImage = nil
                 if let p = current { updateCamera(p); miniCamera = .rect(MKPolyline(coordinates: points, count: points.count).boundingMapRect); requestPanorama(p) }
             } catch { message = error.localizedDescription }
         }
@@ -167,12 +180,27 @@ struct IndoorWorldView: View {
     @ViewBuilder private var rideSurface: some View {
         if mode == .video, let player {
             IndoorFullBleedVideo(player: player)
-        } else if (visualMode == .automatic || visualMode == .panorama), let scene {
-            LookAroundPreview(initialScene: scene).id(sceneRevision)
+        } else if (visualMode == .automatic || visualMode == .panorama), let panoramaImage {
+            GeometryReader { geo in Image(uiImage: panoramaImage).resizable().scaledToFill().frame(width: geo.size.width, height: geo.size.height).clipped() }
         } else {
             Map(position: $camera) {
                 if visualMode == .overhead, points.count > 1 { MapPolyline(coordinates: points).stroke(.orange, lineWidth: 4) }
+                if visualMode == .overhead, let p = riderPosition ?? current { Annotation("Fahrrad", coordinate: p) { Image(systemName: "location.north.fill").font(.title).foregroundStyle(.orange).padding(8).background(.black, in: Circle()) } }
             }.mapStyle(.imagery(elevation: .realistic))
+        }
+    }
+    private func signalTurn(_ direction: Double) {
+        pendingTurn = direction
+        blinkDirection = direction
+        blinkUntil = Date().addingTimeInterval(2)
+    }
+    private var handlebar: some View {
+        Canvas { context, size in
+            var bar = Path()
+            bar.move(to: CGPoint(x: size.width * 0.16, y: size.height * 0.45))
+            bar.addQuadCurve(to: CGPoint(x: size.width * 0.5, y: size.height * 0.75), control: CGPoint(x: size.width * 0.35, y: size.height * 0.25))
+            bar.addQuadCurve(to: CGPoint(x: size.width * 0.84, y: size.height * 0.45), control: CGPoint(x: size.width * 0.65, y: size.height * 0.25))
+            context.stroke(bar, with: .color(.black.opacity(0.85)), style: StrokeStyle(lineWidth: 13, lineCap: .round))
         }
     }
     private var demoControls: some View {
@@ -183,9 +211,9 @@ struct IndoorWorldView: View {
         }.buttonStyle(.bordered)
     }
     private func requestPanorama(_ p: CLLocationCoordinate2D) {
-        panoramaTask?.cancel()
-        guard visualMode == .automatic || visualMode == .panorama else { scene = nil; return }
-        panoramaTask = Task { await panorama(p) }
+        guard visualMode == .automatic || visualMode == .panorama else { panoramaTask?.cancel(); panoramaTask = nil; return }
+        guard panoramaTask == nil else { return }
+        panoramaTask = Task { await panorama(p); panoramaTask = nil }
     }
     private func bearing(_ a: CLLocationCoordinate2D, _ b: CLLocationCoordinate2D) -> Double {
         let lat1 = a.latitude * .pi / 180, lat2 = b.latitude * .pi / 180
@@ -196,9 +224,10 @@ struct IndoorWorldView: View {
         mode == .free ? freeCoordinate : (points.indices.contains(index) ? points[index] : nil)
     }
     private func updateCamera(_ p: CLLocationCoordinate2D) {
+        riderPosition = p
         let overhead = visualMode == .overhead
-        let target = overhead ? p : projected(p, meters: 45, bearing: heading)
-        let next = MapCamera(centerCoordinate: target, distance: overhead ? 500 : 48, heading: heading, pitch: overhead ? 0 : 78)
+        let target = overhead ? p : projected(p, meters: 22, bearing: heading)
+        let next = MapCamera(centerCoordinate: target, distance: overhead ? 500 : 22, heading: heading, pitch: overhead ? 0 : 85)
         withAnimation(.linear(duration: 0.1)) { camera = .camera(next) }
     }
     private func projected(_ p: CLLocationCoordinate2D, meters: Double, bearing: Double) -> CLLocationCoordinate2D {
@@ -211,8 +240,11 @@ struct IndoorWorldView: View {
         let request = MKLookAroundSceneRequest(coordinate: p)
         let next = try? await request.scene
         guard !Task.isCancelled else { return }
-        scene = next
-        sceneRevision += 1
+        guard let next else { panoramaImage = nil; return }
+        let options = MKLookAroundSnapshotter.Options()
+        options.size = CGSize(width: 1280, height: 720)
+        guard let snapshot = try? await MKLookAroundSnapshotter(scene: next, options: options).snapshot, !Task.isCancelled else { return }
+        panoramaImage = snapshot.image
     }
     private func findStart() async {
         let request = MKLocalSearch.Request()
@@ -230,7 +262,7 @@ struct IndoorWorldView: View {
         accumulated += step
         if mode == .video { player?.rate = Float(min(2, max(0.25, speed / 20))) }
         if mode == .free, let p = freeCoordinate {
-            if let turn = pendingTurn, Int(accumulated / 30) > lastPanoramaIndex { heading += turn; pendingTurn = nil }
+            if let turn = pendingTurn, Int(accumulated / 30) > lastPanoramaIndex { heading += turn; pendingTurn = nil; blinkUntil = Date().addingTimeInterval(2) }
             let angle = heading * .pi / 180
             let lat = p.latitude + step * cos(angle) / 111320
             let lon = p.longitude + step * sin(angle) / (111320 * max(0.01, cos(p.latitude * .pi / 180)))
