@@ -117,7 +117,7 @@ private struct IndoorRideCard: View {
                         Image(systemName: "square.and.arrow.up")
                             .frame(width: 38, height: 38)
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(RideGlassButtonStyle())
                     .tint(.orange)
                     .accessibilityLabel("GPX teilen")
                 }
@@ -141,14 +141,14 @@ private struct IndoorRideCard: View {
                 Label("Karte und Diagramme", systemImage: "chart.xyaxis.line")
                     .frame(maxWidth: .infinity, minHeight: 42)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(RideGlassButtonStyle())
             .tint(.orange)
 
             Button(role: .destructive, action: requestDeletion) {
                 Label("Fahrt und GPX löschen", systemImage: "trash")
                     .frame(maxWidth: .infinity, minHeight: 42)
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(RideGlassButtonStyle())
         }
         .padding(14)
         .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 20))
