@@ -1884,7 +1884,7 @@ private struct RideDashboard: View {
         }
         .padding(.horizontal, 7)
         .padding(.vertical, 8)
-        .background(Color.black.opacity(0.94), in: RoundedRectangle(cornerRadius: 16))
+        .background(Color.black.opacity(0.30), in: RoundedRectangle(cornerRadius: 16))
         .modifier(RideClearGlass(shape: RoundedRectangle(cornerRadius: 16)))
     }
 
