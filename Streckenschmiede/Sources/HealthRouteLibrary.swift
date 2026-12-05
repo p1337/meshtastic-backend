@@ -1,3 +1,4 @@
+#if HEALTHKIT_ENABLED
 import SwiftUI
 import HealthKit
 import CoreLocation
@@ -137,3 +138,14 @@ struct HealthRouteLibraryView: View {
         }
     }
 }
+
+#else
+import SwiftUI
+struct HealthRouteLibraryView: View {
+    @ObservedObject var sensors: SensorHub
+    var body: some View {
+        ContentUnavailableView("Apple Health noch nicht freigeschaltet", systemImage: "heart.text.square", description: Text("Das Apple-Provisioning-Profil muss HealthKit unterstützen. GPX-Dateien können weiterhin direkt importiert werden."))
+            .navigationTitle("Apple Health")
+    }
+}
+#endif
