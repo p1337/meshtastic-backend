@@ -8,16 +8,14 @@ struct IndoorFlightPose {
     let heading: Double
 }
 
-/// The actual route and rider share ONE geographic projection above the map.
-/// Apple does not expose a depth-test toggle for its photogrammetry renderer.
-/// Drawing in the viewport avoids terrain occlusion, without changing any
-/// geographic positions or drawing a second native polyline.
+/// Keep the actual MKDirections polyline intact. Its terrain-aware geometry
+/// is lost when the coordinates are copied into a new screen-space path.
 struct IndoorFlightMap: UIViewRepresentable {
     let pose: IndoorFlightPose?
     let rider: CLLocationCoordinate2D?
     let riderHeading: Double
-    let future: [CLLocationCoordinate2D]
-    let past: [CLLocationCoordinate2D]
+    let route: MKPolyline?
+    let routeProgress: CGFloat
     let freeRide: Bool
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -40,11 +38,11 @@ struct IndoorFlightMap: UIViewRepresentable {
     static func dismantleUIView(_ surface: Surface, coordinator: Coordinator) {
         surface.map.delegate = nil
         surface.onLayout = nil
+        coordinator.detach()
     }
 
     final class Surface: UIView {
         let map = MKMapView(frame: .zero)
-        let ink = RouteInk(frame: .zero)
         var onLayout: (() -> Void)?
         private var laidOutSize: CGSize = .zero
 
@@ -57,8 +55,6 @@ struct IndoorFlightMap: UIViewRepresentable {
             map.showsTraffic = false
             map.isUserInteractionEnabled = false
             addSubview(map)
-            addSubview(ink)
-            ink.isUserInteractionEnabled = false
         }
 
         required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
@@ -66,7 +62,6 @@ struct IndoorFlightMap: UIViewRepresentable {
         override func layoutSubviews() {
             super.layoutSubviews()
             map.frame = bounds
-            ink.frame = bounds
             if laidOutSize != bounds.size {
                 laidOutSize = bounds.size
                 onLayout?()
@@ -84,6 +79,12 @@ struct IndoorFlightMap: UIViewRepresentable {
         private var previousRider: CLLocationCoordinate2D?
         private var correctionQueued = false
         private var lastRescueAt = Date.distantPast
+        private var installedRoute: MKPolyline?
+        private var routeRenderer: MKGradientPolylineRenderer?
+        private var marker: MKPointAnnotation?
+        private var lastProgress: CGFloat = -1
+        private var lastPaint = Date.distantPast
+        private var lastFreeRide: Bool?
 
         init(_ parent: IndoorFlightMap) { self.parent = parent }
 
@@ -147,6 +148,8 @@ struct IndoorFlightMap: UIViewRepresentable {
             self.surface = surface
             let map = surface.map
             guard map.bounds.width > 0, map.bounds.height > 0 else { return }
+            synchronizeRoute(on: map)
+            synchronizeMarker(on: map)
             if let pose = parent.pose, let rider = parent.rider {
                 if let previousRider {
                     let movement = local(rider, origin: previousRider)
@@ -226,17 +229,17 @@ struct IndoorFlightMap: UIViewRepresentable {
                     lastPose = pose
                 }
             }
-            render()
+            rotateMarker(on: map)
         }
 
         private func checkAfterMapChange(_ mapView: MKMapView) {
             guard !applyingCamera else { return }
-            render()
+            rotateMarker(on: mapView)
             guard let surface, let rider = parent.rider, parent.pose != nil,
                   mapView.bounds.width > 0, mapView.bounds.height > 0,
                   !correctionQueued,
                   Date().timeIntervalSince(lastRescueAt) >= 0.25 else { return }
-            let point = mapView.convert(rider, toPointTo: mapView)
+            let point = visibleMarkerPoint(on: mapView) ?? mapView.convert(rider, toPointTo: mapView)
             guard !insideViewport(point, size: mapView.bounds.size) ||
                 !eyeIsBehind(mapView, rider: rider) else { return }
             correctionQueued = true
@@ -257,113 +260,135 @@ struct IndoorFlightMap: UIViewRepresentable {
             checkAfterMapChange(mapView)
         }
 
-        private func render() {
-            guard let surface else { return }
-            let map = surface.map
-            guard map.bounds.width > 0, map.bounds.height > 0 else { return }
-            surface.ink.render(
-                on: map, rider: parent.rider, heading: parent.riderHeading,
-                future: parent.future, past: parent.past, freeRide: parent.freeRide
-            )
+        func detach() {
+            surface = nil
+            installedRoute = nil
+            routeRenderer = nil
+            marker = nil
         }
-    }
 
-    final class RouteInk: UIView {
-        private let aheadLayer = CAShapeLayer()
-        private let pastLayer = CAShapeLayer()
-        private let arrowLayer = CAShapeLayer()
-
-        override init(frame: CGRect) {
-            super.init(frame: frame)
-            backgroundColor = .clear
-            clipsToBounds = true // viewport only, never scene geometry
-            isOpaque = false
-            for line in [pastLayer, aheadLayer] {
-                line.fillColor = nil
-                line.lineCap = .round
-                line.lineJoin = .round
-                layer.addSublayer(line)
+        private func synchronizeRoute(on map: MKMapView) {
+            if installedRoute !== parent.route {
+                if let installedRoute { map.removeOverlay(installedRoute) }
+                installedRoute = parent.route
+                routeRenderer = nil
+                lastProgress = -1
+                lastPaint = .distantPast
+                if let route = installedRoute {
+                    // This is the original object returned by MKDirections when
+                    // available, not MKPolyline(coordinates:) rebuilt every tick.
+                    map.addOverlay(route, level: .aboveRoads)
+                }
             }
-            pastLayer.strokeColor = UIColor.systemOrange.cgColor
-            pastLayer.lineWidth = 3.5
-            aheadLayer.lineWidth = 4.5
-            arrowLayer.fillColor = UIColor.systemOrange.cgColor
-            arrowLayer.strokeColor = UIColor.black.withAlphaComponent(0.8).cgColor
-            arrowLayer.lineWidth = 0.75
-            arrowLayer.lineJoin = .round
-            arrowLayer.shadowColor = UIColor.black.cgColor
-            arrowLayer.shadowOpacity = 0.65
-            arrowLayer.shadowRadius = 1
-            arrowLayer.shadowOffset = CGSize(width: 0, height: 0.5)
-            layer.addSublayer(arrowLayer)
+            guard let renderer = routeRenderer else { return }
+            paint(renderer, force: false)
         }
 
-        required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+        private func paint(_ renderer: MKGradientPolylineRenderer, force: Bool) {
+            let progress = min(1, max(0, parent.routeProgress))
+            let free = parent.freeRide
+            let now = Date()
+            guard force || lastFreeRide != free ||
+                (abs(progress - lastProgress) > 0.0000001 && now.timeIntervalSince(lastPaint) >= 0.10)
+                else { return }
+            let blue = free ? UIColor.systemCyan : UIColor(red: 0.03, green: 0.53, blue: 1, alpha: 1)
+            // Exactly one native renderer, one continuous route, no overlapping
+            // blue/orange strokes and no projected line floating over a hill.
+            let transition: CGFloat = 0.000001
+            if free || progress <= transition {
+                renderer.setColors([blue, blue], locations: [0, 1])
+            } else if progress >= 1 - transition {
+                renderer.setColors([.systemOrange, .systemOrange], locations: [0, 1])
+            } else {
+                renderer.setColors([.systemOrange, .systemOrange, blue, blue],
+                    locations: [0, progress - transition, progress + transition, 1])
+            }
+            lastProgress = progress
+            lastFreeRide = free
+            lastPaint = now
+            renderer.setNeedsDisplay()
+        }
 
-        override func layoutSubviews() {
-            super.layoutSubviews()
+        func mapView(_ mapView: MKMapView, rendererFor overlay: MKOverlay) -> MKOverlayRenderer {
+            guard let line = overlay as? MKPolyline else { return MKOverlayRenderer(overlay: overlay) }
+            let renderer = MKGradientPolylineRenderer(polyline: line)
+            renderer.lineWidth = 5
+            renderer.lineCap = .round
+            renderer.lineJoin = .round
+            routeRenderer = renderer
+            paint(renderer, force: true)
+            return renderer
+        }
+
+        private func synchronizeMarker(on map: MKMapView) {
+            guard let rider = parent.rider, CLLocationCoordinate2DIsValid(rider) else {
+                if let marker { map.removeAnnotation(marker) }
+                marker = nil
+                return
+            }
+            if let marker {
+                if marker.coordinate.latitude != rider.latitude || marker.coordinate.longitude != rider.longitude {
+                    CATransaction.begin()
+                    CATransaction.setDisableActions(true)
+                    marker.coordinate = rider
+                    CATransaction.commit()
+                }
+            } else {
+                let annotation = MKPointAnnotation()
+                annotation.coordinate = rider
+                marker = annotation
+                map.addAnnotation(annotation)
+            }
+        }
+
+        private func visibleMarkerPoint(on map: MKMapView) -> CGPoint? {
+            guard let marker, let view = map.view(for: marker), view.window != nil,
+                  !view.isHidden else { return nil }
+            let p = view.convert(CGPoint(x: view.bounds.midX, y: view.bounds.midY), to: map)
+            return p.x.isFinite && p.y.isFinite ? p : nil
+        }
+
+        private func rotateMarker(on map: MKMapView) {
+            guard let marker, let view = map.view(for: marker) else { return }
+            let rotation = CGFloat((parent.riderHeading - map.camera.heading) * .pi / 180)
             CATransaction.begin()
             CATransaction.setDisableActions(true)
-            aheadLayer.frame = bounds
-            pastLayer.frame = bounds
-            arrowLayer.frame = bounds
+            view.transform = CGAffineTransform(rotationAngle: rotation)
             CATransaction.commit()
         }
 
-        func render(on map: MKMapView, rider: CLLocationCoordinate2D?, heading: Double,
-                    future: [CLLocationCoordinate2D], past: [CLLocationCoordinate2D], freeRide: Bool) {
-            let extent = max(bounds.width, bounds.height)
-            guard extent > 0 else { return }
-            func project(_ coordinate: CLLocationCoordinate2D) -> CGPoint? {
-                guard CLLocationCoordinate2DIsValid(coordinate) else { return nil }
-                let p = map.convert(coordinate, toPointTo: map)
-                guard p.x.isFinite, p.y.isFinite, abs(p.x) < extent * 20, abs(p.y) < extent * 20 else { return nil }
-                return p
-            }
-            // Avoid joining points across the camera's near-plane singularity.
-            func line(_ coordinates: [CLLocationCoordinate2D]) -> CGPath {
-                let path = CGMutablePath()
-                var previous: CGPoint?
-                for coordinate in coordinates {
-                    guard let point = project(coordinate) else { previous = nil; continue }
-                    if let previous,
-                       hypot(point.x - previous.x, point.y - previous.y) < extent * 2 {
-                        path.addLine(to: point)
-                    } else { path.move(to: point) }
-                    previous = point
-                }
-                return path
-            }
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            defer { CATransaction.commit() }
-            aheadLayer.strokeColor = (freeRide ? UIColor.systemCyan : UIColor(red: 0.03, green: 0.53, blue: 1, alpha: 1)).cgColor
-            aheadLayer.path = line(future)
-            pastLayer.path = line(past)
-            guard let rider, let center = project(rider) else {
-                arrowLayer.path = nil
-                return
-            }
-            // Use the same projected route geometry for orientation; the
-            // center is the true rider coordinate, not a fixed HUD pixel.
-            var rotation = CGFloat((heading - map.camera.heading) * .pi / 180)
-            if let next = future.dropFirst().prefix(12).compactMap(project).first(where: {
-                hypot($0.x - center.x, $0.y - center.y) >= 3
-            }) {
-                rotation = atan2(next.x - center.x, -(next.y - center.y))
-            }
-            let shape = CGMutablePath()
-            let vertices: [CGPoint] = [
-                CGPoint(x: 0, y: -8), CGPoint(x: -5, y: 6),
-                CGPoint(x: 0, y: 3), CGPoint(x: 5, y: 6)
-            ]
-            for (index, v) in vertices.enumerated() {
-                let p = CGPoint(x: center.x + v.x * cos(rotation) - v.y * sin(rotation),
-                                y: center.y + v.x * sin(rotation) + v.y * cos(rotation))
-                if index == 0 { shape.move(to: p) } else { shape.addLine(to: p) }
-            }
-            shape.closeSubpath()
-            arrowLayer.path = shape
+        func mapView(_ mapView: MKMapView, viewFor annotation: MKAnnotation) -> MKAnnotationView? {
+            guard let marker, (annotation as AnyObject) === marker else { return nil }
+            let identifier = "indoor-rider-arrow"
+            let view = mapView.dequeueReusableAnnotationView(withIdentifier: identifier)
+                ?? MKAnnotationView(annotation: annotation, reuseIdentifier: identifier)
+            view.annotation = annotation
+            view.image = Self.arrowImage
+            view.centerOffset = .zero
+            view.displayPriority = .required
+            view.collisionMode = .none
+            view.canShowCallout = false
+            view.isEnabled = false
+            view.accessibilityLabel = "Fahrradposition"
+            return view
         }
+
+        private static let arrowImage: UIImage = {
+            let size = CGSize(width: 14, height: 18)
+            return UIGraphicsImageRenderer(size: size).image { _ in
+                let arrow = UIBezierPath()
+                arrow.move(to: CGPoint(x: 7, y: 1))
+                arrow.addLine(to: CGPoint(x: 2, y: 15))
+                arrow.addLine(to: CGPoint(x: 7, y: 12))
+                arrow.addLine(to: CGPoint(x: 12, y: 15))
+                arrow.close()
+                UIColor.systemOrange.setFill()
+                arrow.fill()
+                UIColor.black.withAlphaComponent(0.85).setStroke()
+                arrow.lineWidth = 0.75
+                arrow.lineJoinStyle = .round
+                arrow.stroke()
+            }
+        }()
     }
 }
