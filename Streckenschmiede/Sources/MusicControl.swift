@@ -268,7 +268,7 @@ struct AppleMusicControlsView: View {
                 Button(music.accessButtonTitle) {
                     music.requestAccess()
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(RideGlassButtonStyle())
                 .tint(.orange)
                 .frame(maxWidth: .infinity, minHeight: 50)
             }
@@ -343,7 +343,7 @@ struct LocalAudioControlsView: View {
                         localButton("forward.fill", label: "Nächster Titel", action: local.next)
                     }
                     if local.duration > 0 {
-                        Slider(
+                        RideGlassSlider(
                             value: Binding(
                                 get: { local.currentTime },
                                 set: { local.seek(to: $0) }
