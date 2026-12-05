@@ -11,7 +11,7 @@ struct IndoorWorldView: View {
     @ObservedObject var sensors: SensorHub
     var initialRouteURL: URL? = nil
     @State private var initialRouteLoaded = false
-    enum VisualMode: String, CaseIterable { case automatic = "Automatisch", aerial3D = "3D-Luftbild", overhead = "Satellit", panorama = "Look Around" }
+    enum VisualMode: String, CaseIterable { case automatic = "Automatisch", aerial3D = "3D-Luftbild", panorama = "Look Around" }
     @State private var visualMode: VisualMode = .aerial3D
     @State private var points: [CLLocationCoordinate2D] = []
     @State private var camera: MapCameraPosition = .automatic
@@ -42,6 +42,7 @@ struct IndoorWorldView: View {
     @State private var roadOptions: [[CLLocationCoordinate2D]] = []
     @State private var localRoadNetwork: IndoorRoadNetwork?
     @State private var roadNetworkTask: Task<Void, Never>?
+    @State private var roadNetworkGeneration = UUID()
     @State private var lastRoadNetworkRequest = Date.distantPast
     @State private var lastJunctionCheck = Date.distantPast
     @State private var wantsWideTurn = false
@@ -64,15 +65,13 @@ struct IndoorWorldView: View {
     @State private var speedDragOffset: CGFloat = 0
     @State private var speedDragHapticValue: Int?
     @State private var chaseDistance = 28.0
-    @State private var cameraTilt = 6.0
-    @State private var smoothedTilt = 6.0
     @State private var cameraHeading: Double?
     @State private var cameraLastUpdate: Date?
     @State private var smoothedZoom = 112.0
     @State private var lastTick: Date?
     @State private var traveledLine: [CLLocationCoordinate2D] = []
     @State private var lastLineIndex = -1
-    private enum DemoKey: Hashable { case left, right, up, down, minus, plus, zoomIn, zoomOut }
+    private enum DemoKey: Hashable { case left, right, minus, plus, zoomIn, zoomOut }
     @State private var fullscreen = false
     @State private var pendingTurn: Double?
     @State private var originalGuidedPath: [CLLocationCoordinate2D] = []
@@ -116,7 +115,8 @@ struct IndoorWorldView: View {
         if demo { return demoSpeed }
         guard let id = sensors.trainerDeviceID,
               let device = sensors.devices.first(where: { $0.id == id }) else { return 0 }
-        return max(0, min(80, (device.speedKmh ?? 0) * trainerSpeedFactor))
+        let measured = (device.speedKmh ?? 0) * trainerSpeedFactor
+        return measured.isFinite ? max(0, measured) : 0
     }
     var body: some View {
         ScrollView {
@@ -198,8 +198,8 @@ struct IndoorWorldView: View {
             case .plus: pressDemo(.plus)
             case .up: pressDemo(.zoomIn)
             case .down: pressDemo(.zoomOut)
-            case .y: pressDemo(.up)
-            case .b: pressDemo(.down)
+            case .y: signalTurn(0)
+            case .b: if demo { toggleRidePlayback() }
             }
         }
         .onChange(of: visualMode) { _, _ in
@@ -210,12 +210,13 @@ struct IndoorWorldView: View {
     }
     private func loadIndoorRoute(_ url: URL) throws {
         let doc = try RideRouteFileLoader.loadDocument(url)
+        stopLocalRoadTasks()
         points = doc.primaryRoutePoints.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }
         originalGuidedPath = points; originalProgressIndex = 0; detourHistory = []
         index = 0; carry = 0; accumulated = 0; running = false; lastPanoramaIndex = -100; message = ""; routeError = false; riderPosition = nil
         resetRoutePanoramas(base: 0)
         cameraHeading = nil; cameraLastUpdate = nil; traveledLine = []; lastLineIndex = -1
-        if let p = current { updateCamera(p); fitPreview(); requestPanorama(p) }
+        if let p = current { updateCamera(p); fitPreview(); requestPanorama(p); refreshRoadNetwork(at: p, allowBeforeStart: true) }
     }
     private var addressSetup: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -356,6 +357,7 @@ struct IndoorWorldView: View {
 
     private func invalidateRoute() {
         guard mode == .free else { return }
+        if !fullscreen { stopLocalRoadTasks() }
         routeReady = false
         points = []
         freeCoordinate = nil
@@ -391,6 +393,10 @@ struct IndoorWorldView: View {
                         HStack {
                             if blinkDirection < 0 { Image(systemName: "arrow.left.circle.fill").foregroundStyle(.green).font(.system(size: 48)) }
                             Spacer()
+                            if blinkDirection == 0, pendingTurn != nil {
+                                Image(systemName: "arrow.up.circle.fill").foregroundStyle(.green).font(.system(size: 48))
+                                Spacer()
+                            }
                             if blinkDirection > 0 { Image(systemName: "arrow.right.circle.fill").foregroundStyle(.green).font(.system(size: 48)) }
                         }.padding(12).frame(maxHeight: .infinity).allowsHitTesting(false)
                     }
@@ -599,6 +605,7 @@ struct IndoorWorldView: View {
         }.clipped()
     }
     private func stopLocalRoadTasks() {
+        roadNetworkGeneration = UUID()
         roadNetworkTask?.cancel(); roadNetworkTask = nil
         localRoadNetwork = nil; lastRoadNetworkRequest = .distantPast
         continuationGeneration = UUID()
@@ -609,27 +616,40 @@ struct IndoorWorldView: View {
         blinkDirection = 0; blinkUntil = .distantPast
     }
 
-    private func refreshRoadNetwork(at p: CLLocationCoordinate2D) {
-        guard fullscreen, mode != .video, roadNetworkTask == nil else { return }
-        if let network = localRoadNetwork, meterDistance(network.center, p) < 280 { return }
+    private func refreshRoadNetwork(at p: CLLocationCoordinate2D, allowBeforeStart: Bool = false) {
+        guard (fullscreen || allowBeforeStart), mode != .video, roadNetworkTask == nil else { return }
+        // Prefetch a full circular OSM road graph, not just the current heading.
+        // Leave at least 300 m plus a speed-dependent download margin around
+        // the rider; keep the old graph until the next request has succeeded.
+        let margin = 300 + speed / 3.6 * 35
+        let radius = min(1800, max(1200, margin + 350))
+        if let network = localRoadNetwork {
+            let moved = meterDistance(network.center, p)
+            let refreshAfter = max(80, min(300, network.coverageRadius - margin))
+            if moved < refreshAfter && network.coverageRadius + 100 >= radius { return }
+        }
         guard Date().timeIntervalSince(lastRoadNetworkRequest) >= 20 else { return }
         lastRoadNetworkRequest = Date()
+        let generation = UUID()
+        roadNetworkGeneration = generation
         roadNetworkTask = Task { @MainActor in
-            defer { roadNetworkTask = nil }
-            let network = try? await IndoorRoadNetwork.fetch(around: p)
-            guard !Task.isCancelled, fullscreen else { return }
+            defer { if roadNetworkGeneration == generation { roadNetworkTask = nil } }
+            let network = try? await IndoorRoadNetwork.fetch(around: p, radius: radius)
+            guard !Task.isCancelled, roadNetworkGeneration == generation else { return }
             if let network { localRoadNetwork = network }
-            if let live = riderPosition ?? current { tryPendingRoadTurn(at: live) }
+            if fullscreen, let live = riderPosition ?? current { tryPendingRoadTurn(at: live) }
         }
     }
 
     private func signalTurn(_ direction: Double, wide: Bool = false) {
         guard mode != .video, fullscreen else { return }
         cancelDetourSelection()
-        // Once the local turn is committed, it must be physically traversed.
-        // Another press is not allowed to undo it or teleport the rider.
-        guard turnCompletionIndex == nil else { return }
-        pendingTurn = pendingTurn == direction && wantsWideTurn == wide ? nil : direction
+        // Y is a new explicit decision to skip a planned turn. It can replace
+        // a pending branch; the actual current coordinate is never changed.
+        if direction == 0 { turnCompletionIndex = nil }
+        else if turnCompletionIndex != nil { return }
+        pendingTurn = direction == 0 ? 0 : (pendingTurn == direction && wantsWideTurn == wide ? nil : direction)
+        lastJunctionCheck = .distantPast
         wantsWideTurn = wide
         turnReferenceHeading = pendingTurn == nil ? nil : heading
         blinkDirection = pendingTurn ?? 0
@@ -643,7 +663,7 @@ struct IndoorWorldView: View {
     private func tryPendingRoadTurn(at rider: CLLocationCoordinate2D) {
         guard let side = pendingTurn, turnCompletionIndex == nil,
               !routing, let network = localRoadNetwork,
-              meterDistance(network.center, rider) < 600,
+              meterDistance(network.center, rider) < network.coverageRadius - 100,
               index + 1 < points.count else { return }
         let now = Date()
         guard now.timeIntervalSince(lastJunctionCheck) >= 0.5 else { return }
@@ -716,7 +736,7 @@ struct IndoorWorldView: View {
             defer { if continuationGeneration == generation { continuationTask = nil } }
             var stopLists: [[CLLocationCoordinate2D]] = []
             let goalBearing = bearing(endpoint, destination)
-            if remainingDistance > 400 {
+            if remainingDistance > 400, abs(side) > 1 {
                 let middle = projected(endpoint, meters: remainingDistance * 0.5, bearing: goalBearing)
                 let offset = min(3000, max(180, remainingDistance * (wide ? 0.22 : 0.08)))
                 for factor in [1.0, 0.55] {
@@ -786,7 +806,7 @@ struct IndoorWorldView: View {
 
     private func changeRideSpeed(by delta: Double) {
         if demo {
-            demoSpeed = min(80, max(0, demoSpeed + delta))
+            demoSpeed = max(0, demoSpeed + delta)
         } else {
             // FTMS speed is measured, not commanded. Only the virtual world
             // playback multiplier is adjusted; no resistance command is sent.
@@ -813,10 +833,8 @@ struct IndoorWorldView: View {
                 if !detourLoading, detourChoices.indices.contains(detourSelection) { confirmDetourSelection() }
             } else { changeRideSpeed(by: 5) }
             return
-        case .up: cameraTilt = max(2, cameraTilt - 2)
-        case .down: cameraTilt = min(30, cameraTilt + 2)
         case .zoomIn: chaseDistance = max(12, chaseDistance * 0.8)
-        case .zoomOut: chaseDistance = min(150, chaseDistance * 1.25)
+        case .zoomOut: chaseDistance = min(1500, chaseDistance * 1.25)
         }
         if let p = riderPosition ?? current { updateCamera(p) }
     }
@@ -867,7 +885,7 @@ struct IndoorWorldView: View {
                     guard speedDragMoved, let origin = speedDragOrigin else { return }
                     speedDragOffset = min(22, max(-22, event.translation.width * 0.22))
                     if demo {
-                        demoSpeed = min(80, max(0, origin + Double(event.translation.width) / 4))
+                        demoSpeed = max(0, origin + Double(event.translation.width) / 4)
                     } else {
                         trainerSpeedFactor = min(2, max(0.5, origin + Double(event.translation.width) / 200))
                     }
@@ -917,10 +935,6 @@ struct IndoorWorldView: View {
                     .offset(y: 32)
             }
             .frame(width: 110, height: 110)
-            HStack(spacing: 7) {
-                demoKey(.up, symbol: "arrow.up.right", label: "Kamera flacher")
-                demoKey(.down, symbol: "arrow.down.right", label: "Kamera steiler")
-            }
         }
         .fixedSize(horizontal: true, vertical: false)
     }
@@ -1076,8 +1090,9 @@ struct IndoorWorldView: View {
         let minimumDistance = 70.0 + min(50.0, curvature * 0.6)
         let requestedDistance = max(minimumDistance, chaseDistance * 4)
         smoothedZoom += (requestedDistance - smoothedZoom) * (1 - exp(-dt / 0.25))
-        smoothedTilt += (cameraTilt - smoothedTilt) * (1 - exp(-dt / 0.25))
-        let pitch = visualMode == .overhead ? 0 : min(80, max(0, 90 - smoothedTilt))
+        // Always request the flattest near-horizontal view. MapKit itself
+        // clamps the maximum supported pitch depending on camera altitude.
+        let pitch = 89.0
         // MapKit's centerCoordinate is the actual ground point at the
         // center of the camera. Rotating heading or changing zoom therefore
         // preserves the rider's screen anchor without a fake screen overlay.
@@ -1152,6 +1167,7 @@ struct IndoorWorldView: View {
                 pendingTurn = nil; guidedDestination = nil; routeReady = true
                 previewCamera = .region(MKCoordinateRegion(center: p, latitudinalMeters: 250, longitudinalMeters: 250))
                 updateCamera(p)
+                refreshRoadNetwork(at: p, allowBeforeStart: true)
                 message = "Startpunkt gefunden. Prüfe die Karte und starte deine freie Fahrt."
                 return
             }
@@ -1168,6 +1184,7 @@ struct IndoorWorldView: View {
             updateCamera(route[0]); requestPanorama(route[0])
             fitPreview()
             routeReady = true
+            refreshRoadNetwork(at: route[0], allowBeforeStart: true)
             message = "Route berechnet. Du kannst jetzt losfahren."
         } catch { points = []; freeCoordinate = nil; riderPosition = nil; routeReady = false; routeError = true; message = "Route nicht verfügbar: " + error.localizedDescription }
     }
@@ -1530,7 +1547,8 @@ struct IndoorWorldView: View {
             if fullscreen, mode != .video, let p = riderPosition ?? current { updateCamera(p) }
             return
         }
-        let step = speed / 3.6 * dt
+        let availableDistance = (routeDistances.last ?? 0) - (routeDistances.indices.contains(index) ? routeDistances[index] + carry : 0)
+        let step = mode == .video ? speed / 3.6 * dt : min(speed / 3.6 * dt, max(0, availableDistance))
         accumulated += step
         if mode == .video { player?.rate = Float(min(2, max(0.25, speed / 20))) }
         do {
