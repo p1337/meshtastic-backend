@@ -38,9 +38,8 @@ struct LiveRideMap: View {
     @AppStorage("rideMapLayer") private var rideMapLayerRaw = RideMapLayer.appleStandard.rawValue
     @State private var rasterCameraTarget: RasterCameraTarget?
     @State private var cameraRevision = 0
+    @State private var manualZoomRevision = 0
     @State private var followsPosition = true
-    @State private var riderProjection: CGPoint?
-    @State private var riderRotation = 0.0
     private let mapControlHitSize: CGFloat = 90
     private let mapControlVisualSize: CGFloat = 50
 
@@ -66,7 +65,6 @@ struct LiveRideMap: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .overlay(alignment: .bottomTrailing) { mapAttribution }
             .overlay(alignment: .bottom) { bottomMapControls }
-            .overlay { riderOverlay }
     }
 
     private var interactiveMap: some View {
@@ -152,8 +150,8 @@ struct LiveRideMap: View {
         HStack(spacing: 4) {
             mapButton(systemImage: "minus", accessibilityLabel: "Karte verkleinern") {
                 rideMapZoomMeters = min(10_000, rideMapZoomMeters * 1.5)
-                followsPosition = true
-                recenter()
+                if followsPosition { recenter() }
+                else { requestManualZoom() }
             }
             mapButton(systemImage: "scope", accessibilityLabel: "Fahrrad auf der Karte zentrieren", foreground: followsPosition ? .orange : .white) {
                 followsPosition = true
@@ -161,49 +159,12 @@ struct LiveRideMap: View {
             }
             mapButton(systemImage: "plus", accessibilityLabel: "Karte vergrößern") {
                 rideMapZoomMeters = max(250, rideMapZoomMeters / 1.5)
-                followsPosition = true
-                recenter()
+                if followsPosition { recenter() }
+                else { requestManualZoom() }
             }
         }
         .padding(.horizontal, 4)
         .padding(.bottom, mapControlsBottomPadding)
-    }
-
-    private func riderPoint(in size: CGSize) -> CGPoint {
-        let safeY = CGFloat(MapCameraPolicy.riderScreenY(
-            viewHeight: Double(size.height),
-            controlHitSize: Double(mapControlHitSize),
-            controlsBottomPadding: Double(mapControlsBottomPadding),
-            markerDiameter: 42,
-            additionalBottomReservedHeight: Double(bottomOverlayHeight)
-        ))
-        let projected = riderProjection ?? CGPoint(x: size.width / 2, y: safeY)
-        let x: CGFloat = followsPosition ? size.width / 2 : min(max(projected.x, 25), max(25, size.width - 25))
-        let y: CGFloat = followsPosition ? safeY : min(max(projected.y, 25), safeY)
-        return CGPoint(x: x, y: y)
-    }
-
-    private var riderSymbol: some View {
-        ZStack {
-            Circle().fill(Color.black.opacity(0.9))
-            Circle().strokeBorder(Color.white, lineWidth: 2)
-            Image(systemName: "location.north.fill")
-                .font(.system(size: 23, weight: .heavy))
-                .foregroundStyle(Color.orange)
-                .rotationEffect(.degrees(riderRotation))
-        }
-        .frame(width: 42, height: 42)
-        .shadow(color: .black.opacity(0.6), radius: 5, y: 2)
-        .accessibilityLabel("Fahrradposition")
-    }
-
-    private var riderOverlay: some View {
-        GeometryReader { geo in
-            if currentCoordinate != nil {
-                riderSymbol.position(riderPoint(in: geo.size))
-            }
-        }
-        .allowsHitTesting(false)
     }
 
     @ViewBuilder
@@ -218,17 +179,17 @@ struct LiveRideMap: View {
                 plannedRoute: plannedRoute,
                 savedMarkers: savedMarkers,
                 allowsRouteEditing: allowsRouteEditing,
-                currentCoordinate: displayedCoordinate,
+                currentCoordinate: currentCoordinate,
                 courseDegrees: courseDegrees,
                 cameraTarget: rasterCameraTarget,
                 cameraRevision: cameraRevision,
+                manualZoomRevision: manualZoomRevision,
+                manualZoomMeters: rideMapZoomMeters,
                 showsTraffic: showsTrafficOnCurrentLayer,
                 onLongPress: onLongPress,
                 onRouteLineMove: onRouteLineMove,
                 onRouteMarkerMove: onRouteMarkerMove,
-                followsPosition: $followsPosition,
-                riderProjection: $riderProjection,
-                riderRotation: $riderRotation
+                followsPosition: $followsPosition
             )
         case .cycleOSM:
             RasterRideMap(
@@ -239,17 +200,17 @@ struct LiveRideMap: View {
                 plannedRoute: plannedRoute,
                 savedMarkers: savedMarkers,
                 allowsRouteEditing: allowsRouteEditing,
-                currentCoordinate: displayedCoordinate,
+                currentCoordinate: currentCoordinate,
                 courseDegrees: courseDegrees,
                 cameraTarget: rasterCameraTarget,
                 cameraRevision: cameraRevision,
+                manualZoomRevision: manualZoomRevision,
+                manualZoomMeters: rideMapZoomMeters,
                 showsTraffic: showsTrafficOnCurrentLayer,
                 onLongPress: onLongPress,
                 onRouteLineMove: onRouteLineMove,
                 onRouteMarkerMove: onRouteMarkerMove,
-                followsPosition: $followsPosition,
-                riderProjection: $riderProjection,
-                riderRotation: $riderRotation
+                followsPosition: $followsPosition
             )
         case .openCycleMap:
             if let openCycleMapKey = RideMapLayer.openCycleMapKey {
@@ -261,17 +222,17 @@ struct LiveRideMap: View {
                     plannedRoute: plannedRoute,
                     savedMarkers: savedMarkers,
                     allowsRouteEditing: allowsRouteEditing,
-                    currentCoordinate: displayedCoordinate,
+                    currentCoordinate: currentCoordinate,
                     courseDegrees: courseDegrees,
                     cameraTarget: rasterCameraTarget,
                     cameraRevision: cameraRevision,
+                manualZoomRevision: manualZoomRevision,
+                manualZoomMeters: rideMapZoomMeters,
                     showsTraffic: showsTrafficOnCurrentLayer,
                     onLongPress: onLongPress,
                     onRouteLineMove: onRouteLineMove,
                     onRouteMarkerMove: onRouteMarkerMove,
-                    followsPosition: $followsPosition,
-                riderProjection: $riderProjection,
-                riderRotation: $riderRotation
+                    followsPosition: $followsPosition
                 )
             } else {
                 appleMap
@@ -290,17 +251,17 @@ struct LiveRideMap: View {
             plannedRoute: plannedRoute,
             savedMarkers: savedMarkers,
             allowsRouteEditing: allowsRouteEditing,
-            currentCoordinate: displayedCoordinate,
+            currentCoordinate: currentCoordinate,
             courseDegrees: courseDegrees,
             cameraTarget: rasterCameraTarget,
             cameraRevision: cameraRevision,
+                manualZoomRevision: manualZoomRevision,
+                manualZoomMeters: rideMapZoomMeters,
             showsTraffic: showsTrafficOnCurrentLayer,
             onLongPress: onLongPress,
             onRouteLineMove: onRouteLineMove,
             onRouteMarkerMove: onRouteMarkerMove,
-            followsPosition: $followsPosition,
-                riderProjection: $riderProjection,
-                riderRotation: $riderRotation
+            followsPosition: $followsPosition
         )
     }
 
@@ -343,8 +304,10 @@ struct LiveRideMap: View {
         .accessibilityLabel(accessibilityLabel)
     }
 
+    private func requestManualZoom() { manualZoomRevision &+= 1 }
+
     private func recenter() {
-        guard let currentCoordinate = displayedCoordinate else { return }
+        guard let currentCoordinate else { return }
         let travelBearing = travelBearingDegrees
         let heading = rideMapHeadingUp ? travelBearing ?? 0 : 0
         let screenTopBearing = rideMapHeadingUp ? travelBearing ?? 0 : 0
