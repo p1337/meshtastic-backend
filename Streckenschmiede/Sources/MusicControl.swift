@@ -179,11 +179,7 @@ struct AppleMusicRideFlyout: View {
         }
         .padding(.vertical, 4)
         .frame(width: railWidth)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .stroke(.white.opacity(0.25), lineWidth: 1)
-        )
+        .modifier(RideClearGlass(shape: RoundedRectangle(cornerRadius: 22, style: .continuous)))
         .shadow(color: .black.opacity(0.62), radius: 8, x: -2, y: 3)
         .onAppear { synchronizeSource() }
         .onChange(of: sourceRaw) { _, _ in synchronizeSource() }
