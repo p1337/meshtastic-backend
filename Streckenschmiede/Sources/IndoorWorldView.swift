@@ -56,6 +56,9 @@ struct IndoorWorldView: View {
     private enum DemoKey: Hashable { case left, right, up, down, minus, plus, zoomIn, zoomOut }
     @State private var fullscreen = false
     @State private var pendingTurn: Double?
+    @State private var originalGuidedPath: [CLLocationCoordinate2D] = []
+    @State private var originalProgressIndex = 0
+    @State private var detourHistory: [CLLocationCoordinate2D] = []
     @State private var turnCompletionIndex: Int?
     @State private var turnReferenceHeading: Double?
     @State private var panoramaTask: Task<Void, Never>?
@@ -181,6 +184,7 @@ struct IndoorWorldView: View {
     private func loadIndoorRoute(_ url: URL) throws {
         let doc = try RideRouteFileLoader.loadDocument(url)
         points = doc.primaryRoutePoints.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }
+        originalGuidedPath = points; originalProgressIndex = 0; detourHistory = []
         index = 0; carry = 0; accumulated = 0; running = false; lastPanoramaIndex = -100; message = ""; routeError = false; riderPosition = nil
         resetRoutePanoramas(base: 0)
         cameraHeading = nil; cameraEyePosition = nil; cameraLastUpdate = nil; traveledLine = []; lastLineIndex = -1
@@ -353,7 +357,7 @@ struct IndoorWorldView: View {
                             }
                             Spacer()
                             VStack {
-                                if mode == .free && !demo {
+                                if mode != .video && !demo {
                                     HStack {
                                         Button { signalTurn(-90) } label: { Image(systemName: "arrow.turn.up.left") }
                                         Button { signalTurn(90) } label: { Image(systemName: "arrow.turn.up.right") }
@@ -447,7 +451,7 @@ struct IndoorWorldView: View {
         }.clipped()
     }
     private func signalTurn(_ direction: Double) {
-        guard mode == .free else { return }
+        guard mode != .video else { return }
         pendingTurn = pendingTurn == direction ? nil : direction
         turnCompletionIndex = nil
         turnReferenceHeading = pendingTurn == nil ? nil : heading
@@ -455,7 +459,8 @@ struct IndoorWorldView: View {
         blinkUntil = Date().addingTimeInterval(2)
         if running, pendingTurn != nil, let p = riderPosition ?? current, !routing, Date().timeIntervalSince(lastTurnRequest) > 1 {
             lastTurnRequest = Date()
-            extendRoad(from: p)
+            if mode == .route || guided { extendGuidedDetour(from: p) }
+            else { extendRoad(from: p) }
         }
     }
     private func pressDemo(_ key: DemoKey) {
@@ -613,6 +618,17 @@ struct IndoorWorldView: View {
     }
     private func updateCamera(_ p: CLLocationCoordinate2D) {
         riderPosition = p
+        if running && (mode == .route || guided) {
+            if let last = detourHistory.last {
+                if meterDistance(last, p) >= 5 { detourHistory.append(p) }
+            } else { detourHistory.append(p) }
+            if !originalGuidedPath.isEmpty {
+                let upper = min(originalGuidedPath.count - 1, originalProgressIndex + 120)
+                if originalProgressIndex <= upper,
+                   let nearest = (originalProgressIndex...upper).min(by: { meterDistance(originalGuidedPath[$0], p) < meterDistance(originalGuidedPath[$1], p) }),
+                   meterDistance(originalGuidedPath[nearest], p) < 15 { originalProgressIndex = nearest }
+            }
+        }
         if mode == .free, running {
             if let last = riddenHUD.last {
                 if CLLocation(latitude: last.latitude, longitude: last.longitude).distance(from: CLLocation(latitude: p.latitude, longitude: p.longitude)) >= 3 { riddenHUD.append(p) }
@@ -752,6 +768,7 @@ struct IndoorWorldView: View {
             guidedDestination = target
             message = "Fahrradroute wird berechnet …"
             let route = try await cyclingPath(from: p, to: target)
+            originalGuidedPath = route; originalProgressIndex = 0; detourHistory = []
             points = route; index = 0; carry = 0; riddenHUD = []; accumulated = 0; cameraHeading = nil; cameraEyePosition = nil; cameraLastUpdate = nil; resetRoutePanoramas(base: 0)
             freeCoordinate = route.first; pendingTurn = nil; blinkDirection = 0
             lastPanoramaIndex = -100
@@ -767,6 +784,122 @@ struct IndoorWorldView: View {
         let rect = MKPolyline(coordinates: points, count: points.count).boundingMapRect
         previewCamera = .rect(rect.insetBy(dx: -max(rect.width * 0.18, 200), dy: -max(rect.height * 0.18, 200)))
     }
+    private func meterDistance(_ a: CLLocationCoordinate2D, _ b: CLLocationCoordinate2D) -> Double {
+        CLLocation(latitude: a.latitude, longitude: a.longitude).distance(from: CLLocation(latitude: b.latitude, longitude: b.longitude))
+    }
+
+    private func signedHeadingChange(_ a: Double, _ b: Double) -> Double {
+        (b - a + 540).truncatingRemainder(dividingBy: 360) - 180
+    }
+
+    // Sample road geometry by distance, not by the provider's arbitrary vertex spacing.
+    private func sampledRoad(_ path: [CLLocationCoordinate2D], spacing: Double = 10) -> [CLLocationCoordinate2D] {
+        guard let first = path.first else { return [] }
+        var result = [first]
+        for (a, b) in zip(path, path.dropFirst()) {
+            let length = meterDistance(a, b)
+            let count = max(1, Int(ceil(length / spacing)))
+            for n in 1...count {
+                let t = Double(n) / Double(count)
+                result.append(CLLocationCoordinate2D(latitude: a.latitude + (b.latitude - a.latitude) * t,
+                    longitude: a.longitude + (b.longitude - a.longitude) * t))
+            }
+        }
+        return result
+    }
+
+    // Reject retracing, including crossing the same bridge backwards. Allow
+    // isolated intersections, but not a run of samples on already ridden road.
+    private func detourIsForward(_ path: [CLLocationCoordinate2D], initialHeading: Double,
+                                 forbidden: [CLLocationCoordinate2D]) -> Bool {
+        let samples = sampledRoad(path)
+        guard samples.count > 2 else { return false }
+        var lastHeading = initialHeading
+        var overlap = 0
+        for i in 1..<samples.count {
+            let a = samples[i - 1], b = samples[i]
+            guard meterDistance(a, b) > 2 else { continue }
+            let h = bearing(a, b)
+            if abs(signedHeadingChange(lastHeading, h)) > 145 { return false }
+            lastHeading = h
+            if i > 2 && forbidden.contains(where: { meterDistance($0, b) < 13 }) {
+                overlap += 1
+                if overlap >= 3 { return false }
+            } else { overlap = 0 }
+        }
+        return true
+    }
+
+    private func extendGuidedDetour(from p: CLLocationCoordinate2D) {
+        guard !routing, let desired = pendingTurn else { return }
+        let reference = originalGuidedPath.isEmpty ? points : originalGuidedPath
+        guard reference.count > 2 else { return }
+        let startIndex = min(originalProgressIndex, reference.count - 1)
+        let initialHeading = heading
+        let alreadyRidden = Array(detourHistory.suffix(6000))
+        routing = true
+        message = "Umfahrung ohne Rückfahrt wird gesucht …"
+        routeTask = Task {
+            defer { routing = false }
+            // First take the requested side; then search only downstream
+            // rejoin points, favouring a wide forward loop.
+            var rejoinIndices: [Int] = []
+            var distance = 0.0
+            let thresholds = [500.0, 1000, 1800, 3000, 5000]
+            var threshold = 0
+            if startIndex + 1 < reference.count {
+                for i in (startIndex + 1)..<reference.count {
+                    distance += meterDistance(reference[i - 1], reference[i])
+                    if threshold < thresholds.count && distance >= thresholds[threshold] {
+                        rejoinIndices.append(i); threshold += 1
+                    }
+                }
+            }
+            if distance >= 250 && rejoinIndices.last != reference.count - 1 {
+                rejoinIndices.append(reference.count - 1)
+            }
+            for sideDistance in [350.0, 700.0, 1200.0] {
+                guard !Task.isCancelled, pendingTurn == desired else { return }
+                let probe = projected(p, meters: sideDistance, bearing: initialHeading + desired)
+                guard let raw = try? await cyclingPath(from: p, to: probe), raw.count > 1,
+                      meterDistance(p, raw[0]) < 30 else { continue }
+                let first = [p] + raw
+                let samples = sampledRoad(first)
+                var turnAt: CLLocationCoordinate2D?
+                for q in samples.dropFirst() where meterDistance(p, q) >= 20 {
+                    let change = signedHeadingChange(initialHeading, bearing(p, q))
+                    if desired * change > 0 && abs(change) >= 35 && abs(change) <= 135 {
+                        turnAt = q; break
+                    }
+                    if abs(change) > 145 || (desired * change < 0 && abs(change) > 50) { break }
+                }
+                guard let turnAt, detourIsForward(first, initialHeading: initialHeading, forbidden: alreadyRidden),
+                      let end = first.last, first.count >= 2 else { continue }
+                let exitHeading = bearing(first[first.count - 2], end)
+                let forbidden = alreadyRidden + sampledRoad(first)
+                for targetIndex in rejoinIndices {
+                    guard !Task.isCancelled, pendingTurn == desired else { return }
+                    guard let tail = try? await cyclingPath(from: end, to: reference[targetIndex]),
+                          tail.count > 1, meterDistance(end, tail[0]) < 30,
+                          meterDistance(tail[tail.count - 1], reference[targetIndex]) < 30,
+                          detourIsForward([end] + tail, initialHeading: exitHeading, forbidden: forbidden) else { continue }
+                    let combined = first + Array(tail.dropFirst()) + Array(reference.dropFirst(targetIndex))
+                    guard let completion = combined.indices.min(by: { meterDistance(combined[$0], turnAt) < meterDistance(combined[$1], turnAt) }) else { continue }
+                    points = combined; index = 0; carry = 0
+                    turnCompletionIndex = completion
+                    traveledLine = []; lastLineIndex = -1
+                    resetRoutePanoramas(base: accumulated)
+                    message = "Umfahrung – Wiedereinstieg weiter vorne"
+                    return
+                }
+            }
+            // Never replace a failed detour with a U-turn or the old road.
+            pendingTurn = nil; turnCompletionIndex = nil; turnReferenceHeading = nil
+            blinkDirection = 0; blinkUntil = .distantPast
+            message = "Keine vorwärts führende Umfahrung gefunden – bisherige Strecke bleibt aktiv"
+        }
+    }
+
     private func extendRoad(from p: CLLocationCoordinate2D) {
         guard !routing else { return }
         routing = true
