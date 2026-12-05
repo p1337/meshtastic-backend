@@ -1958,10 +1958,10 @@ private struct RideDashboard: View {
 
     private func fieldDisplay(_ field: RideDataField) -> (value: String, unit: String) {
         switch field {
-        case .speed: (String(format: "%.1f", ride.speedKmh), "km/h")
+        case .speed: (String(format: "%.0f", ride.speedKmh), "km/h")
         case .distance: (String(format: "%.2f", ride.distance / 1_000), "km")
-        case .averageSpeed: (String(format: "%.1f", ride.averageSpeedKmh), "km/h")
-        case .maximumSpeed: (String(format: "%.1f", ride.maximumSpeedKmh), "km/h")
+        case .averageSpeed: (String(format: "%.0f", ride.averageSpeedKmh), "km/h")
+        case .maximumSpeed: (String(format: "%.0f", ride.maximumSpeedKmh), "km/h")
         case .ridingTime: (formatDuration(ride.ridingSeconds), "")
         case .totalTime: (formatDuration(ride.elapsedSeconds), "")
         case .pausedTime: (formatDuration(ride.pausedSeconds), "")
@@ -2250,15 +2250,15 @@ private struct CockpitFieldCell: View {
         switch textSize {
         case .compact: 8
         case .medium: 10
-        case .large: 21
+        case .large: 16
         }
     }
 
     private var cellHeight: CGFloat {
         switch textSize {
-        case .compact: 36
-        case .medium: 50
-        case .large: 104
+        case .compact: 46
+        case .medium: 62
+        case .large: 112
         }
     }
 
@@ -2275,16 +2275,10 @@ private struct CockpitFieldCell: View {
                     .minimumScaleFactor(0.7)
             }
             .font(.system(size: titleSize, weight: .bold))
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .firstTextBaseline, spacing: 3) {
-                    numericValue
-                    if !unit.isEmpty { unitLabel }
-                }
-                VStack(spacing: 0) {
-                    numericValue
-                    if !unit.isEmpty { unitLabel }
-                }
+            if !unit.isEmpty {
+                unitLabel.frame(maxWidth: .infinity, alignment: .center)
             }
+            numericValue
             .frame(maxWidth: .infinity)
         }
         .padding(.horizontal, 4)
@@ -2309,7 +2303,7 @@ private struct CockpitFieldCell: View {
     private var unitLabel: some View {
         Text(unit)
             .font(.system(size: unitSize, weight: .bold))
-            .foregroundStyle(.white.opacity(0.9))
+            .foregroundStyle(.white.opacity(0.85))
             .lineLimit(1)
             .minimumScaleFactor(0.6)
     }
