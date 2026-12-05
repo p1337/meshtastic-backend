@@ -102,7 +102,36 @@ struct IndoorWorldView: View {
         }
         .padding()
         .navigationTitle(mode.rawValue)
-        .fullScreenCover(isPresented: $fullscreen) {
+        .fullScreenCover(isPresented: $fullscreen) { fullscreenRide }
+        .fileImporter(isPresented: $importer, allowedContentTypes: [.xml, .data]) { result in
+            do {
+                let url = try result.get()
+                let access = url.startAccessingSecurityScopedResource()
+                defer { if access { url.stopAccessingSecurityScopedResource() } }
+                let doc = try RideRouteFileLoader.loadDocument(url)
+                points = doc.primaryRoutePoints.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }
+                index = 0; carry = 0; accumulated = 0; running = false; lastPanoramaIndex = -100; message = ""; resetRoutePanoramas(base: 0)
+                if let p = current { updateCamera(p); miniCamera = .rect(MKPolyline(coordinates: points, count: points.count).boundingMapRect); requestPanorama(p) }
+            } catch { message = error.localizedDescription }
+        }
+        .fileImporter(isPresented: $videoImporter, allowedContentTypes: [.movie]) { result in
+            do {
+                let url = try result.get()
+                videoURL?.stopAccessingSecurityScopedResource()
+                _ = url.startAccessingSecurityScopedResource()
+                videoURL = url
+                player = AVPlayer(url: url)
+                message = "Video geladen. Vorläufige Wiedergabe mit Referenztempo 20 km/h."
+            } catch { message = error.localizedDescription }
+        }
+        .onReceive(tick) { _ in advance() }
+        .onChange(of: visualMode) { _, _ in
+            resetPanoramaBuffer()
+            if let p = riderPosition ?? current { updateCamera(p); requestPanorama(p) }
+        }
+        .onDisappear { if !fullscreen { running = false; player?.pause(); resetPanoramaBuffer(); videoURL?.stopAccessingSecurityScopedResource() } }
+    }
+    private var fullscreenRide: some View {
             GeometryReader { geo in
                 ZStack(alignment: .topLeading) {
                     GeometryReader { surface in
@@ -172,34 +201,7 @@ struct IndoorWorldView: View {
             }.preferredColorScheme(.dark)
                 .statusBarHidden(true)
                 .persistentSystemOverlays(.hidden)
-        }
-        .fileImporter(isPresented: $importer, allowedContentTypes: [.xml, .data]) { result in
-            do {
-                let url = try result.get()
-                let access = url.startAccessingSecurityScopedResource()
-                defer { if access { url.stopAccessingSecurityScopedResource() } }
-                let doc = try RideRouteFileLoader.loadDocument(url)
-                points = doc.primaryRoutePoints.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }
-                index = 0; carry = 0; accumulated = 0; running = false; lastPanoramaIndex = -100; message = ""; resetRoutePanoramas(base: 0)
-                if let p = current { updateCamera(p); miniCamera = .rect(MKPolyline(coordinates: points, count: points.count).boundingMapRect); requestPanorama(p) }
-            } catch { message = error.localizedDescription }
-        }
-        .fileImporter(isPresented: $videoImporter, allowedContentTypes: [.movie]) { result in
-            do {
-                let url = try result.get()
-                videoURL?.stopAccessingSecurityScopedResource()
-                _ = url.startAccessingSecurityScopedResource()
-                videoURL = url
-                player = AVPlayer(url: url)
-                message = "Video geladen. Vorläufige Wiedergabe mit Referenztempo 20 km/h."
-            } catch { message = error.localizedDescription }
-        }
-        .onReceive(tick) { _ in advance() }
-        .onChange(of: visualMode) { _, _ in
-            resetPanoramaBuffer()
-            if let p = riderPosition ?? current { updateCamera(p); requestPanorama(p) }
-        }
-        .onDisappear { if !fullscreen { running = false; player?.pause(); resetPanoramaBuffer(); videoURL?.stopAccessingSecurityScopedResource() } }
+
     }
     @ViewBuilder private var rideSurface: some View {
         if mode == .video, let player {
@@ -229,12 +231,13 @@ struct IndoorWorldView: View {
     private func routeHUD(at position: CLLocationCoordinate2D) -> some View {
         Canvas { context, size in
             let angle = heading * .pi / 180
-            let scale = size.height * 0.72 / 250
+            let scale = Double(size.height) * 0.72 / 250
             func screen(_ p: CLLocationCoordinate2D) -> CGPoint {
                 let east = (p.longitude - position.longitude) * 111320 * cos(position.latitude * .pi / 180)
                 let north = (p.latitude - position.latitude) * 111320
-                return CGPoint(x: size.width / 2 + (east * cos(angle) - north * sin(angle)) * scale,
-                               y: size.height * 0.72 - (east * sin(angle) + north * cos(angle)) * scale)
+                let x = Double(size.width) / 2 + (east * cos(angle) - north * sin(angle)) * scale
+                let y = Double(size.height) * 0.72 - (east * sin(angle) + north * cos(angle)) * scale
+                return CGPoint(x: x, y: y)
             }
             func draw(_ coordinates: [CLLocationCoordinate2D], color: Color, width: CGFloat) {
                 guard let first = coordinates.first else { return }
@@ -446,7 +449,7 @@ struct IndoorWorldView: View {
         request.source = MKMapItem(placemark: MKPlacemark(coordinate: start))
         request.destination = MKMapItem(placemark: MKPlacemark(coordinate: end))
         if #available(iOS 26.0, *) {
-            request.transportType = .cycling
+            request.transportType = MKDirectionsTransportType(rawValue: 8)
         } else {
             throw URLError(.unsupportedURL)
         }
