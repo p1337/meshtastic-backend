@@ -34,6 +34,8 @@ struct IndoorWorldView: View {
     @State private var routeReady = false
     @State private var routeError = false
     @State private var guided = false
+    @State private var guidedDestination: CLLocationCoordinate2D?
+    @State private var lastTurnRequest: Date = .distantPast
     @State private var routing = false
     @State private var routeTask: Task<Void, Never>?
     @State private var roadOptions: [[CLLocationCoordinate2D]] = []
@@ -86,7 +88,7 @@ struct IndoorWorldView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 if mode == .free { addressSetup }
-                if points.count > 1 { routePreview }
+                if points.count > 1 || (mode == .free && freeCoordinate != nil) { routePreview }
                 if mode != .free {
                     Button { importer = true } label: { Label("GPX auswählen", systemImage: "doc.badge.plus") }
                     if mode == .video { Button { videoImporter = true } label: { Label("Video auswählen", systemImage: "film") } }
@@ -114,12 +116,15 @@ struct IndoorWorldView: View {
                     addressFocus = nil
                     running = true
                     fullscreen = true
-                    if let p = riderPosition ?? current { requestPanorama(p) }
+                    if let p = riderPosition ?? current {
+                        if mode == .free && !guided && points.isEmpty { extendRoad(from: p) }
+                        else { requestPanorama(p) }
+                    }
                 } label: {
                     Label("Fahrt starten", systemImage: "play.fill")
                         .font(.headline).frame(maxWidth: .infinity, minHeight: 50)
                 }.buttonStyle(.borderedProminent)
-                    .disabled(current == nil || routing || (mode == .video && player == nil) || (mode == .free && (!routeReady || points.count < 2)))
+                    .disabled(current == nil || routing || (mode == .video && player == nil) || (mode == .free && !routeReady))
             }.padding()
         }.scrollDismissesKeyboard(.interactively)
         .navigationTitle(mode.rawValue)
@@ -252,6 +257,7 @@ struct IndoorWorldView: View {
         routeReady = false
         points = []
         freeCoordinate = nil
+        guidedDestination = nil
         riderPosition = nil
         message = ""
         routeError = false
@@ -260,15 +266,14 @@ struct IndoorWorldView: View {
     private var routePreview: some View {
         VStack(alignment: .leading, spacing: 8) {
             Map(position: $previewCamera, interactionModes: [.pan, .zoom]) {
-                MapPolyline(coordinates: points).stroke(.blue, lineWidth: 5)
-                if let start = points.first { Marker("Start", systemImage: "circle.fill", coordinate: start).tint(.green) }
-                if let finish = points.last { Marker("Ziel", systemImage: "flag.checkered", coordinate: finish).tint(.orange) }
+                if mode != .free || guided { MapPolyline(coordinates: points).stroke(.blue, lineWidth: 5) }
+                if let start = points.first ?? freeCoordinate { Marker("Start", systemImage: "circle.fill", coordinate: start).tint(.green) }
+                if (mode != .free || guided), let finish = points.last { Marker("Ziel", systemImage: "flag.checkered", coordinate: finish).tint(.orange) }
             }.frame(height: 245).clipShape(RoundedRectangle(cornerRadius: 16))
             HStack {
-                Label("Route bereit", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                Label(mode == .free && !guided ? "Startpunkt bereit" : "Route bereit", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
                 Spacer()
-                Text(String(format: "%.2f km", (routeDistances.last ?? 0) / 1000))
-                    .font(.headline.monospacedDigit())
+                if mode != .free || guided { Text(String(format: "%.2f km", (routeDistances.last ?? 0) / 1000)).font(.headline.monospacedDigit()) }
             }.font(.subheadline)
         }
     }
@@ -332,7 +337,7 @@ struct IndoorWorldView: View {
                             }
                             Spacer()
                             VStack {
-                                if mode == .free && !guided && !demo {
+                                if mode == .free && !demo {
                                     HStack {
                                         Button { signalTurn(-90) } label: { Image(systemName: "arrow.turn.up.left") }
                                         Button { signalTurn(90) } label: { Image(systemName: "arrow.turn.up.right") }
@@ -371,8 +376,8 @@ struct IndoorWorldView: View {
             }
         } else {
             Map(position: $camera) {
-                if points.count > 1 { MapPolyline(coordinates: points).stroke(.blue, lineWidth: 4) }
-                if traveledLine.count > 1 { MapPolyline(coordinates: traveledLine).stroke(.orange, lineWidth: 4) }
+                if (mode != .free || guided), points.count > 1 { MapPolyline(coordinates: points).stroke(.blue, lineWidth: 4) }
+                if (mode != .free || guided), traveledLine.count > 1 { MapPolyline(coordinates: traveledLine).stroke(.orange, lineWidth: 4) }
                 if visualMode != .overhead, let p = riderPosition ?? current {
                     Annotation("", coordinate: p, anchor: .bottom) {
                         ChaseRiderBlock().rotationEffect(.degrees((heading - (cameraHeading ?? heading) + 540).truncatingRemainder(dividingBy: 360) - 180)).frame(width: 22 * 9 / smoothedZoom, height: 38 * 9 / smoothedZoom).accessibilityLabel("Fahrradfahrer")
@@ -423,10 +428,14 @@ struct IndoorWorldView: View {
         }.clipped()
     }
     private func signalTurn(_ direction: Double) {
-        guard mode == .free && !guided else { return }
+        guard mode == .free else { return }
         pendingTurn = pendingTurn == direction ? nil : direction
         blinkDirection = pendingTurn ?? 0
         blinkUntil = Date().addingTimeInterval(2)
+        if running, pendingTurn != nil, let p = riderPosition ?? current, !routing, Date().timeIntervalSince(lastTurnRequest) > 1 {
+            lastTurnRequest = Date()
+            extendRoad(from: p)
+        }
     }
     private func pressDemo(_ key: DemoKey) {
         switch key {
@@ -700,9 +709,19 @@ struct IndoorWorldView: View {
         defer { routing = false }
         do {
             let p = try await searchCoordinate(query, completion: selectedStart)
-            let target: CLLocationCoordinate2D
-            if guided { message = "Zieladresse wird gesucht …"; target = try await searchCoordinate(destinationQuery, completion: selectedEnd) }
-            else { target = projected(p, meters: 350, bearing: heading) }
+            if !guided {
+                points = []; routeDistances = []; index = 0; carry = 0; accumulated = 0
+                riddenHUD = []; traveledLine = []; freeCoordinate = p; riderPosition = p
+                cameraHeading = nil; cameraEyePosition = nil; cameraLastUpdate = nil
+                pendingTurn = nil; guidedDestination = nil; routeReady = true
+                previewCamera = .region(MKCoordinateRegion(center: p, latitudinalMeters: 250, longitudinalMeters: 250))
+                updateCamera(p)
+                message = "Startpunkt gefunden. Prüfe die Karte und starte deine freie Fahrt."
+                return
+            }
+            message = "Zieladresse wird gesucht …"
+            let target = try await searchCoordinate(destinationQuery, completion: selectedEnd)
+            guidedDestination = target
             message = "Fahrradroute wird berechnet …"
             let route = try await cyclingPath(from: p, to: target)
             points = route; index = 0; carry = 0; riddenHUD = []; accumulated = 0; cameraHeading = nil; cameraEyePosition = nil; cameraLastUpdate = nil; resetRoutePanoramas(base: 0)
@@ -725,19 +744,53 @@ struct IndoorWorldView: View {
         routing = true
         let desired = pendingTurn
         let direction = heading + (desired ?? 0)
+        let destination = guided ? guidedDestination : nil
         routeTask = Task {
             defer { routing = false }
             do {
-                let route = try await cyclingPath(from: p, to: projected(p, meters: 350, bearing: direction))
-                guard !Task.isCancelled else { return }
-                let firstBearing = bearing(route[0], route[1])
-                let difference = (firstBearing - heading + 540).truncatingRemainder(dividingBy: 360) - 180
-                guard abs(difference) < 120 else { running = false; message = "Keine passende Weiterfahrt"; return }
+                // MapKit has no public road-network adjacency API. Use a hidden
+                // short connector only after ride start, never as a free-ride itinerary.
+                let probe = projected(p, meters: desired == nil ? 250 : 70, bearing: direction)
+                var route = try await cyclingPath(from: p, to: probe)
+                guard !Task.isCancelled, route.count > 1 else { return }
+                if let desired {
+                    let origin = route[0]
+                    let sidePoint = route.dropFirst().first(where: {
+                        CLLocation(latitude: origin.latitude, longitude: origin.longitude)
+                            .distance(from: CLLocation(latitude: $0.latitude, longitude: $0.longitude)) >= 15
+                    }) ?? route[1]
+                    let turn = (bearing(origin, sidePoint) - heading + 540).truncatingRemainder(dividingBy: 360) - 180
+                    // A route that starts straight may turn at the next junction.
+                    let hasRequestedSide = route.dropFirst().contains {
+                        let angle = (bearing(p, $0) - heading + 540).truncatingRemainder(dividingBy: 360) - 180
+                        return desired * angle > 900 && abs(angle) < 150
+                    }
+                    guard desired * turn > 900 || hasRequestedSide else {
+                        pendingTurn = nil; blinkDirection = 0; blinkUntil = .distantPast
+                        message = "Keine passende Abbiegung gefunden"
+                        if points.isEmpty { running = false }
+                        return
+                    }
+                }
+                if let destination, let end = route.last {
+                    let tail = try await cyclingPath(from: end, to: destination)
+                    guard !Task.isCancelled else { return }
+                    route.append(contentsOf: tail.dropFirst())
+                }
+                // Do not teleport to a new route's snapped start.
+                if let first = route.first,
+                   CLLocation(latitude: p.latitude, longitude: p.longitude).distance(from: CLLocation(latitude: first.latitude, longitude: first.longitude)) < 30 {
+                    route.insert(p, at: 0)
+                }
                 points = route; index = 0; carry = 0; resetRoutePanoramas(base: accumulated)
-                roadOptions = [route]
+                traveledLine = []; lastLineIndex = -1; roadOptions = []
                 if desired != nil { pendingTurn = nil; blinkDirection = 0; blinkUntil = .distantPast }
-                message = ""
-            } catch { running = false; message = "Keine Weiterfahrt verfügbar" }
+                message = guided ? "Route zum Ziel neu berechnet" : ""
+            } catch {
+                pendingTurn = nil; blinkDirection = 0; blinkUntil = .distantPast
+                if points.isEmpty || index + 1 >= points.count { running = false }
+                message = "Keine passende Weiterfahrt verfügbar"
+            }
         }
     }
     @State private var carry = 0.0
@@ -777,7 +830,7 @@ struct IndoorWorldView: View {
                 requestPanorama(position)
             }
             if index + 1 >= points.count {
-                if mode == .free && !guided, let p = points.last { extendRoad(from: p) }
+                if mode == .free && !guided, let p = points.last ?? freeCoordinate { extendRoad(from: p) }
                 else { running = false; player?.pause(); message = "Streckenende" }
             }
         }
