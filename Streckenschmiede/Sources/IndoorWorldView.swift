@@ -44,6 +44,7 @@ struct IndoorWorldView: View {
     @State private var running = false
     @State private var demo = false
     @State private var demoSpeed = 20.0
+    @State private var trainerSpeedFactor = 1.0
     @State private var speedDragOrigin: Double?
     @State private var speedDragMoved = false
     @State private var chaseDistance = 28.0
@@ -100,7 +101,7 @@ struct IndoorWorldView: View {
         if demo { return demoSpeed }
         guard let id = sensors.trainerDeviceID,
               let device = sensors.devices.first(where: { $0.id == id }) else { return 0 }
-        return max(0, min(80, device.speedKmh ?? 0))
+        return max(0, min(80, (device.speedKmh ?? 0) * trainerSpeedFactor))
     }
     var body: some View {
         ScrollView {
@@ -177,10 +178,10 @@ struct IndoorWorldView: View {
             case .right, .a: pressDemo(.right)
             case .minus: pressDemo(.minus)
             case .plus: pressDemo(.plus)
-            case .up: pressDemo(.up)
-            case .down: pressDemo(.down)
-            case .y: pressDemo(.zoomIn)
-            case .b: pressDemo(.zoomOut)
+            case .up: pressDemo(.zoomIn)
+            case .down: pressDemo(.zoomOut)
+            case .y: pressDemo(.up)
+            case .b: pressDemo(.down)
             }
         }
         .onChange(of: visualMode) { _, _ in
@@ -381,6 +382,7 @@ struct IndoorWorldView: View {
                                 speedPauseControl
                                 Text(String(format: "%.2f km", accumulated / 1000))
                                 if demo { Text("DEMO").font(.caption.bold()).foregroundStyle(.orange) }
+                                else if abs(trainerSpeedFactor - 1) > 0.001 { Text("Virtuelles Tempo").font(.caption.bold()).foregroundStyle(.orange) }
                                 if mode != .video && (visualMode == .automatic || visualMode == .panorama) {
                                     Text("Puffer: \(panoramaCache.keys.filter { $0 > currentSlot }.count)/10").font(.caption2)
                                 }
@@ -414,6 +416,14 @@ struct IndoorWorldView: View {
                                              String(format: "%d/%d · %+.1f km", detourSelection + 1, detourChoices.count, detourChoices[detourSelection].extra / 1000) :
                                              "Keine passende Alternative")
                                             .font(.caption.bold())
+                                        HStack(spacing: 4) {
+                                            Button { changeDetourScale(larger: false) } label: {
+                                                Image(systemName: "minus.magnifyingglass").frame(width: 38, height: 38).modifier(RideGlassControl())
+                                            }.buttonStyle(.plain).accessibilityLabel("Kleinere Umfahrung")
+                                            Button { changeDetourScale(larger: true) } label: {
+                                                Image(systemName: "plus.magnifyingglass").frame(width: 38, height: 38).modifier(RideGlassControl())
+                                            }.buttonStyle(.plain).accessibilityLabel("Größere Umfahrung")
+                                        }.foregroundStyle(Color.orange)
                                         HStack(spacing: 4) {
                                             Button { cancelDetourSelection() } label: {
                                                 Image(systemName: "xmark").frame(width: 38, height: 38).modifier(RideGlassControl())
@@ -555,26 +565,32 @@ struct IndoorWorldView: View {
             else { extendRoad(from: p) }
         }
     }
-    private func pressDemo(_ key: DemoKey) {
-        if detourSide != nil {
-            switch key {
-            case .left: detourSelection = max(0, detourSelection - 1)
-            case .right: detourSelection = min(max(0, detourChoices.count - 1), detourSelection + 1)
-            case .zoomIn, .zoomOut:
-                detourScale = min(4, max(0.5, detourScale * (key == .zoomIn ? 1.5 : 1 / 1.5)))
-                if let p = riderPosition ?? current { extendGuidedDetour(from: p) }
-            case .plus: confirmDetourSelection()
-            case .minus: cancelDetourSelection()
-            case .up: cameraTilt = max(2, cameraTilt - 2)
-            case .down: cameraTilt = min(30, cameraTilt + 2)
-            }
-            return
+    private func changeRideSpeed(by delta: Double) {
+        if demo {
+            demoSpeed = min(80, max(0, demoSpeed + delta))
+        } else {
+            // FTMS speed is measured, not commanded. Only the virtual world
+            // playback multiplier is adjusted; no resistance command is sent.
+            trainerSpeedFactor = min(2, max(0.5, trainerSpeedFactor + delta / 50))
         }
+    }
+
+    private func changeDetourScale(larger: Bool) {
+        guard detourSide != nil else { return }
+        detourScale = min(4, max(0.5, detourScale * (larger ? 1.5 : 1 / 1.5)))
+        if let p = riderPosition ?? current { extendGuidedDetour(from: p) }
+    }
+
+    private func pressDemo(_ key: DemoKey) {
         switch key {
-        case .left: signalTurn(-90)
-        case .right: signalTurn(90)
-        case .minus: chaseDistance = min(150, chaseDistance * 1.25)
-        case .plus: chaseDistance = max(12, chaseDistance * 0.8)
+        case .left:
+            if detourSide != nil { detourSelection = max(0, detourSelection - 1) }
+            else { signalTurn(-90) }
+        case .right:
+            if detourSide != nil { detourSelection = min(max(0, detourChoices.count - 1), detourSelection + 1) }
+            else { signalTurn(90) }
+        case .minus: changeRideSpeed(by: -5); return
+        case .plus: changeRideSpeed(by: 5); return
         case .up: cameraTilt = max(2, cameraTilt - 2)
         case .down: cameraTilt = min(30, cameraTilt + 2)
         case .zoomIn: chaseDistance = max(12, chaseDistance * 0.8)
@@ -604,7 +620,7 @@ struct IndoorWorldView: View {
             Image(systemName: running ? "pause.fill" : "play.fill")
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(Color.orange)
-            Text(String(format: "%.1f km/h", speed))
+            Text(String(format: "%.0f km/h", speed))
                 .font(.title.bold().monospacedDigit())
                 .foregroundStyle(.white)
         }
@@ -644,28 +660,25 @@ struct IndoorWorldView: View {
 
     private var demoControls: some View {
         VStack(spacing: 4) {
-            if detourSide == nil {
-                HStack(spacing: 7) {
-                    demoKey(.minus, symbol: "minus", label: "Herauszoomen")
-                    demoKey(.plus, symbol: "plus", label: "Hineinzoomen")
-                }
-            } else {
-                HStack(spacing: 7) {
-                    demoKey(.zoomOut, symbol: "minus.magnifyingglass", label: "Kleinere Umfahrung")
-                    demoKey(.zoomIn, symbol: "plus.magnifyingglass", label: "Größere Umfahrung")
-                }
+            HStack(spacing: 7) {
+                demoKey(.minus, symbol: "minus", label: "Langsamer")
+                demoKey(.plus, symbol: "plus", label: "Schneller")
             }
             ZStack {
-                demoKey(.up, symbol: "chevron.up", label: "Blick flacher")
+                demoKey(.zoomIn, symbol: "chevron.up", label: "Hineinzoomen")
                     .offset(y: -32)
                 demoKey(.left, symbol: "chevron.left", label: "Links")
                     .offset(x: -32)
                 demoKey(.right, symbol: "chevron.right", label: "Rechts")
                     .offset(x: 32)
-                demoKey(.down, symbol: "chevron.down", label: "Blick steiler")
+                demoKey(.zoomOut, symbol: "chevron.down", label: "Herauszoomen")
                     .offset(y: 32)
             }
             .frame(width: 110, height: 110)
+            HStack(spacing: 7) {
+                demoKey(.up, symbol: "arrow.up.right", label: "Kamera flacher")
+                demoKey(.down, symbol: "arrow.down.right", label: "Kamera steiler")
+            }
         }
         .fixedSize(horizontal: true, vertical: false)
     }
