@@ -2256,18 +2256,12 @@ private struct CockpitFieldCell: View {
 
     var body: some View {
         VStack(spacing: textSize == .compact ? 1 : 2) {
-            HStack(spacing: 3) {
-                Text(unit.isEmpty ? title : "\(title) (\(unit))")
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.65)
-                Spacer(minLength: 1)
-                Text(source)
-                    .foregroundStyle(source == "–" ? Color.secondary : Color.orange)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-            }
-            .font(.system(size: titleSize, weight: .bold))
+            Text(unit.isEmpty ? title : "\(title) (\(unit))")
+                .font(.system(size: titleSize, weight: .bold))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.65)
+                .frame(maxWidth: .infinity, alignment: .leading)
             numericValue
             .frame(maxWidth: .infinity)
         }
