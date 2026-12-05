@@ -15,6 +15,7 @@ struct IndoorWorldView: View {
     @State private var visualMode: VisualMode = .aerial3D
     @State private var points: [CLLocationCoordinate2D] = []
     @State private var camera: MapCameraPosition = .automatic
+    @State private var visibleForwardRoute: [CGPoint?] = []
     @State private var scene: MKLookAroundScene?
     @State private var index = 0
     @State private var message = ""
@@ -472,12 +473,13 @@ struct IndoorWorldView: View {
                 }.clipped()
             }
         } else {
-            Map(position: $camera) {
+            MapReader { proxy in
+                Map(position: $camera) {
                 if (mode != .free || guided), let p = riderPosition ?? current, index + 1 < points.count {
-                    MapPolyline(coordinates: [p] + Array(points.dropFirst(index + 1))).stroke(.blue, lineWidth: 5)
+                    MapPolyline(coordinates: [p] + Array(points.dropFirst(index + 1))).stroke(.blue, lineWidth: 5).mapOverlayLevel(level: .aboveLabels)
                 }
                 if mode == .free && !guided, let p = riderPosition ?? current, index + 1 < points.count {
-                    MapPolyline(coordinates: [p] + Array(points.dropFirst(index + 1))).stroke(.cyan, lineWidth: 5)
+                    MapPolyline(coordinates: [p] + Array(points.dropFirst(index + 1))).stroke(.cyan, lineWidth: 5).mapOverlayLevel(level: .aboveLabels)
                 }
                 if (mode != .free || guided), let p = riderPosition ?? current, !traveledLine.isEmpty {
                     MapPolyline(coordinates: traveledLine + [p]).stroke(.orange, lineWidth: 4)
@@ -499,9 +501,76 @@ struct IndoorWorldView: View {
                 
             }.mapStyle(.imagery(elevation: .realistic))
                 .mapControls { }
+                .onMapCameraChange(frequency: .continuous) { _ in
+                    updateForwardProjection(using: proxy)
+                }
+                .onChange(of: accumulated) { _, _ in
+                    updateForwardProjection(using: proxy)
+                }
+                .onAppear { updateForwardProjection(using: proxy) }
+                .overlay {
+                    forwardRouteVisibilityLayer
+                        .allowsHitTesting(false)
+                }
+                .coordinateSpace(name: "indoorRouteMap")
                 .allowsHitTesting(false)
+            }
         }
     }
+    // MapKit polylines have no public altitude offset. This additional line
+    // uses MapKit's own geographic projection, not a fixed HUD position.
+    // Only the forward section is drawn over terrain; the rider remains
+    // a native map annotation at its actual simulated coordinate.
+    private func updateForwardProjection(using proxy: MapProxy) {
+        guard let rider = riderPosition ?? current,
+              let total = routeDistances.last,
+              routeDistances.indices.contains(index) else {
+            visibleForwardRoute = []
+            return
+        }
+        let along = min(total, routeDistances[index] + max(0, carry))
+        let limit = min(total, along + 100)
+        guard limit > along else { visibleForwardRoute = []; return }
+        var coordinates = [rider]
+        // Include original vertices so sharp corners are not cut off.
+        for i in (index + 1)..<routeDistances.count {
+            if routeDistances[i] >= limit { break }
+            coordinates.append(points[i])
+        }
+        if let end = coordinateAtDistance(limit) { coordinates.append(end) }
+        let sampled = sampledRoad(coordinates, spacing: 3)
+        visibleForwardRoute = sampled.map { coordinate in
+            guard let p = proxy.convert(coordinate, to: .named("indoorRouteMap")),
+                  p.x.isFinite, p.y.isFinite else { return nil }
+            return p
+        }
+    }
+
+    private var forwardRouteVisibilityLayer: some View {
+        GeometryReader { geo in
+            Path { path in
+                var previous: CGPoint?
+                let margin = max(geo.size.width, geo.size.height)
+                let validBounds = CGRect(origin: .zero, size: geo.size).insetBy(dx: -margin, dy: -margin)
+                for sample in visibleForwardRoute {
+                    guard let point = sample, validBounds.contains(point) else {
+                        previous = nil; continue
+                    }
+                    if let last = previous,
+                       hypot(last.x - point.x, last.y - point.y) < margin {
+                        path.addLine(to: point)
+                    } else { path.move(to: point) }
+                    previous = point
+                }
+            }
+            .stroke(mode == .free && !guided ? Color.cyan : Color.blue,
+                    style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
+            .opacity(0.9)
+        }
+        .clipped()
+        .accessibilityHidden(true)
+    }
+
     @State private var riddenHUD: [CLLocationCoordinate2D] = []
     private func routeHUD(at position: CLLocationCoordinate2D) -> some View {
         Canvas { context, size in
