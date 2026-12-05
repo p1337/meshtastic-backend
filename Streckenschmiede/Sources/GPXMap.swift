@@ -57,129 +57,153 @@ struct LiveRideMap: View {
     }
 
     var body: some View {
+        observedMap
+            .accessibilityLabel("Live-Fahrtkarte mit aktueller Position und gefahrenem Track")
+    }
+
+    private var layeredMap: some View {
         mapSurface
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .overlay(alignment: .bottomTrailing) {
-            if selectedMapLayer.usesOSMData {
-                Link(destination: URL(string: selectedMapLayer.attributionURL)!) {
-                    Text(selectedMapLayer.attribution)
-                        .font(.system(size: 9, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 5)
-                        .background(.black.opacity(0.78), in: Capsule())
-                }
-                .padding(.trailing, 4)
-                .padding(.bottom, attributionBottomPadding)
-            }
-        }
-        .overlay(alignment: .bottom) {
-            HStack(spacing: 4) {
-                mapButton(systemImage: "minus", accessibilityLabel: "Karte verkleinern") {
-                    rideMapZoomMeters = min(10_000, rideMapZoomMeters * 1.5)
-                    followsPosition = true
-                    recenter()
-                }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .overlay(alignment: .bottomTrailing) { mapAttribution }
+            .overlay(alignment: .bottom) { bottomMapControls }
+            .overlay { riderOverlay }
+    }
 
-                mapButton(
-                    systemImage: "scope",
-                    accessibilityLabel: "Fahrrad auf der Karte zentrieren",
-                    foreground: followsPosition ? .orange : .white
-                ) {
-                    followsPosition = true
-                    recenter()
+    private var interactiveMap: some View {
+        layeredMap
+            .simultaneousGesture(DragGesture(minimumDistance: 8).onChanged { _ in
+                followsPosition = false
+            })
+            .simultaneousGesture(MagnifyGesture().onChanged { _ in
+                followsPosition = false
+            })
+            .onAppear {
+                if selectedMapLayer == .openCycleMap, RideMapLayer.openCycleMapKey == nil {
+                    rideMapLayerRaw = RideMapLayer.appleStandard.rawValue
                 }
+                recenter()
+            }
+    }
 
-                mapButton(systemImage: "plus", accessibilityLabel: "Karte vergrößern") {
-                    rideMapZoomMeters = max(250, rideMapZoomMeters / 1.5)
-                    followsPosition = true
-                    recenter()
-                }
+    private var observedMap: some View {
+        observedPreferences
+            .onChange(of: currentCoordinate?.latitude) { _, _ in
+                if followsPosition { recenter() }
             }
-            .padding(.horizontal, 4)
-            .padding(.bottom, mapControlsBottomPadding)
-        }
-        .overlay {
-            GeometryReader { geo in
-                if currentCoordinate != nil {
-                    let safeY = CGFloat(MapCameraPolicy.riderScreenY(
-                        viewHeight: Double(geo.size.height),
-                        controlHitSize: Double(mapControlHitSize),
-                        controlsBottomPadding: Double(mapControlsBottomPadding),
-                        markerDiameter: 42,
-                        additionalBottomReservedHeight: Double(bottomOverlayHeight)
-                    ))
-                    let projected = riderProjection ?? CGPoint(x: geo.size.width / 2, y: safeY)
-                    let x = followsPosition ? geo.size.width / 2 : min(max(projected.x, 25), max(25, geo.size.width - 25))
-                    let y = followsPosition ? safeY : min(max(projected.y, 25), safeY)
-                    ZStack {
-                        Circle().fill(.black.opacity(0.9))
-                        Circle().strokeBorder(.white, lineWidth: 2)
-                        Image(systemName: "location.north.fill")
-                            .font(.system(size: 23, weight: .heavy))
-                            .foregroundStyle(.orange)
-                            .rotationEffect(.degrees(riderRotation))
-                    }
-                    .frame(width: 42, height: 42)
-                    .shadow(color: .black.opacity(0.6), radius: 5, y: 2)
-                    .position(x: x, y: y)
-                    .accessibilityLabel("Fahrradposition")
-                }
-            }.allowsHitTesting(false)
-        }
-        .simultaneousGesture(DragGesture(minimumDistance: 8).onChanged { _ in
-            followsPosition = false
-        })
-        .simultaneousGesture(MagnifyGesture().onChanged { _ in
-            followsPosition = false
-        })
-        .onAppear {
-            if selectedMapLayer == .openCycleMap, RideMapLayer.openCycleMapKey == nil {
-                rideMapLayerRaw = RideMapLayer.appleStandard.rawValue
+            .onChange(of: currentCoordinate?.longitude) { _, _ in
+                if followsPosition { recenter() }
             }
-            recenter()
+            .onChange(of: speedKmh) { _, _ in
+                if followsPosition, rideMapAutoZoom { recenter() }
+            }
+            .onChange(of: distanceToNextManeuverMeters) { _, _ in
+                if followsPosition, rideMapAutoZoom { recenter() }
+            }
+            .onChange(of: courseDegrees) { _, _ in
+                if followsPosition { recenter() }
+            }
+            .onChange(of: plannedRoute.count) { _, _ in
+                if followsPosition { recenter() }
+            }
+            .onChange(of: bottomOverlayHeight) { _, _ in
+                if followsPosition { recenter() }
+            }
+    }
+
+    private var observedPreferences: some View {
+        interactiveMap
+            .onChange(of: rideMapLayerRaw) { _, _ in recenter() }
+            .onChange(of: rideMapZoomMeters) { _, _ in
+                if followsPosition { recenter() }
+            }
+            .onChange(of: rideMapAutoZoom) { _, _ in
+                if followsPosition { recenter() }
+            }
+            .onChange(of: rideMapHeadingUp) { _, _ in
+                if followsPosition { recenter() }
+            }
+            .onChange(of: rideMap3DEnabled) { _, _ in
+                if followsPosition { recenter() }
+            }
+            .onChange(of: rideMapTiltDegrees) { _, _ in
+                if followsPosition { recenter() }
+            }
+            .onChange(of: rideMapStickToRoute) { _, _ in
+                if followsPosition { recenter() }
+            }
+    }
+
+    @ViewBuilder private var mapAttribution: some View {
+        if selectedMapLayer.usesOSMData, let url = URL(string: selectedMapLayer.attributionURL) {
+            Link(destination: url) {
+                Text(selectedMapLayer.attribution)
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
+                    .background(.black.opacity(0.78), in: Capsule())
+            }
+            .padding(.trailing, 4)
+            .padding(.bottom, attributionBottomPadding)
         }
-        .onChange(of: rideMapLayerRaw) { _, _ in recenter() }
-        .onChange(of: rideMapZoomMeters) { _, _ in
-            if followsPosition { recenter() }
+    }
+
+    private var bottomMapControls: some View {
+        HStack(spacing: 4) {
+            mapButton(systemImage: "minus", accessibilityLabel: "Karte verkleinern") {
+                rideMapZoomMeters = min(10_000, rideMapZoomMeters * 1.5)
+                followsPosition = true
+                recenter()
+            }
+            mapButton(systemImage: "scope", accessibilityLabel: "Fahrrad auf der Karte zentrieren", foreground: followsPosition ? .orange : .white) {
+                followsPosition = true
+                recenter()
+            }
+            mapButton(systemImage: "plus", accessibilityLabel: "Karte vergrößern") {
+                rideMapZoomMeters = max(250, rideMapZoomMeters / 1.5)
+                followsPosition = true
+                recenter()
+            }
         }
-        .onChange(of: rideMapAutoZoom) { _, _ in
-            if followsPosition { recenter() }
+        .padding(.horizontal, 4)
+        .padding(.bottom, mapControlsBottomPadding)
+    }
+
+    private func riderPoint(in size: CGSize) -> CGPoint {
+        let safeY = CGFloat(MapCameraPolicy.riderScreenY(
+            viewHeight: Double(size.height),
+            controlHitSize: Double(mapControlHitSize),
+            controlsBottomPadding: Double(mapControlsBottomPadding),
+            markerDiameter: 42,
+            additionalBottomReservedHeight: Double(bottomOverlayHeight)
+        ))
+        let projected = riderProjection ?? CGPoint(x: size.width / 2, y: safeY)
+        let x: CGFloat = followsPosition ? size.width / 2 : min(max(projected.x, 25), max(25, size.width - 25))
+        let y: CGFloat = followsPosition ? safeY : min(max(projected.y, 25), safeY)
+        return CGPoint(x: x, y: y)
+    }
+
+    private var riderSymbol: some View {
+        ZStack {
+            Circle().fill(Color.black.opacity(0.9))
+            Circle().strokeBorder(Color.white, lineWidth: 2)
+            Image(systemName: "location.north.fill")
+                .font(.system(size: 23, weight: .heavy))
+                .foregroundStyle(Color.orange)
+                .rotationEffect(.degrees(riderRotation))
         }
-        .onChange(of: rideMapHeadingUp) { _, _ in
-            if followsPosition { recenter() }
+        .frame(width: 42, height: 42)
+        .shadow(color: .black.opacity(0.6), radius: 5, y: 2)
+        .accessibilityLabel("Fahrradposition")
+    }
+
+    private var riderOverlay: some View {
+        GeometryReader { geo in
+            if currentCoordinate != nil {
+                riderSymbol.position(riderPoint(in: geo.size))
+            }
         }
-        .onChange(of: rideMap3DEnabled) { _, _ in
-            if followsPosition { recenter() }
-        }
-        .onChange(of: rideMapTiltDegrees) { _, _ in
-            if followsPosition { recenter() }
-        }
-        .onChange(of: rideMapStickToRoute) { _, _ in
-            if followsPosition { recenter() }
-        }
-        .onChange(of: currentCoordinate?.latitude) { _, _ in
-            if followsPosition { recenter() }
-        }
-        .onChange(of: currentCoordinate?.longitude) { _, _ in
-            if followsPosition { recenter() }
-        }
-        .onChange(of: speedKmh) { _, _ in
-            if followsPosition, rideMapAutoZoom { recenter() }
-        }
-        .onChange(of: distanceToNextManeuverMeters) { _, _ in
-            if followsPosition, rideMapAutoZoom { recenter() }
-        }
-        .onChange(of: courseDegrees) { _, _ in
-            if followsPosition { recenter() }
-        }
-        .onChange(of: plannedRoute.count) { _, _ in
-            if followsPosition { recenter() }
-        }
-        .onChange(of: bottomOverlayHeight) { _, _ in
-            if followsPosition { recenter() }
-        }
-        .accessibilityLabel("Live-Fahrtkarte mit aktueller Position und gefahrenem Track")
+        .allowsHitTesting(false)
     }
 
     @ViewBuilder
