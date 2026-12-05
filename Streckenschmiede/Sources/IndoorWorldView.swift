@@ -152,6 +152,18 @@ struct IndoorWorldView: View {
                             .frame(width: surface.size.width, height: surface.size.height)
                             .clipped()
                     }.ignoresSafeArea()
+                    if mode != .video && visualMode == .overhead {
+                        Image(systemName: "location.north.fill")
+                            .font(.system(size: 24, weight: .heavy))
+                            .foregroundStyle(.orange)
+                            .frame(width: 46, height: 46)
+                            .background(.black.opacity(0.9), in: Circle())
+                            .overlay(Circle().strokeBorder(.white, lineWidth: 2))
+                            .shadow(color: .black.opacity(0.6), radius: 5, y: 2)
+                            .position(x: geo.size.width * 0.5, y: geo.size.height * 0.5)
+                            .allowsHitTesting(false)
+                            .accessibilityLabel("Fahrradposition")
+                    }
                     if mode != .video && visualMode != .overhead && (visualMode == .aerial3D || panoramaImage == nil) {
                         VStack { Spacer(); handlebar.frame(height: 90) }.allowsHitTesting(false)
                     }
@@ -236,8 +248,10 @@ struct IndoorWorldView: View {
             Map(position: $camera) {
                 if points.count > 1 { MapPolyline(coordinates: points).stroke(.blue, lineWidth: 4) }
                 if let p = riderPosition ?? current, index < points.count { MapPolyline(coordinates: Array(points.prefix(index + 1)) + [p]).stroke(.orange, lineWidth: 4) }
-                if let p = riderPosition ?? current { Annotation("Fahrrad", coordinate: p, anchor: .center) { Image(systemName: visualMode == .overhead ? "location.north.fill" : "bicycle").font(.system(size: 24, weight: .bold)).foregroundStyle(.orange).padding(8).background(.black.opacity(0.8), in: Circle()) } }
+                
             }.mapStyle(.imagery(elevation: .realistic))
+                .mapControls { }
+                .allowsHitTesting(false)
         }
     }
     @State private var riddenHUD: [CLLocationCoordinate2D] = []
