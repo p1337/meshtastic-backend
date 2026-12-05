@@ -39,6 +39,8 @@ struct LiveRideMap: View {
     @State private var rasterCameraTarget: RasterCameraTarget?
     @State private var cameraRevision = 0
     @State private var followsPosition = true
+    @State private var riderProjection: CGPoint?
+    @State private var riderRotation = 0.0
     private let mapControlHitSize: CGFloat = 90
     private let mapControlVisualSize: CGFloat = 50
 
@@ -96,6 +98,34 @@ struct LiveRideMap: View {
             }
             .padding(.horizontal, 4)
             .padding(.bottom, mapControlsBottomPadding)
+        }
+        .overlay {
+            GeometryReader { geo in
+                if currentCoordinate != nil {
+                    let safeY = CGFloat(MapCameraPolicy.riderScreenY(
+                        viewHeight: Double(geo.size.height),
+                        controlHitSize: Double(mapControlHitSize),
+                        controlsBottomPadding: Double(mapControlsBottomPadding),
+                        markerDiameter: 42,
+                        additionalBottomReservedHeight: Double(bottomOverlayHeight)
+                    ))
+                    let projected = riderProjection ?? CGPoint(x: geo.size.width / 2, y: safeY)
+                    let x = followsPosition ? geo.size.width / 2 : min(max(projected.x, 25), max(25, geo.size.width - 25))
+                    let y = followsPosition ? safeY : min(max(projected.y, 25), safeY)
+                    ZStack {
+                        Circle().fill(.black.opacity(0.9))
+                        Circle().strokeBorder(.white, lineWidth: 2)
+                        Image(systemName: "location.north.fill")
+                            .font(.system(size: 23, weight: .heavy))
+                            .foregroundStyle(.orange)
+                            .rotationEffect(.degrees(riderRotation))
+                    }
+                    .frame(width: 42, height: 42)
+                    .shadow(color: .black.opacity(0.6), radius: 5, y: 2)
+                    .position(x: x, y: y)
+                    .accessibilityLabel("Fahrradposition")
+                }
+            }.allowsHitTesting(false)
         }
         .simultaneousGesture(DragGesture(minimumDistance: 8).onChanged { _ in
             followsPosition = false
@@ -172,7 +202,9 @@ struct LiveRideMap: View {
                 onLongPress: onLongPress,
                 onRouteLineMove: onRouteLineMove,
                 onRouteMarkerMove: onRouteMarkerMove,
-                followsPosition: $followsPosition
+                followsPosition: $followsPosition,
+                riderProjection: $riderProjection,
+                riderRotation: $riderRotation
             )
         case .cycleOSM:
             RasterRideMap(
@@ -191,7 +223,9 @@ struct LiveRideMap: View {
                 onLongPress: onLongPress,
                 onRouteLineMove: onRouteLineMove,
                 onRouteMarkerMove: onRouteMarkerMove,
-                followsPosition: $followsPosition
+                followsPosition: $followsPosition,
+                riderProjection: $riderProjection,
+                riderRotation: $riderRotation
             )
         case .openCycleMap:
             if let openCycleMapKey = RideMapLayer.openCycleMapKey {
@@ -211,7 +245,9 @@ struct LiveRideMap: View {
                     onLongPress: onLongPress,
                     onRouteLineMove: onRouteLineMove,
                     onRouteMarkerMove: onRouteMarkerMove,
-                    followsPosition: $followsPosition
+                    followsPosition: $followsPosition,
+                riderProjection: $riderProjection,
+                riderRotation: $riderRotation
                 )
             } else {
                 appleMap
@@ -238,7 +274,9 @@ struct LiveRideMap: View {
             onLongPress: onLongPress,
             onRouteLineMove: onRouteLineMove,
             onRouteMarkerMove: onRouteMarkerMove,
-            followsPosition: $followsPosition
+            followsPosition: $followsPosition,
+                riderProjection: $riderProjection,
+                riderRotation: $riderRotation
         )
     }
 
@@ -651,6 +689,19 @@ struct RideGlassControl: ViewModifier {
 
 private struct RideGlassPanel: ViewModifier {
     func body(content: Content) -> some View {
-        content.modifier(RideClearGlass(shape: RoundedRectangle(cornerRadius: 19, style: .continuous), interactive: true))
+        // A deliberately unfilled glass outline: no system blur/material,
+        // which turns opaque over detailed satellite imagery.
+        let shape = RoundedRectangle(cornerRadius: 19, style: .continuous)
+        content
+            .background(Color.clear, in: shape)
+            .overlay {
+                shape.strokeBorder(
+                    LinearGradient(colors: [.white.opacity(0.85), .white.opacity(0.18), .black.opacity(0.30), .white.opacity(0.65)], startPoint: .topLeading, endPoint: .bottomTrailing),
+                    lineWidth: 1.5
+                )
+                .overlay(shape.inset(by: 2).strokeBorder(.white.opacity(0.13), lineWidth: 0.75))
+                .allowsHitTesting(false)
+            }
+            .contentShape(shape)
     }
 }
