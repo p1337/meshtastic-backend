@@ -30,6 +30,8 @@ struct IndoorWorldView: View {
     @State private var running = false
     @State private var demo = false
     @State private var demoSpeed = 20.0
+    @State private var demoHighlights: [DemoKey: UUID] = [:]
+    private enum DemoKey: Hashable { case left, right, up, down, minus, plus }
     @State private var fullscreen = false
     @State private var pendingTurn: Double?
     @State private var panoramaTask: Task<Void, Never>?
@@ -125,6 +127,17 @@ struct IndoorWorldView: View {
             } catch { message = error.localizedDescription }
         }
         .onReceive(tick) { _ in advance() }
+        .onReceive(sensors.indoorClickEvents) { button in
+            guard demo, fullscreen else { return }
+            switch button {
+            case .left, .z: pressDemo(.left)
+            case .right, .a: pressDemo(.right)
+            case .minus: pressDemo(.minus)
+            case .plus: pressDemo(.plus)
+            case .up, .y: pressDemo(.up)
+            case .down, .b: pressDemo(.down)
+            }
+        }
         .onChange(of: visualMode) { _, _ in
             resetPanoramaBuffer()
             if let p = riderPosition ?? current { updateCamera(p); requestPanorama(p) }
@@ -182,7 +195,7 @@ struct IndoorWorldView: View {
                             }
                             Spacer()
                             VStack {
-                                if mode == .free && !guided {
+                                if mode == .free && !guided && !demo {
                                     HStack {
                                         Button { signalTurn(-90) } label: { Image(systemName: "arrow.turn.up.left") }
                                         Button { signalTurn(90) } label: { Image(systemName: "arrow.turn.up.right") }
@@ -280,12 +293,53 @@ struct IndoorWorldView: View {
             context.stroke(bar, with: .color(.black.opacity(0.85)), style: StrokeStyle(lineWidth: 13, lineCap: .round))
         }
     }
+    private func pressDemo(_ key: DemoKey) {
+        let stamp = UUID()
+        demoHighlights[key] = stamp
+        switch key {
+        case .left: signalTurn(-90)
+        case .right: signalTurn(90)
+        case .minus: demoSpeed = max(0, demoSpeed - 5)
+        case .plus: demoSpeed = min(80, demoSpeed + 5)
+        case .up, .down: break
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
+            if demoHighlights[key] == stamp { demoHighlights.removeValue(forKey: key) }
+        }
+    }
+    private func demoKey(_ key: DemoKey, symbol: String, color: Color, label: String) -> some View {
+        let active = demoHighlights[key] != nil
+        return Button { pressDemo(key) } label: {
+            Image(systemName: symbol)
+                .font(.system(size: 17, weight: .heavy))
+                .foregroundStyle(active ? Color.white : color)
+                .frame(width: 40, height: 40)
+                .background(active ? color : color.opacity(0.18), in: Circle())
+                .overlay(Circle().strokeBorder(color.opacity(active ? 1 : 0.6), lineWidth: 1))
+                .shadow(color: active ? color : .clear, radius: 8)
+                .frame(width: 46, height: 46)
+                .contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityLabel(label)
+    }
     private var demoControls: some View {
-        HStack {
-            Button { demoSpeed = max(0, demoSpeed - 5) } label: { Image(systemName: "minus").frame(minWidth: 44, minHeight: 44) }
-            Text(String(format: "%.0f km/h", demoSpeed)).monospacedDigit()
-            Button { demoSpeed = min(80, demoSpeed + 5) } label: { Image(systemName: "plus").frame(minWidth: 44, minHeight: 44) }
-        }.buttonStyle(.bordered)
+        VStack(spacing: 0) {
+            Text(String(format: "%.0f km/h", demoSpeed))
+                .font(.caption.bold().monospacedDigit())
+            demoKey(.up, symbol: "chevron.up", color: .cyan, label: "Hoch – unbelegt")
+            HStack(spacing: 0) {
+                demoKey(.left, symbol: "chevron.left", color: .orange, label: "Links abbiegen")
+                Spacer().frame(width: 20)
+                demoKey(.right, symbol: "chevron.right", color: .green, label: "Rechts abbiegen")
+            }
+            demoKey(.down, symbol: "chevron.down", color: .pink, label: "Runter – unbelegt")
+            HStack(spacing: 12) {
+                demoKey(.minus, symbol: "minus", color: .white, label: "Langsamer")
+                demoKey(.plus, symbol: "plus", color: .white, label: "Schneller")
+            }
+        }
+        .padding(8)
+        .background(Color.black.opacity(0.82), in: RoundedRectangle(cornerRadius: 28))
+        .overlay(RoundedRectangle(cornerRadius: 28).strokeBorder(.white.opacity(0.22), lineWidth: 1))
     }
     private func resetPanoramaBuffer() {
         panoramaGeneration = UUID()
