@@ -20,6 +20,7 @@ struct RoutePlannerView: View {
     @AppStorage("rideMapLayer") private var rideMapLayerRaw = RideMapLayer.appleStandard.rawValue
     @AppStorage("valhallaEndpoint") private var valhallaEndpoint = ValhallaEndpointPolicy.publicTestEndpoint
     @State private var query = ""
+    @State private var queryFocused = false
     @State private var searchResults: [MKMapItem] = []
     @State private var routes: [RoutePlannerCandidate] = []
     @State private var selectedRouteIndex = 0
@@ -70,11 +71,17 @@ struct RoutePlannerView: View {
 
                 Section("Ziel") {
                     HStack(spacing: 10) {
-                        TextField("Adresse oder Ort suchen", text: $query)
-                            .textInputAutocapitalization(.words)
-                            .submitLabel(.search)
-                            .onSubmit { startSearch() }
-                        Button { startSearch() } label: {
+                        SelectAllAddressField(
+                            text: $query,
+                            placeholder: "Adresse oder Ort suchen",
+                            focused: $queryFocused,
+                            onSubmit: {
+                                queryFocused = false
+                                startSearch()
+                            }
+                        )
+                        .frame(minHeight: 34)
+                        Button { queryFocused = false; startSearch() } label: {
                             if isSearching {
                                 ProgressView()
                             } else {
