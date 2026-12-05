@@ -2246,14 +2246,6 @@ private struct CockpitFieldCell: View {
         }
     }
 
-    private var unitSize: CGFloat {
-        switch textSize {
-        case .compact: 8
-        case .medium: 10
-        case .large: 16
-        }
-    }
-
     private var cellHeight: CGFloat {
         switch textSize {
         case .compact: 46
@@ -2265,9 +2257,10 @@ private struct CockpitFieldCell: View {
     var body: some View {
         VStack(spacing: textSize == .compact ? 1 : 2) {
             HStack(spacing: 3) {
-                Text(title)
+                Text(unit.isEmpty ? title : "\(title) (\(unit))")
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.65)
                 Spacer(minLength: 1)
                 Text(source)
                     .foregroundStyle(source == "–" ? Color.secondary : Color.orange)
@@ -2275,9 +2268,6 @@ private struct CockpitFieldCell: View {
                     .minimumScaleFactor(0.7)
             }
             .font(.system(size: titleSize, weight: .bold))
-            if !unit.isEmpty {
-                unitLabel.frame(maxWidth: .infinity, alignment: .center)
-            }
             numericValue
             .frame(maxWidth: .infinity)
         }
@@ -2300,13 +2290,6 @@ private struct CockpitFieldCell: View {
             .modifier(RideGlyphContrast())
     }
 
-    private var unitLabel: some View {
-        Text(unit)
-            .font(.system(size: unitSize, weight: .bold))
-            .foregroundStyle(.white.opacity(0.85))
-            .lineLimit(1)
-            .minimumScaleFactor(0.6)
-    }
 }
 
 private struct SensorValue: View {
