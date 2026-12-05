@@ -29,15 +29,17 @@ struct IndoorRoadNetwork {
     }
 
     let center: CLLocationCoordinate2D
+    let coverageRadius: Double
     let roads: [[CLLocationCoordinate2D]]
     private let nodes: [Int64: CLLocationCoordinate2D]
     private let outgoing: [Int64: [Edge]]
     private let neighbors: [Int64: Set<Int64>]
 
-    static func fetch(around center: CLLocationCoordinate2D) async throws -> Self {
+    static func fetch(around center: CLLocationCoordinate2D, radius: Double = 1200) async throws -> Self {
         guard CLLocationCoordinate2DIsValid(center) else { throw URLError(.badURL) }
         var components = URLComponents(string: "https://overpass-api.de/api/interpreter")!
-        let q = "[out:json][timeout:12];way(around:800,\(center.latitude),\(center.longitude))[\"highway\"];out geom;"
+        let safeRadius = Int(min(1800, max(800, radius)))
+        let q = "[out:json][timeout:12];way(around:\(safeRadius),\(center.latitude),\(center.longitude))[\"highway\"];out geom;"
         components.queryItems = [URLQueryItem(name: "data", value: q)]
         guard let url = components.url else { throw URLError(.badURL) }
         var request = URLRequest(url: url)
@@ -46,10 +48,10 @@ struct IndoorRoadNetwork {
         let (data, response) = try await URLSession.shared.data(for: request)
         guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode),
               data.count <= 12_000_000 else { throw URLError(.badServerResponse) }
-        return try decode(data, center: center)
+        return try decode(data, center: center, radius: Double(safeRadius))
     }
 
-    static func decode(_ data: Data, center: CLLocationCoordinate2D) throws -> Self {
+    static func decode(_ data: Data, center: CLLocationCoordinate2D, radius: Double = 1200) throws -> Self {
         let response = try JSONDecoder().decode(Response.self, from: data)
         guard response.remark == nil else { throw URLError(.badServerResponse) }
         var nodes: [Int64: CLLocationCoordinate2D] = [:]
@@ -85,7 +87,7 @@ struct IndoorRoadNetwork {
                 if reverse { outgoing[b, default: []].append(Edge(to: a, way: way.id)) }
             }
         }
-        return Self(center: center, roads: roads, nodes: nodes, outgoing: outgoing, neighbors: neighbors)
+        return Self(center: center, coverageRadius: radius, roads: roads, nodes: nodes, outgoing: outgoing, neighbors: neighbors)
     }
 
     private func local(_ p: CLLocationCoordinate2D, relativeTo origin: CLLocationCoordinate2D) -> (Double, Double) {
@@ -109,6 +111,18 @@ struct IndoorRoadNetwork {
     func nextBranch(on route: [CLLocationCoordinate2D], side: Double,
                     maximumAhead: Double = 260, branchLength: Double = 160) -> Branch? {
         guard route.count > 1 else { return nil }
+        let straight = abs(side) < 1
+        var distances = [0.0]
+        for (a, b) in zip(route, route.dropFirst()) { distances.append((distances.last ?? 0) + distance(a, b)) }
+        func point(at requested: Double) -> CLLocationCoordinate2D {
+            let d = min(distances.last ?? 0, max(0, requested))
+            guard let end = distances.firstIndex(where: { $0 >= d }), end > 0 else { return route[0] }
+            let span = distances[end] - distances[end - 1]
+            let t = span > 0 ? (d - distances[end - 1]) / span : 0
+            let a = route[end - 1], b = route[end]
+            return CLLocationCoordinate2D(latitude: a.latitude + (b.latitude - a.latitude) * t,
+                                          longitude: a.longitude + (b.longitude - a.longitude) * t)
+        }
         var best: (distance: Double, id: Int64, edge: Edge, incoming: Double, error: Double)?
         var along = 0.0
         for (a, b) in zip(route, route.dropFirst()) {
@@ -123,11 +137,35 @@ struct IndoorRoadNetwork {
                 guard ahead >= 1, ahead <= maximumAhead else { continue }
                 let offset = hypot(q.0 - t * v.0, q.1 - t * v.1)
                 guard offset <= 8 else { continue }
+                // A straight override only replaces a planned turn at this junction.
+                // Derive approach/departure headings from the route on either side,
+                // not from an arbitrary polyline segment ending at the junction.
+                let before = point(at: ahead - 12)
+                let after = point(at: ahead + 18)
+                let approach = distance(before, junction) > 3 ? bearing(before, junction) : incoming
+                let planned = bearing(junction, after)
+                if straight {
+                    guard (distances.last ?? 0) >= ahead + 8,
+                          distance(junction, after) >= 5,
+                          abs(delta(approach, planned)) >= 30 else { continue }
+                    // Confirm the route actually approaches this OSM junction via
+                    // an incident edge, rather than passing on a nearby bridge.
+                    let connectedApproach = (neighbors[id] ?? []).contains { neighbor in
+                        guard let previous = nodes[neighbor], distance(junction, previous) > 0.3 else { return false }
+                        return abs(delta(bearing(junction, previous), approach + 180)) <= 40
+                    }
+                    guard connectedApproach else { continue }
+                }
                 for edge in outgoing[id] ?? [] {
                     guard let end = nodes[edge.to], distance(junction, end) > 0.3 else { continue }
-                    let change = delta(incoming, bearing(junction, end))
-                    guard side * change > 0, abs(change) >= 30, abs(change) <= 135 else { continue }
-                    let error = abs(abs(change) - 90)
+                    let edgeHeading = bearing(junction, end)
+                    let change = delta(straight ? approach : incoming, edgeHeading)
+                    if straight {
+                        guard abs(change) <= 35, abs(delta(planned, edgeHeading)) >= 25 else { continue }
+                    } else {
+                        guard side * change > 0, abs(change) >= 30, abs(change) <= 135 else { continue }
+                    }
+                    let error = straight ? abs(change) : abs(abs(change) - 90)
                     if let existing = best, ahead > existing.distance + 2 ||
                         (abs(ahead - existing.distance) <= 2 && error >= existing.error) { continue }
                     best = (ahead, id, edge, incoming, error)
