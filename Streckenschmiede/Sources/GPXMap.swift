@@ -677,55 +677,59 @@ struct RouteMap: View {
     }
 }
 
-struct RideClearGlass<S: Shape>: ViewModifier {
+// Shared clear-glass design: only the rim reflects light; the map stays sharp.
+struct RideClearGlass<S: InsettableShape>: ViewModifier {
     let shape: S
     var interactive = false
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
-    @ViewBuilder func body(content: Content) -> some View {
-        if reduceTransparency {
-            content.background(.regularMaterial, in: shape)
-        } else {
-            #if compiler(>=6.2)
-            if #available(iOS 26.0, *) {
-                if interactive {
-                    content.glassEffect(.clear.interactive(), in: shape)
-                } else {
-                    content.glassEffect(.clear, in: shape)
-                }
-            } else {
-                content.background(.ultraThinMaterial, in: shape)
-                    .overlay(shape.stroke(.white.opacity(0.18), lineWidth: 0.75))
+    func body(content: Content) -> some View {
+        content
+            .background(reduceTransparency ? Color.black.opacity(0.75) : Color.clear, in: shape)
+            .overlay {
+                shape.strokeBorder(
+                    LinearGradient(colors: [.white.opacity(0.90), .white.opacity(0.22), .black.opacity(0.40), .white.opacity(0.72)], startPoint: .topLeading, endPoint: .bottomTrailing),
+                    lineWidth: 1.5
+                )
+                .overlay(shape.inset(by: 2).strokeBorder(.white.opacity(0.16), lineWidth: 0.75))
+                .allowsHitTesting(false)
             }
-            #else
-            content.background(.ultraThinMaterial, in: shape)
-                .overlay(shape.stroke(.white.opacity(0.18), lineWidth: 0.75))
-            #endif
-        }
+            .contentShape(shape)
+    }
+}
+
+struct RideGlyphContrast: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .shadow(color: .black, radius: 1, x: 1, y: 1)
+            .shadow(color: .black, radius: 1, x: -1, y: -1)
+            .shadow(color: .black.opacity(0.95), radius: 3, x: 0, y: 2)
+            .shadow(color: .black.opacity(0.85), radius: 5, x: 0, y: 0)
+    }
+}
+
+struct RideGlassButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .modifier(RideGlyphContrast())
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .modifier(RideClearGlass(shape: RoundedRectangle(cornerRadius: 16, style: .continuous), interactive: true))
+            .scaleEffect(configuration.isPressed ? 0.96 : 1)
+            .opacity(configuration.isPressed ? 0.78 : 1)
     }
 }
 
 struct RideGlassControl: ViewModifier {
     func body(content: Content) -> some View {
-        content.modifier(RideClearGlass(shape: Circle(), interactive: true))
+        content.modifier(RideGlyphContrast())
+            .modifier(RideClearGlass(shape: Circle(), interactive: true))
     }
 }
 
 private struct RideGlassPanel: ViewModifier {
     func body(content: Content) -> some View {
-        // A deliberately unfilled glass outline: no system blur/material,
-        // which turns opaque over detailed satellite imagery.
-        let shape = RoundedRectangle(cornerRadius: 19, style: .continuous)
-        content
-            .background(Color.clear, in: shape)
-            .overlay {
-                shape.strokeBorder(
-                    LinearGradient(colors: [.white.opacity(0.85), .white.opacity(0.18), .black.opacity(0.30), .white.opacity(0.65)], startPoint: .topLeading, endPoint: .bottomTrailing),
-                    lineWidth: 1.5
-                )
-                .overlay(shape.inset(by: 2).strokeBorder(.white.opacity(0.13), lineWidth: 0.75))
-                .allowsHitTesting(false)
-            }
-            .contentShape(shape)
+        content.modifier(RideGlyphContrast())
+            .modifier(RideClearGlass(shape: RoundedRectangle(cornerRadius: 19, style: .continuous), interactive: true))
     }
 }
