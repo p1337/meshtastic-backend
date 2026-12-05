@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import UIKit
 #if canImport(FoundationXML)
 import FoundationXML
 #endif
@@ -38,8 +39,8 @@ struct LiveRideMap: View {
     @State private var rasterCameraTarget: RasterCameraTarget?
     @State private var cameraRevision = 0
     @State private var followsPosition = true
-    private let mapControlHitSize: CGFloat = 84
-    private let mapControlVisualSize: CGFloat = 58
+    private let mapControlHitSize: CGFloat = 90
+    private let mapControlVisualSize: CGFloat = 50
 
     private let mapControlsBottomPadding: CGFloat = 34
     private let attributionBottomPadding: CGFloat = 4
@@ -77,7 +78,6 @@ struct LiveRideMap: View {
                     followsPosition = true
                     recenter()
                 }
-                Spacer(minLength: 0)
 
                 mapButton(
                     systemImage: "scope",
@@ -87,7 +87,6 @@ struct LiveRideMap: View {
                     followsPosition = true
                     recenter()
                 }
-                Spacer(minLength: 0)
 
                 mapButton(systemImage: "plus", accessibilityLabel: "Karte vergrößern") {
                     rideMapZoomMeters = max(250, rideMapZoomMeters / 1.5)
@@ -266,25 +265,20 @@ struct LiveRideMap: View {
         foreground: Color = .orange,
         action: @escaping () -> Void
     ) -> some View {
-        Button(action: action) {
-            ZStack {
-                Circle()
-                    .fill(.black.opacity(0.82))
-                    .frame(width: mapControlVisualSize, height: mapControlVisualSize)
-                    .overlay(Circle().stroke(.white.opacity(0.42), lineWidth: 1.5))
-                    .shadow(color: .black.opacity(0.55), radius: 6, y: 2)
-                Image(systemName: systemImage)
-                    .font(.system(size: 22, weight: .bold))
-            }
-            .frame(
-                width: mapControlHitSize,
-                height: mapControlHitSize,
-                alignment: .bottom
-            )
-            .contentShape(Circle())
+        Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            action()
+        } label: {
+            Image(systemName: systemImage)
+                .font(.system(size: 22, weight: .bold))
+                .foregroundStyle(foreground)
+                .frame(width: mapControlVisualSize, height: mapControlVisualSize)
+                .modifier(RideGlassControl())
+                .frame(maxWidth: .infinity)
+                .frame(height: mapControlHitSize)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .foregroundStyle(foreground)
         .accessibilityLabel(accessibilityLabel)
     }
 
@@ -619,5 +613,21 @@ struct RouteMap: View {
                 ? "Streckenkarte mit Start und Ziel"
                 : "Streckenkarte mit Start, Ziel und aktueller Videoposition"
         )
+    }
+}
+
+struct RideGlassControl: ViewModifier {
+    @ViewBuilder func body(content: Content) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            content.glassEffect(.regular.interactive(), in: .circle)
+        } else {
+            content.background(.regularMaterial, in: Circle())
+                .overlay(Circle().strokeBorder(.white.opacity(0.25), lineWidth: 1))
+        }
+        #else
+        content.background(.regularMaterial, in: Circle())
+            .overlay(Circle().strokeBorder(.white.opacity(0.25), lineWidth: 1))
+        #endif
     }
 }
