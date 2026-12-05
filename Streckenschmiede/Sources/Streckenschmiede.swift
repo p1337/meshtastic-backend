@@ -1861,21 +1861,6 @@ private struct RideDashboard: View {
 
     private var cockpitOverlay: some View {
         VStack(spacing: 4) {
-            HStack(spacing: 6) {
-                Circle()
-                    .fill(ride.isRecording ? Color.green : (ride.recoveryAvailable ? Color.red : Color.orange))
-                    .frame(width: 8, height: 8)
-                Text(
-                    ride.isManuallyStopped
-                        ? "GESTOPPT"
-                        : (ride.isAutoPaused ? "AUTO-PAUSE" : "TAGESFAHRT")
-                )
-                Spacer()
-                Text("\(visibleFieldCount) FELDER · ANTIPPEN")
-            }
-            .font(.system(size: 10, weight: .bold))
-            .foregroundStyle(.white.opacity(0.85))
-
             LazyVGrid(columns: cockpitColumns, spacing: 4) {
                 ForEach(0..<visibleFieldCount, id: \.self) { slot in
                     cockpitFieldMenu(slot: slot)
@@ -2257,7 +2242,7 @@ private struct CockpitFieldCell: View {
         VStack(spacing: textSize == .compact ? 1 : 2) {
             Text(unit.isEmpty ? title : "\(title) (\(unit))")
                 .font(.system(size: titleSize, weight: .bold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.white.opacity(0.9))
                 .lineLimit(1)
                 .minimumScaleFactor(0.65)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -2275,7 +2260,7 @@ private struct CockpitFieldCell: View {
 
     private var numericValue: some View {
         Text(value)
-            .font(.system(size: valueSize, weight: textSize == .large ? .black : .bold, design: .rounded))
+            .font(.system(size: valueSize, weight: .bold, design: .default))
             .monospacedDigit()
             .foregroundStyle(.white)
             .lineLimit(1)
