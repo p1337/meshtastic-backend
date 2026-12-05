@@ -93,7 +93,7 @@ struct BikeProfilesView: View {
                                 } label: {
                                     Label("Aktiv wählen", systemImage: "checkmark.circle")
                                 }
-                                .buttonStyle(.borderedProminent)
+                                .buttonStyle(RideGlassButtonStyle())
                                 .tint(.orange)
                             }
                             NavigationLink {
@@ -101,7 +101,7 @@ struct BikeProfilesView: View {
                             } label: {
                                 Label("Bearbeiten", systemImage: "slider.horizontal.3")
                             }
-                            .buttonStyle(.bordered)
+                            .buttonStyle(RideGlassButtonStyle())
                             Spacer(minLength: 0)
                             Button(role: .destructive) {
                                 pendingDeletion = profile
@@ -109,7 +109,7 @@ struct BikeProfilesView: View {
                                 Image(systemName: "trash")
                                     .frame(width: 34, height: 34)
                             }
-                            .buttonStyle(.bordered)
+                            .buttonStyle(RideGlassButtonStyle())
                             .accessibilityLabel("\(profile.name) löschen")
                         }
                     }
@@ -252,7 +252,7 @@ private struct BikeProfileEditorView: View {
                     Text("mm")
                         .foregroundStyle(.secondary)
                 }
-                Slider(
+                RideGlassSlider(
                     value: $wheelDiameterMillimeters,
                     in: BikeProfile.minimumWheelDiameterMillimeters...BikeProfile.maximumWheelDiameterMillimeters,
                     step: 1
@@ -292,7 +292,7 @@ private struct BikeProfileEditorView: View {
                     save()
                 }
                 .frame(maxWidth: .infinity)
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(RideGlassButtonStyle())
                 .tint(.orange)
             }
         }
@@ -302,7 +302,7 @@ private struct BikeProfileEditorView: View {
 
     private func diameterPreset(_ title: String, _ value: Double) -> some View {
         Button(title) { wheelDiameterMillimeters = value }
-            .buttonStyle(.bordered)
+            .buttonStyle(RideGlassButtonStyle())
             .tint(abs(wheelDiameterMillimeters - value) < 0.5 ? .orange : .secondary)
     }
 
