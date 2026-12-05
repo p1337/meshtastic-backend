@@ -14,7 +14,8 @@ struct IndoorWorldView: View {
     enum VisualMode: String, CaseIterable { case automatic = "Automatisch", aerial3D = "3D-Luftbild", panorama = "Look Around" }
     @State private var visualMode: VisualMode = .aerial3D
     @State private var points: [CLLocationCoordinate2D] = []
-    @State private var camera: MapCameraPosition = .automatic
+    @State private var flightCamera: IndoorFlightPose?
+    @State private var smoothedCameraCenter: CLLocationCoordinate2D?
     @State private var scene: MKLookAroundScene?
     @State private var index = 0
     @State private var message = ""
@@ -215,7 +216,7 @@ struct IndoorWorldView: View {
         originalGuidedPath = points; originalProgressIndex = 0; detourHistory = []
         index = 0; carry = 0; accumulated = 0; running = false; lastPanoramaIndex = -100; message = ""; routeError = false; riderPosition = nil
         resetRoutePanoramas(base: 0)
-        cameraHeading = nil; cameraLastUpdate = nil; traveledLine = []; lastLineIndex = -1
+        cameraHeading = nil; cameraLastUpdate = nil; smoothedCameraCenter = nil; flightCamera = nil; traveledLine = []; lastLineIndex = -1
         if let p = current { updateCamera(p); fitPreview(); requestPanorama(p); refreshRoadNetwork(at: p, allowBeforeStart: true) }
     }
     private var addressSetup: some View {
@@ -506,51 +507,36 @@ struct IndoorWorldView: View {
         }
     }
 
-    // One map-native route rendering path. No second projected screen line.
+    // The marker and route are projected by the same native map camera and
+    // drawn exactly once, above all photogrammetry geometry.
     private var indoorGroundMap: some View {
-        Map(position: $camera) {
-            if let p = riderPosition ?? current {
-                if index + 1 < points.count {
-                    MapPolyline(coordinates: [p] + Array(points.dropFirst(index + 1)))
-                        .stroke(mode == .free && !guided ? Color.cyan : Color.blue, style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
-                        .mapOverlayLevel(level: .aboveRoads)
-                }
-                if (mode != .free || guided), !traveledLine.isEmpty {
-                    MapPolyline(coordinates: traveledLine + [p])
-                        .stroke(Color.orange, style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
-                        .mapOverlayLevel(level: .aboveRoads)
-                }
-                // A ground overlay uses the same geographic point and map
-                // rendering layer as the road. It is not a floating annotation
-                // that the camera can place in front of a bridge or building.
-                MapCircle(center: p, radius: groundMarkerRadius + 0.35)
-                    .foregroundStyle(Color.white)
-                    .mapOverlayLevel(level: .aboveRoads)
-                MapCircle(center: p, radius: groundMarkerRadius)
-                    .foregroundStyle(Color.black.opacity(0.96))
-                    .mapOverlayLevel(level: .aboveRoads)
-                MapPolygon(coordinates: groundRiderArrow(at: p))
-                    .foregroundStyle(Color.orange)
-                    .mapOverlayLevel(level: .aboveRoads)
-            }
+        IndoorFlightMap(pose: flightCamera,
+                        rider: riderPosition ?? current,
+                        riderHeading: heading,
+                        future: visibleFutureCoordinates,
+                        past: visiblePastCoordinates,
+                        freeRide: mode == .free && !guided)
+            .allowsHitTesting(false)
+    }
+
+    private var visibleFutureCoordinates: [CLLocationCoordinate2D] {
+        guard let p = riderPosition ?? current,
+              index + 1 < points.count else { return [] }
+        let horizon = max(350, min(30_000, smoothedZoom * 8))
+        var line = [p]
+        var length = 0.0
+        for q in points.dropFirst(index + 1) {
+            if let last = line.last { length += meterDistance(last, q) }
+            line.append(q)
+            if length >= horizon || line.count >= 2500 { break }
         }
-        .mapStyle(.imagery(elevation: .realistic))
-        .mapControls { }
-        .allowsHitTesting(false)
+        return line
     }
 
-    private var groundMarkerRadius: Double {
-        min(7, max(2.4, smoothedZoom * 0.025))
-    }
-
-    private func groundRiderArrow(at p: CLLocationCoordinate2D) -> [CLLocationCoordinate2D] {
-        let r = groundMarkerRadius
-        let direction = heading
-        let tip = projected(p, meters: r * 0.77, bearing: direction)
-        let left = projected(p, meters: r * 0.70, bearing: direction - 140)
-        let notch = projected(p, meters: r * 0.20, bearing: direction + 180)
-        let right = projected(p, meters: r * 0.70, bearing: direction + 140)
-        return [tip, left, notch, right]
+    private var visiblePastCoordinates: [CLLocationCoordinate2D] {
+        guard mode != .free || guided, let p = riderPosition ?? current,
+              !traveledLine.isEmpty else { return [] }
+        return traveledLine + [p]
     }
 
     @State private var riddenHUD: [CLLocationCoordinate2D] = []
@@ -1068,36 +1054,70 @@ struct IndoorWorldView: View {
         cameraLastUpdate = now
         let along = (routeDistances.indices.contains(index) ? routeDistances[index] : 0) + carry
         let total = routeDistances.last ?? along
-        // The rider is the fixed orbit pivot. Only azimuth, pitch and
-        // distance are smoothed. Never independently interpolate the eye
-        // coordinate: doing so displaces the rider during curves.
+        // Spatially average the road around the rider, then apply temporal
+        // damping. No camera rotation follows a single noisy GPX segment.
+        let velocity = running ? max(0, speed / 3.6) : 0
+        let behind = max(14, min(45, velocity * 1.1))
+        let aheadDistance = max(55, min(135, 45 + velocity * 3.0))
+        let rear = coordinateAtDistance(max(0, along - behind)) ?? p
+        let ahead = coordinateAtDistance(min(total, along + aheadDistance)) ?? p
+        let near = coordinateAtDistance(min(total, along + 18)) ?? p
+        let localDirection = meterDistance(p, near) > 2 ? bearing(p, near) : heading
+
         func angleDelta(_ a: Double, _ b: Double) -> Double {
             (b - a + 540).truncatingRemainder(dividingBy: 360) - 180
         }
-        let near = coordinateAtDistance(min(total, along + 15)) ?? p
-        let ahead = coordinateAtDistance(min(total, along + 100)) ?? p
-        let localDirection = meterDistance(p, near) > 2 ? bearing(p, near) : heading
-        let lookDirection = meterDistance(p, ahead) > 8 ? bearing(p, ahead) : localDirection
-        let desired = localDirection + min(65, max(-65, angleDelta(localDirection, lookDirection) * 0.65))
+        // A longer chord lets the camera glide across small bends.
+        let desired = meterDistance(rear, ahead) > 8 ? bearing(rear, ahead) : (cameraHeading ?? localDirection)
         let previous = cameraHeading ?? desired
-        let angularAlpha = 1 - exp(-dt / 0.28)
-        let smooth = (previous + angleDelta(previous, desired) * angularAlpha + 360).truncatingRemainder(dividingBy: 360)
+        let error = angleDelta(previous, desired)
+        let damping = 1 - exp(-dt / 1.05)
+        let maxRotation = 32.0 * dt
+        let change = abs(error) < 1.2 ? 0 : min(maxRotation, max(-maxRotation, error * damping))
+        let smooth = (previous + change + 360).truncatingRemainder(dividingBy: 360)
         cameraHeading = smooth
 
-        // Provide a useful ~100 m forward view at the default zoom. Keep
-        // manual zoom independent of pitch, but widen for sharp bends.
-        let curvature = abs(angleDelta(localDirection, lookDirection))
-        let minimumDistance = 70.0 + min(50.0, curvature * 0.6)
+        let curvature = abs(angleDelta(localDirection, desired))
+        let minimumDistance = 70.0 + min(45.0, curvature * 0.5)
         let requestedDistance = max(minimumDistance, chaseDistance * 4)
-        smoothedZoom += (requestedDistance - smoothedZoom) * (1 - exp(-dt / 0.25))
-        // Always request the flattest near-horizontal view. MapKit itself
-        // clamps the maximum supported pitch depending on camera altitude.
-        let pitch = 89.0
-        // MapKit's centerCoordinate is the actual ground point at the
-        // center of the camera. Rotating heading or changing zoom therefore
-        // preserves the rider's screen anchor without a fake screen overlay.
-        camera = .camera(MapCamera(centerCoordinate: p, distance: smoothedZoom,
-                                   heading: smooth, pitch: pitch))
+        smoothedZoom += (requestedDistance - smoothedZoom) * (1 - exp(-dt / 0.85))
+
+        // Smooth a camera rail independently of the actual rider. A small
+        // forward lead compensates for the translation filter's delay.
+        let lead = min(18, velocity * 0.55)
+        let span = max(9, min(26, velocity * 0.8 + 8))
+        let sampleOffsets = [-span, -span * 0.5, 0, span * 0.5, span]
+        let weights = [1.0, 2.0, 3.0, 2.0, 1.0]
+        var east = 0.0, north = 0.0, weightSum = 0.0
+        let longitudeScale = 111_320 * max(0.01, cos(p.latitude * .pi / 180))
+        for (offset, weight) in zip(sampleOffsets, weights) {
+            if let q = coordinateAtDistance(max(0, min(total, along + lead + offset))) {
+                let longitudeDelta = (q.longitude - p.longitude + 540).truncatingRemainder(dividingBy: 360) - 180
+                east += longitudeDelta * longitudeScale * weight
+                north += (q.latitude - p.latitude) * 111_320 * weight
+                weightSum += weight
+            }
+        }
+        if weightSum > 0 { east /= weightSum; north /= weightSum }
+        let target = CLLocationCoordinate2D(latitude: p.latitude + north / 111_320,
+            longitude: (p.longitude + east / longitudeScale + 540).truncatingRemainder(dividingBy: 360) - 180)
+        let oldCenter = smoothedCameraCenter ?? target
+        let positionAlpha = 1 - exp(-dt / 0.65)
+        let longitudeDelta = (target.longitude - oldCenter.longitude + 540).truncatingRemainder(dividingBy: 360) - 180
+        var center = CLLocationCoordinate2D(
+            latitude: oldCenter.latitude + (target.latitude - oldCenter.latitude) * positionAlpha,
+            longitude: (oldCenter.longitude + longitudeDelta * positionAlpha + 540).truncatingRemainder(dividingBy: 360) - 180
+        )
+        // Soft geographic guard. The native map additionally measures the
+        // actual projected screen position against the 25%/75% boundaries.
+        let offset = meterDistance(p, center)
+        let maxOffset = max(5, smoothedZoom * 0.16)
+        if offset > maxOffset {
+            center = projected(p, meters: maxOffset, bearing: bearing(p, center))
+        }
+        smoothedCameraCenter = center
+        // Pitch is fixed inside IndoorFlightMap; no input changes it.
+        flightCamera = IndoorFlightPose(center: center, distance: smoothedZoom, heading: smooth)
     }
     private func projected(_ p: CLLocationCoordinate2D, meters: Double, bearing: Double) -> CLLocationCoordinate2D {
         let angle = bearing * .pi / 180
@@ -1163,7 +1183,7 @@ struct IndoorWorldView: View {
             if !guided {
                 points = []; routeDistances = []; index = 0; carry = 0; accumulated = 0
                 riddenHUD = []; traveledLine = []; freeCoordinate = p; riderPosition = p
-                cameraHeading = nil; cameraLastUpdate = nil
+                cameraHeading = nil; cameraLastUpdate = nil; smoothedCameraCenter = nil; flightCamera = nil
                 pendingTurn = nil; guidedDestination = nil; routeReady = true
                 previewCamera = .region(MKCoordinateRegion(center: p, latitudinalMeters: 250, longitudinalMeters: 250))
                 updateCamera(p)
@@ -1177,7 +1197,7 @@ struct IndoorWorldView: View {
             message = "Fahrradroute wird berechnet …"
             let route = try await cyclingPath(from: p, to: target)
             originalGuidedPath = route; originalProgressIndex = 0; detourHistory = []
-            points = route; index = 0; carry = 0; riddenHUD = []; accumulated = 0; cameraHeading = nil; cameraLastUpdate = nil; resetRoutePanoramas(base: 0)
+            points = route; index = 0; carry = 0; riddenHUD = []; accumulated = 0; cameraHeading = nil; cameraLastUpdate = nil; smoothedCameraCenter = nil; flightCamera = nil; resetRoutePanoramas(base: 0)
             freeCoordinate = route.first; pendingTurn = nil; blinkDirection = 0
             lastPanoramaIndex = -100
             heading = bearing(route[0], route[1])
