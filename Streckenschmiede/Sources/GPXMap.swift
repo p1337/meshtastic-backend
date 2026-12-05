@@ -671,6 +671,39 @@ struct RideGlyphContrast: ViewModifier {
     }
 }
 
+@MainActor
+enum RideHaptics {
+    private static let tapGenerator = UIImpactFeedbackGenerator(style: .light)
+    private static let increaseGenerator = UIImpactFeedbackGenerator(style: .medium)
+    private static let decreaseGenerator = UIImpactFeedbackGenerator(style: .soft)
+    static func tap() {
+        tapGenerator.impactOccurred(intensity: 0.65)
+        tapGenerator.prepare()
+    }
+    static func speedStep(increasing: Bool) {
+        let generator = increasing ? increaseGenerator : decreaseGenerator
+        generator.impactOccurred(intensity: increasing ? 0.85 : 0.45)
+        generator.prepare()
+    }
+}
+
+struct RidePressFeedback: ViewModifier {
+    let pressed: Bool
+    func body(content: Content) -> some View {
+        content.onChange(of: pressed) { _, value in
+            if value { RideHaptics.tap() }
+        }
+    }
+}
+
+struct RideHapticPlainButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .modifier(RidePressFeedback(pressed: configuration.isPressed))
+            .scaleEffect(configuration.isPressed ? 0.96 : 1)
+    }
+}
+
 struct RideGlassButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -678,6 +711,7 @@ struct RideGlassButtonStyle: ButtonStyle {
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
             .modifier(RideClearGlass(shape: RoundedRectangle(cornerRadius: 16, style: .continuous), interactive: true))
+            .modifier(RidePressFeedback(pressed: configuration.isPressed))
             .scaleEffect(configuration.isPressed ? 0.96 : 1)
             .opacity(configuration.isPressed ? 0.78 : 1)
     }
@@ -716,11 +750,11 @@ struct RideGlassToggleStyle: ToggleStyle {
             .frame(width: 58, height: 34)
         }
         .contentShape(Rectangle())
-        .onTapGesture { withAnimation(.easeInOut(duration: 0.15)) { configuration.isOn.toggle() } }
+        .onTapGesture { RideHaptics.tap(); withAnimation(.easeInOut(duration: 0.15)) { configuration.isOn.toggle() } }
         .accessibilityElement(children: .combine)
         .accessibilityValue(configuration.isOn ? "Ein" : "Aus")
         .accessibilityAddTraits(.isButton)
-        .accessibilityAction { configuration.isOn.toggle() }
+        .accessibilityAction { RideHaptics.tap(); configuration.isOn.toggle() }
     }
 }
 
@@ -729,6 +763,7 @@ struct RideGlassSlider: View {
     let bounds: ClosedRange<Double>
     let step: Double
     @Environment(\.isEnabled) private var isEnabled
+    @State private var lastHapticStep: Int?
 
     init(value: Binding<Double>, in bounds: ClosedRange<Double>, step: Double = 0) {
         self._value = value
@@ -774,8 +809,13 @@ struct RideGlassSlider: View {
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0).onChanged { event in
                 guard isEnabled else { return }
-                setFraction(Double((event.location.x - 15) / travel))
-            })
+                let position = Double((event.location.x - 15) / travel)
+                setFraction(position)
+                let tick = Int((fraction * 20).rounded())
+                if lastHapticStep == nil { RideHaptics.tap() }
+                else if lastHapticStep != tick { RideHaptics.speedStep(increasing: tick > (lastHapticStep ?? tick)) }
+                lastHapticStep = tick
+            }.onEnded { _ in lastHapticStep = nil })
         }
         .frame(height: 44)
         .opacity(isEnabled ? 1 : 0.45)
