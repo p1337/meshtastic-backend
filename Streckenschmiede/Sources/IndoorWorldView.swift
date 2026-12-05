@@ -33,6 +33,16 @@ struct IndoorWorldView: View {
     @State private var fullscreen = false
     @State private var pendingTurn: Double?
     @State private var panoramaTask: Task<Void, Never>?
+    @State private var preloadTask: Task<Void, Never>?
+    @State private var panoramaGeneration = UUID()
+    @State private var panoramaCache: [Int: UIImage] = [:]
+    @State private var unavailableSlots: Set<Int> = []
+    @State private var currentSlot = 0
+    @State private var routeBaseMeters = 0.0
+    @State private var routeDistances: [Double] = []
+    @State private var lastPresentedSlot: Int?
+    private let panoramaSpacing = 30.0
+    private let panoramaHorizon = 10
     @State private var miniCamera: MapCameraPosition = .automatic
     @State private var panoramaImage: UIImage?
     @State private var previousPanorama: UIImage?
@@ -83,7 +93,7 @@ struct IndoorWorldView: View {
             }
             Button(running ? "Pause" : "Fahrt starten") {
                 running.toggle()
-                if running { fullscreen = true }
+                if running { fullscreen = true; if let p = riderPosition ?? current { requestPanorama(p) } }
                 else { player?.pause() }
             }.buttonStyle(.borderedProminent).disabled(current == nil || routing || (mode == .video && player == nil) || (mode == .free && points.count < 2))
             Text(message).font(.caption).foregroundStyle(.secondary)
@@ -116,6 +126,9 @@ struct IndoorWorldView: View {
                                 Text(String(format: "%.1f km/h", speed)).font(.title.bold().monospacedDigit())
                                 Text(String(format: "%.2f km", accumulated / 1000))
                                 if demo { Text("DEMO").font(.caption.bold()).foregroundStyle(.orange) }
+                                if mode != .video && (visualMode == .automatic || visualMode == .panorama) {
+                                    Text("Puffer: \(panoramaCache.keys.filter { $0 > currentSlot }.count)/10").font(.caption2)
+                                }
                             }.padding(12).background(.black.opacity(0.75), in: RoundedRectangle(cornerRadius: 16))
                             Spacer()
                             if mode != .video {
@@ -127,7 +140,7 @@ struct IndoorWorldView: View {
                                     Image(systemName: "map").padding(16).background(.black.opacity(0.75), in: Circle())
                                 }
                             }
-                            Button { fullscreen = false; running = false; player?.pause() } label: {
+                            Button { fullscreen = false; running = false; player?.pause(); resetPanoramaBuffer() } label: {
                                 Image(systemName: "xmark").padding(16).background(.black.opacity(0.75), in: Circle())
                             }
                         }
@@ -167,7 +180,7 @@ struct IndoorWorldView: View {
                 defer { if access { url.stopAccessingSecurityScopedResource() } }
                 let doc = try RideRouteFileLoader.loadDocument(url)
                 points = doc.primaryRoutePoints.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }
-                index = 0; carry = 0; accumulated = 0; running = false; lastPanoramaIndex = -100; message = ""; scene = nil; panoramaImage = nil
+                index = 0; carry = 0; accumulated = 0; running = false; lastPanoramaIndex = -100; message = ""; resetRoutePanoramas(base: 0)
                 if let p = current { updateCamera(p); miniCamera = .rect(MKPolyline(coordinates: points, count: points.count).boundingMapRect); requestPanorama(p) }
             } catch { message = error.localizedDescription }
         }
@@ -183,9 +196,10 @@ struct IndoorWorldView: View {
         }
         .onReceive(tick) { _ in advance() }
         .onChange(of: visualMode) { _, _ in
-            if let p = current { updateCamera(p); requestPanorama(p) }
+            resetPanoramaBuffer()
+            if let p = riderPosition ?? current { updateCamera(p); requestPanorama(p) }
         }
-        .onDisappear { if !fullscreen { running = false; player?.pause(); panoramaTask?.cancel(); videoURL?.stopAccessingSecurityScopedResource() } }
+        .onDisappear { if !fullscreen { running = false; player?.pause(); resetPanoramaBuffer(); videoURL?.stopAccessingSecurityScopedResource() } }
     }
     @ViewBuilder private var rideSurface: some View {
         if mode == .video, let player {
@@ -270,10 +284,98 @@ struct IndoorWorldView: View {
             Button { demoSpeed = min(80, demoSpeed + 5) } label: { Image(systemName: "plus").frame(minWidth: 44, minHeight: 44) }
         }.buttonStyle(.bordered)
     }
+    private func resetPanoramaBuffer() {
+        panoramaGeneration = UUID()
+        panoramaTask?.cancel()
+        preloadTask?.cancel()
+        panoramaTask = nil
+        preloadTask = nil
+        panoramaCache.removeAll()
+        unavailableSlots.removeAll()
+        lastPresentedSlot = nil
+        panoramaImage = nil
+        previousPanorama = nil
+    }
+    private func resetRoutePanoramas(base: Double) {
+        resetPanoramaBuffer()
+        routeBaseMeters = base
+        currentSlot = 0
+        routeDistances = []
+        var total = 0.0
+        for i in points.indices {
+            if i > 0 {
+                let a = points[i - 1], b = points[i]
+                total += CLLocation(latitude: a.latitude, longitude: a.longitude)
+                    .distance(from: CLLocation(latitude: b.latitude, longitude: b.longitude))
+            }
+            routeDistances.append(total)
+        }
+    }
+    private func coordinateAtDistance(_ distance: Double) -> CLLocationCoordinate2D? {
+        guard points.count == routeDistances.count, let total = routeDistances.last,
+              distance >= 0, distance <= total else { return nil }
+        guard let end = routeDistances.firstIndex(where: { $0 >= distance }) else { return nil }
+        if end == 0 { return points.first }
+        let start = end - 1
+        let span = routeDistances[end] - routeDistances[start]
+        let t = span > 0 ? (distance - routeDistances[start]) / span : 0
+        let a = points[start], b = points[end]
+        return CLLocationCoordinate2D(latitude: a.latitude + (b.latitude - a.latitude) * t,
+                                      longitude: a.longitude + (b.longitude - a.longitude) * t)
+    }
     private func requestPanorama(_ p: CLLocationCoordinate2D) {
-        guard visualMode == .automatic || visualMode == .panorama else { panoramaTask?.cancel(); panoramaTask = nil; return }
-        guard panoramaTask == nil else { return }
-        panoramaTask = Task { await panorama(p); panoramaTask = nil }
+        guard mode != .video, fullscreen || running,
+              visualMode == .automatic || visualMode == .panorama else { return }
+        let slot = max(0, Int((accumulated - routeBaseMeters) / panoramaSpacing))
+        currentSlot = slot
+        panoramaCache = panoramaCache.filter { $0.key >= slot && $0.key <= slot + panoramaHorizon }
+        unavailableSlots = unavailableSlots.filter { $0 >= slot && $0 <= slot + panoramaHorizon }
+        if let image = panoramaCache[slot], lastPresentedSlot != slot {
+            presentPanorama(image, slot: slot)
+        } else if unavailableSlots.contains(slot), visualMode == .automatic {
+            panoramaImage = nil
+            previousPanorama = nil
+        }
+        let generation = panoramaGeneration
+        // Current image has priority; at most one current request plus one sequential preloader.
+        if panoramaCache[slot] == nil, !unavailableSlots.contains(slot), panoramaTask == nil {
+            panoramaTask = Task { @MainActor in
+                let image = await loadPanorama(coordinateAtDistance(Double(slot) * panoramaSpacing) ?? p)
+                guard !Task.isCancelled, panoramaGeneration == generation else { return }
+                panoramaTask = nil
+                guard slot >= currentSlot, slot <= currentSlot + panoramaHorizon else { return }
+                if let image {
+                    panoramaCache[slot] = image
+                    if slot == currentSlot { presentPanorama(image, slot: slot) }
+                } else {
+                    unavailableSlots.insert(slot)
+                    if slot == currentSlot && visualMode == .automatic {
+                        panoramaImage = nil
+                        previousPanorama = nil
+                    }
+                }
+            }
+        }
+        guard preloadTask == nil else { return }
+        preloadTask = Task { @MainActor in
+            defer { if panoramaGeneration == generation { preloadTask = nil } }
+            for next in (slot + 1)...(slot + panoramaHorizon) {
+                guard !Task.isCancelled, panoramaGeneration == generation else { return }
+                guard next > currentSlot, next <= currentSlot + panoramaHorizon,
+                      panoramaCache[next] == nil, !unavailableSlots.contains(next),
+                      let coordinate = coordinateAtDistance(Double(next) * panoramaSpacing) else { continue }
+                let image = await loadPanorama(coordinate)
+                guard !Task.isCancelled, panoramaGeneration == generation else { return }
+                if next >= currentSlot, next <= currentSlot + panoramaHorizon {
+                    if let image {
+                        panoramaCache[next] = image
+                        if next == currentSlot { presentPanorama(image, slot: next) }
+                    } else { unavailableSlots.insert(next) }
+                }
+                // Yield between requests rather than flooding the Apple service.
+                try? await Task.sleep(nanoseconds: 300_000_000)
+            }
+        }
     }
     private func bearing(_ a: CLLocationCoordinate2D, _ b: CLLocationCoordinate2D) -> Double {
         let lat1 = a.latitude * .pi / 180, lat2 = b.latitude * .pi / 180
@@ -301,26 +403,29 @@ struct IndoorWorldView: View {
         return CLLocationCoordinate2D(latitude: p.latitude + meters * cos(angle) / 111320,
             longitude: p.longitude + meters * sin(angle) / (111320 * max(0.01, cos(p.latitude * .pi / 180))))
     }
-    private func panorama(_ p: CLLocationCoordinate2D) async {
-        guard mode != .video else { return }
+    @MainActor private func loadPanorama(_ p: CLLocationCoordinate2D) async -> UIImage? {
         let request = MKLookAroundSceneRequest(coordinate: p)
-        let next = try? await request.scene
-        guard !Task.isCancelled else { return }
-        guard let next else { if visualMode == .automatic { panoramaImage = nil }; return }
+        guard let next = try? await request.scene, !Task.isCancelled else { return nil }
         let options = MKLookAroundSnapshotter.Options()
         options.size = CGSize(width: 1280, height: 720)
-        guard let snapshot = try? await MKLookAroundSnapshotter(scene: next, options: options).snapshot, !Task.isCancelled else { return }
+        guard let snapshot = try? await MKLookAroundSnapshotter(scene: next, options: options).snapshot,
+              !Task.isCancelled else { return nil }
+        return snapshot.image
+    }
+    private func presentPanorama(_ image: UIImage, slot: Int) {
+        guard lastPresentedSlot != slot else { return }
+        lastPresentedSlot = slot
         if let old = panoramaImage {
             previousPanorama = old
             panoramaBlend = 0
             panoramaZoom = 1
-            panoramaImage = snapshot.image
+            panoramaImage = image
             withAnimation(.easeInOut(duration: 0.35)) {
                 panoramaZoom = 1.18
                 panoramaBlend = 1
             }
         } else {
-            panoramaImage = snapshot.image
+            panoramaImage = image
             panoramaBlend = 1
         }
     }
@@ -356,7 +461,7 @@ struct IndoorWorldView: View {
             if guided { target = try await searchCoordinate(destinationQuery) }
             else { target = projected(p, meters: 350, bearing: heading) }
             let route = try await cyclingPath(from: p, to: target)
-            points = route; index = 0; carry = 0; riddenHUD = []; accumulated = 0
+            points = route; index = 0; carry = 0; riddenHUD = []; accumulated = 0; resetRoutePanoramas(base: 0)
             freeCoordinate = route.first; pendingTurn = nil; blinkDirection = 0
             lastPanoramaIndex = -100
             heading = bearing(route[0], route[1])
@@ -377,7 +482,7 @@ struct IndoorWorldView: View {
                 let firstBearing = bearing(route[0], route[1])
                 let difference = (firstBearing - heading + 540).truncatingRemainder(dividingBy: 360) - 180
                 guard abs(difference) < 120 else { running = false; message = "Keine passende Weiterfahrt"; return }
-                points = route; index = 0; carry = 0
+                points = route; index = 0; carry = 0; resetRoutePanoramas(base: accumulated)
                 roadOptions = [route]
                 if desired != nil { pendingTurn = nil; blinkDirection = 0; blinkUntil = .distantPast }
                 message = ""
@@ -408,7 +513,7 @@ struct IndoorWorldView: View {
                     position = CLLocationCoordinate2D(latitude: p.latitude + (b.latitude - p.latitude) * fraction, longitude: p.longitude + (b.longitude - p.longitude) * fraction)
                 }
                 updateCamera(position)
-                if Int(accumulated / 30) > lastPanoramaIndex { lastPanoramaIndex = Int(accumulated / 30); requestPanorama(position) }
+                requestPanorama(position)
             }
             if index + 1 >= points.count {
                 if mode == .free && !guided, let p = points.last { extendRoad(from: p) }
