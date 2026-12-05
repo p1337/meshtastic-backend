@@ -247,6 +247,7 @@ struct IndoorWorldView: View {
                 .onChange(of: text.wrappedValue) { _, value in
                     let chosen = start ? selectedStart : selectedEnd
                     if let chosen, value == IndoorAddressSearch.label(chosen) { return }
+                    if start, splitRouteQuery(value) { return }
                     if start { selectedStart = nil } else { selectedEnd = nil }
                     invalidateRoute()
                     if addressFocus == field { search.update(value) }
@@ -280,6 +281,27 @@ struct IndoorWorldView: View {
             }
         }
     }
+    // Recognize a standalone German route separator, including pasted routes.
+    // Wait for whitespace after "nach" so typing "Nachbarstraße" is unaffected.
+    @discardableResult
+    private func splitRouteQuery(_ value: String) -> Bool {
+        guard let separator = value.range(of: #"\s+nach\s+"#, options: [.regularExpression, .caseInsensitive]) else { return false }
+        let origin = String(value[..<separator.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !origin.isEmpty else { return false }
+        let destination = String(value[separator.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
+        selectedStart = nil
+        selectedEnd = nil
+        invalidateRoute()
+        guided = true
+        query = origin
+        destinationQuery = destination
+        startSearch.clear()
+        endSearch.clear()
+        addressFocus = .end
+        if !destination.isEmpty { endSearch.update(destination) }
+        return true
+    }
+
     private func invalidateRoute() {
         guard mode == .free else { return }
         routeReady = false
