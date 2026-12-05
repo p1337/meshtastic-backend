@@ -14,6 +14,13 @@ struct IndoorWorldView: View {
     enum VisualMode: String, CaseIterable { case automatic = "Automatisch", aerial3D = "3D-Luftbild", panorama = "Look Around" }
     @State private var visualMode: VisualMode = .aerial3D
     @State private var points: [CLLocationCoordinate2D] = []
+    private struct NativeDirectionsLine {
+        let coordinates: [CLLocationCoordinate2D]
+        let polyline: MKPolyline
+    }
+    @State private var nativeDirectionsLines: [NativeDirectionsLine] = []
+    @State private var terrainRoute: MKPolyline?
+    @State private var terrainRouteUnits: [CGFloat] = []
     @State private var flightCamera: IndoorFlightPose?
     @State private var smoothedCameraCenter: CLLocationCoordinate2D?
     @State private var scene: MKLookAroundScene?
@@ -212,6 +219,7 @@ struct IndoorWorldView: View {
     private func loadIndoorRoute(_ url: URL) throws {
         let doc = try RideRouteFileLoader.loadDocument(url)
         stopLocalRoadTasks()
+        nativeDirectionsLines = []
         points = doc.primaryRoutePoints.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }
         originalGuidedPath = points; originalProgressIndex = 0; detourHistory = []
         index = 0; carry = 0; accumulated = 0; running = false; lastPanoramaIndex = -100; message = ""; routeError = false; riderPosition = nil
@@ -361,6 +369,7 @@ struct IndoorWorldView: View {
         if !fullscreen { stopLocalRoadTasks() }
         routeReady = false
         points = []
+        terrainRoute = nil; terrainRouteUnits = []; nativeDirectionsLines = []
         freeCoordinate = nil
         guidedDestination = nil
         riderPosition = nil
@@ -507,36 +516,45 @@ struct IndoorWorldView: View {
         }
     }
 
-    // The marker and route are projected by the same native map camera and
-    // drawn exactly once, above all photogrammetry geometry.
+    // A native map route uses MapKit's own terrain renderer. Keep its object
+    // stable while riding; only the progress color changes.
     private var indoorGroundMap: some View {
         IndoorFlightMap(pose: flightCamera,
                         rider: riderPosition ?? current,
                         riderHeading: heading,
-                        future: visibleFutureCoordinates,
-                        past: visiblePastCoordinates,
+                        route: terrainRoute,
+                        routeProgress: terrainProgress,
                         freeRide: mode == .free && !guided)
             .allowsHitTesting(false)
     }
 
-    private var visibleFutureCoordinates: [CLLocationCoordinate2D] {
-        guard let p = riderPosition ?? current,
-              index + 1 < points.count else { return [] }
-        let horizon = max(350, min(30_000, smoothedZoom * 8))
-        var line = [p]
-        var length = 0.0
-        for q in points.dropFirst(index + 1) {
-            if let last = line.last { length += meterDistance(last, q) }
-            line.append(q)
-            if length >= horizon || line.count >= 2500 { break }
-        }
-        return line
+    private var terrainProgress: CGFloat {
+        guard terrainRouteUnits.count == points.count, points.count > 1,
+              terrainRouteUnits.indices.contains(index) else { return 0 }
+        if index + 1 >= points.count { return 1 }
+        let length = routeDistances.indices.contains(index + 1) ?
+            routeDistances[index + 1] - routeDistances[index] : 0
+        let t = CGFloat(length > 0 ? min(1, max(0, carry / length)) : 0)
+        return terrainRouteUnits[index] +
+            (terrainRouteUnits[index + 1] - terrainRouteUnits[index]) * t
     }
 
-    private var visiblePastCoordinates: [CLLocationCoordinate2D] {
-        guard mode != .free || guided, let p = riderPosition ?? current,
-              !traveledLine.isEmpty else { return [] }
-        return traveledLine + [p]
+    private func rebuildTerrainRoute() {
+        guard points.count > 1 else {
+            terrainRoute = nil; terrainRouteUnits = []; return
+        }
+        // Only reuse an original Directions object when its full geometry
+        // matches the simulation route. Never silently reroute a GPX track.
+        let original = nativeDirectionsLines.last { candidate in
+            candidate.coordinates.count == points.count &&
+            zip(candidate.coordinates, points).allSatisfy { pair in
+                abs(pair.0.latitude - pair.1.latitude) < 0.00000001 &&
+                abs(pair.0.longitude - pair.1.longitude) < 0.00000001
+            }
+        }
+        let line = original?.polyline ?? MKPolyline(coordinates: points, count: points.count)
+        terrainRoute = line
+        terrainRouteUnits = line.locations(at: IndexSet(integersIn: 0..<line.pointCount))
     }
 
     @State private var riddenHUD: [CLLocationCoordinate2D] = []
@@ -938,6 +956,7 @@ struct IndoorWorldView: View {
     }
     private func resetRoutePanoramas(base: Double) {
         resetPanoramaBuffer()
+        rebuildTerrainRoute()
         routeBaseMeters = base
         currentSlot = 0
         routeDistances = []
@@ -1170,6 +1189,10 @@ struct IndoorWorldView: View {
         guard let line = response.routes.first?.polyline, line.pointCount > 1 else { throw URLError(.resourceUnavailable) }
         var result = Array(repeating: CLLocationCoordinate2D(), count: line.pointCount)
         line.getCoordinates(&result, range: NSRange(location: 0, length: line.pointCount))
+        // Preserve the actual Directions polyline. Copying its lat/lon points
+        // into a new MKPolyline discards Apple's terrain-aware route data.
+        nativeDirectionsLines.append(NativeDirectionsLine(coordinates: result, polyline: line))
+        if nativeDirectionsLines.count > 16 { nativeDirectionsLines.removeFirst(nativeDirectionsLines.count - 16) }
         return result
     }
     private func findStart() async {
@@ -1206,7 +1229,7 @@ struct IndoorWorldView: View {
             routeReady = true
             refreshRoadNetwork(at: route[0], allowBeforeStart: true)
             message = "Route berechnet. Du kannst jetzt losfahren."
-        } catch { points = []; freeCoordinate = nil; riderPosition = nil; routeReady = false; routeError = true; message = "Route nicht verfügbar: " + error.localizedDescription }
+        } catch { points = []; terrainRoute = nil; terrainRouteUnits = []; freeCoordinate = nil; riderPosition = nil; routeReady = false; routeError = true; message = "Route nicht verfügbar: " + error.localizedDescription }
     }
     private func fitPreview() {
         guard points.count > 1 else { return }
