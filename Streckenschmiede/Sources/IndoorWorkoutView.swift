@@ -475,7 +475,7 @@ struct IndoorWorkoutSessionView: View {
                 Label("Training starten", systemImage: "play.fill")
                     .frame(maxWidth: .infinity, minHeight: 44)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(RideGlassButtonStyle())
             .tint(.orange)
         case .running:
             HStack {
@@ -511,7 +511,7 @@ struct IndoorWorkoutSessionView: View {
                 Label("Training erneut starten", systemImage: "arrow.counterclockwise")
                     .frame(maxWidth: .infinity, minHeight: 44)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(RideGlassButtonStyle())
             .tint(.orange)
         }
     }
@@ -529,7 +529,7 @@ struct IndoorWorkoutSessionView: View {
             }
             .frame(maxWidth: .infinity, minHeight: 52)
         }
-        .buttonStyle(.bordered)
+        .buttonStyle(RideGlassButtonStyle())
         .tint(destructive ? .red : .orange)
     }
 
