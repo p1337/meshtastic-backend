@@ -582,7 +582,7 @@ private struct RoutePlannerPreview: View {
                                 .overlay(Circle().stroke(.white, lineWidth: 2))
                                 .shadow(color: .black.opacity(0.6), radius: 5, y: 2)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(RideHapticPlainButtonStyle())
                         .accessibilityLabel("Route \(route.id + 1) auswählen")
                     }
                 }
