@@ -41,7 +41,11 @@ struct IndoorWorldView: View {
     @State private var running = false
     @State private var demo = false
     @State private var demoSpeed = 20.0
-    @State private var demoHighlights: [DemoKey: UUID] = [:]
+    @State private var chaseDistance = 9.0
+    @State private var cameraHeading: Double?
+    @State private var lastTick: Date?
+    @State private var traveledLine: [CLLocationCoordinate2D] = []
+    @State private var lastLineIndex = -1
     private enum DemoKey: Hashable { case left, right, up, down, minus, plus }
     @State private var fullscreen = false
     @State private var pendingTurn: Double?
@@ -68,7 +72,7 @@ struct IndoorWorldView: View {
     @State private var lastPanoramaIndex = -100
     @State private var heading = 0.0
     @State private var freeCoordinate: CLLocationCoordinate2D?
-    private let tick = Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()
+    private let tick = Timer.publish(every: 1.0 / 30.0, on: .main, in: .common).autoconnect()
     private var speed: Double {
         if demo { return demoSpeed }
         guard let id = sensors.trainerDeviceID,
@@ -142,7 +146,7 @@ struct IndoorWorldView: View {
                 catch { message = error.localizedDescription; routeError = true }
             }
         }
-        .onReceive(tick) { _ in advance() }
+        .onReceive(tick) { now in advance(now: now) }
         .onReceive(sensors.indoorClickEvents) { button in
             guard demo, fullscreen else { return }
             switch button {
@@ -165,6 +169,7 @@ struct IndoorWorldView: View {
         points = doc.primaryRoutePoints.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }
         index = 0; carry = 0; accumulated = 0; running = false; lastPanoramaIndex = -100; message = ""; routeError = false; riderPosition = nil
         resetRoutePanoramas(base: 0)
+        cameraHeading = nil; traveledLine = []; lastLineIndex = -1
         if let p = current { updateCamera(p); fitPreview(); requestPanorama(p) }
     }
     private var addressSetup: some View {
@@ -364,7 +369,12 @@ struct IndoorWorldView: View {
         } else {
             Map(position: $camera) {
                 if points.count > 1 { MapPolyline(coordinates: points).stroke(.blue, lineWidth: 4) }
-                if let p = riderPosition ?? current, index < points.count { MapPolyline(coordinates: Array(points.prefix(index + 1)) + [p]).stroke(.orange, lineWidth: 4) }
+                if traveledLine.count > 1 { MapPolyline(coordinates: traveledLine).stroke(.orange, lineWidth: 4) }
+                if visualMode != .overhead, let p = riderPosition ?? current {
+                    Annotation("", coordinate: p, anchor: .bottom) {
+                        ChaseRiderBlock().frame(width: 22 * 9 / chaseDistance, height: 38 * 9 / chaseDistance).accessibilityLabel("Fahrradfahrer")
+                    }.annotationTitles(.hidden)
+                }
                 
             }.mapStyle(.imagery(elevation: .realistic))
                 .mapControls { }
@@ -391,8 +401,8 @@ struct IndoorWorldView: View {
                 context.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round))
             }
             if mode != .free || guided {
-                draw(Array(points.dropFirst(max(0, index - 30))), color: .gray, width: 5)
-                draw([position] + Array(points.dropFirst(index + 1)), color: .blue, width: 3)
+                draw(Array(points.dropFirst(max(0, index - 30)).prefix(250)), color: .gray, width: 5)
+                draw([position] + Array(points.dropFirst(index + 1).prefix(250)), color: .blue, width: 3)
                 draw(Array(points.prefix(index + 1).suffix(120)) + [position], color: .orange, width: 3)
             } else {
                 for road in roadOptions { draw(road, color: .gray, width: 5) }
@@ -416,29 +426,24 @@ struct IndoorWorldView: View {
         blinkUntil = Date().addingTimeInterval(2)
     }
     private func pressDemo(_ key: DemoKey) {
-        let stamp = UUID()
-        demoHighlights[key] = stamp
         switch key {
         case .left: signalTurn(-90)
         case .right: signalTurn(90)
         case .minus: demoSpeed = max(0, demoSpeed - 5)
         case .plus: demoSpeed = min(80, demoSpeed + 5)
-        case .up, .down: break
+        case .up: chaseDistance = max(4, chaseDistance * 0.8)
+        case .down: chaseDistance = min(45, chaseDistance * 1.25)
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
-            if demoHighlights[key] == stamp { demoHighlights.removeValue(forKey: key) }
-        }
+        if key == .up || key == .down, let p = riderPosition ?? current { updateCamera(p) }
     }
     private func demoKey(_ key: DemoKey, symbol: String, color: Color, label: String) -> some View {
-        let active = demoHighlights[key] != nil
         return Button { pressDemo(key) } label: {
             Image(systemName: symbol)
                 .font(.system(size: 17, weight: .heavy))
-                .foregroundStyle(active ? Color.white : color)
+                .foregroundStyle(color)
                 .frame(width: 40, height: 40)
-                .background(active ? color : color.opacity(0.18), in: Circle())
-                .overlay(Circle().strokeBorder(color.opacity(active ? 1 : 0.6), lineWidth: 1))
-                .shadow(color: active ? color : .clear, radius: 8)
+                .background(color.opacity(0.12), in: Circle())
+                .overlay(Circle().strokeBorder(color.opacity(0.5), lineWidth: 1))
                 .frame(width: 46, height: 46)
                 .contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityLabel(label)
@@ -447,13 +452,13 @@ struct IndoorWorldView: View {
         VStack(spacing: 0) {
             Text(String(format: "%.0f km/h", demoSpeed))
                 .font(.caption.bold().monospacedDigit())
-            demoKey(.up, symbol: "chevron.up", color: .cyan, label: "Hoch – unbelegt")
+            demoKey(.up, symbol: "chevron.up", color: .cyan, label: "Näher heranzoomen")
             HStack(spacing: 0) {
                 demoKey(.left, symbol: "chevron.left", color: .orange, label: "Links abbiegen")
                 Spacer().frame(width: 20)
                 demoKey(.right, symbol: "chevron.right", color: .green, label: "Rechts abbiegen")
             }
-            demoKey(.down, symbol: "chevron.down", color: .pink, label: "Runter – unbelegt")
+            demoKey(.down, symbol: "chevron.down", color: .pink, label: "Weiter herauszoomen")
             HStack(spacing: 12) {
                 demoKey(.minus, symbol: "minus", color: .white, label: "Langsamer")
                 demoKey(.plus, symbol: "plus", color: .white, label: "Schneller")
@@ -572,14 +577,23 @@ struct IndoorWorldView: View {
             } else { riddenHUD.append(p) }
             if riddenHUD.count > 300 { riddenHUD.removeFirst(riddenHUD.count - 300) }
         }
+        let along = (routeDistances.indices.contains(index) ? routeDistances[index] : 0) + carry
+        let aheadDistance = max(12, min(45, speed / 3.6 * 2.2))
+        let targetDistance = min(routeDistances.last ?? along, along + aheadDistance)
+        let ahead = coordinateAtDistance(targetDistance)
+        let desired = ahead.map { bearing(p, $0) } ?? heading
+        let previous = cameraHeading ?? desired
+        let delta = (desired - previous + 540).truncatingRemainder(dividingBy: 360) - 180
+        let smooth = previous + delta * 0.14
+        cameraHeading = smooth
         if visualMode == .overhead {
-            let next = MapCamera(centerCoordinate: p, distance: 500, heading: heading, pitch: 0)
-            withAnimation(.linear(duration: 0.1)) { camera = .camera(next) }
+            camera = .camera(MapCamera(centerCoordinate: p, distance: chaseDistance * 22, heading: smooth, pitch: 0))
         } else {
-            // Request a rider-eye camera looking ahead, rather than a tilted aerial orbit.
-            let target = projected(p, meters: 100, bearing: heading)
-            let eye = MKMapCamera(lookingAtCenter: target, fromEyeCoordinate: p, eyeAltitude: 1.7)
-            withAnimation(.linear(duration: 0.1)) { camera = .camera(MapCamera(eye)) }
+            // Chase camera: eye behind the rider, looking beyond it along the route.
+            let eyePosition = projected(p, meters: -chaseDistance, bearing: smooth)
+            let target = projected(p, meters: 18, bearing: smooth)
+            let eye = MKMapCamera(lookingAtCenter: target, fromEyeCoordinate: eyePosition, eyeAltitude: max(2.5, chaseDistance * 0.36))
+            camera = .camera(MapCamera(eye))
         }
     }
     private func projected(_ p: CLLocationCoordinate2D, meters: Double, bearing: Double) -> CLLocationCoordinate2D {
@@ -684,9 +698,11 @@ struct IndoorWorldView: View {
         }
     }
     @State private var carry = 0.0
-    private func advance() {
-        guard running, !routing, speed > 0 else { player?.pause(); return }
-        let step = speed / 36.0
+    private func advance(now: Date) {
+        let dt = min(0.25, max(0, now.timeIntervalSince(lastTick ?? now)))
+        lastTick = now
+        guard running, !routing, speed > 0 else { if player?.rate != 0 { player?.pause() }; return }
+        let step = speed / 3.6 * dt
         accumulated += step
         if mode == .video { player?.rate = Float(min(2, max(0.25, speed / 20))) }
         do {
@@ -696,6 +712,10 @@ struct IndoorWorldView: View {
                 let d = CLLocation(latitude: a.latitude, longitude: a.longitude).distance(from: CLLocation(latitude: b.latitude, longitude: b.longitude))
                 if carry < d { break }
                 carry -= d; index += 1
+            }
+            if index != lastLineIndex {
+                traveledLine = Array(points.prefix(index + 1).suffix(250))
+                lastLineIndex = index
             }
             if index + 1 < points.count { heading = bearing(points[index], points[index + 1]) }
             if let p = current {
@@ -713,6 +733,26 @@ struct IndoorWorldView: View {
                 if mode == .free && !guided, let p = points.last { extendRoad(from: p) }
                 else { running = false; player?.pause(); message = "Streckenende" }
             }
+        }
+    }
+}
+
+// Screen-space stand-in for a black 2 x 2 x 0.5 m rider block.
+// MapKit annotations are not world-space 3D meshes.
+private struct ChaseRiderBlock: View {
+    var body: some View {
+        Canvas { context, size in
+            let w = size.width, h = size.height
+            func face(_ vertices: [CGPoint], _ shade: Color) {
+                guard let first = vertices.first else { return }
+                var path = Path(); path.move(to: first)
+                for v in vertices.dropFirst() { path.addLine(to: v) }
+                path.closeSubpath()
+                context.fill(path, with: .color(shade))
+            }
+            face([.init(x: 0,y: h*0.22),.init(x: w*0.72,y: 0),.init(x: w,y: h*0.15),.init(x: w*0.28,y: h*0.37)], Color(white: 0.20))
+            face([.init(x: 0,y: h*0.22),.init(x: w*0.28,y: h*0.37),.init(x: w*0.28,y: h),.init(x: 0,y: h*0.85)], Color(white: 0.04))
+            face([.init(x: w*0.28,y: h*0.37),.init(x: w,y: h*0.15),.init(x: w,y: h*0.78),.init(x: w*0.28,y: h)], Color(white: 0.10))
         }
     }
 }
