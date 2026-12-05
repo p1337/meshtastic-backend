@@ -48,6 +48,8 @@ struct IndoorWorldView: View {
     @State private var trainerSpeedFactor = 1.0
     @State private var speedDragOrigin: Double?
     @State private var speedDragMoved = false
+    @State private var speedDragOffset: CGFloat = 0
+    @State private var speedDragHapticValue: Int?
     @State private var chaseDistance = 28.0
     @State private var cameraTilt = 6.0
     @State private var smoothedTilt = 6.0
@@ -304,7 +306,7 @@ struct IndoorWorldView: View {
                             Spacer()
                         }.frame(maxWidth: .infinity, alignment: .leading).padding(10)
                             .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
-                    }.buttonStyle(.plain)
+                    }.buttonStyle(RideHapticPlainButtonStyle())
                 }
                 if let error = search.error { Text(error).font(.caption).foregroundStyle(.orange) }
             }
@@ -396,11 +398,11 @@ struct IndoorWorldView: View {
                                     }
                                 } label: {
                                     Image(systemName: "map").font(.system(size: 19, weight: .semibold)).foregroundStyle(.orange).frame(width: 46, height: 46).modifier(RideGlassControl())
-                                }.buttonStyle(.plain)
+                                }.buttonStyle(RideHapticPlainButtonStyle())
                             }
                             Button { cancelDetourSelection(); fullscreen = false; running = false; player?.pause(); resetPanoramaBuffer() } label: {
                                 Image(systemName: "xmark").font(.system(size: 19, weight: .semibold)).foregroundStyle(.orange).frame(width: 46, height: 46).modifier(RideGlassControl())
-                            }.buttonStyle(.plain)
+                            }.buttonStyle(RideHapticPlainButtonStyle())
 
                         }
                         Spacer(minLength: 0)
@@ -419,18 +421,18 @@ struct IndoorWorldView: View {
                                         HStack(spacing: 4) {
                                             Button { changeDetourScale(larger: false) } label: {
                                                 Image(systemName: "minus.magnifyingglass").frame(width: 38, height: 38).modifier(RideGlassControl())
-                                            }.buttonStyle(.plain).accessibilityLabel("Kleinere Umfahrung")
+                                            }.buttonStyle(RideHapticPlainButtonStyle()).accessibilityLabel("Kleinere Umfahrung")
                                             Button { changeDetourScale(larger: true) } label: {
                                                 Image(systemName: "plus.magnifyingglass").frame(width: 38, height: 38).modifier(RideGlassControl())
-                                            }.buttonStyle(.plain).accessibilityLabel("Größere Umfahrung")
+                                            }.buttonStyle(RideHapticPlainButtonStyle()).accessibilityLabel("Größere Umfahrung")
                                         }.foregroundStyle(Color.orange)
                                         HStack(spacing: 4) {
                                             Button { cancelDetourSelection() } label: {
                                                 Image(systemName: "xmark").frame(width: 38, height: 38).modifier(RideGlassControl())
-                                            }.buttonStyle(.plain).accessibilityLabel("Abbrechen")
+                                            }.buttonStyle(RideHapticPlainButtonStyle()).accessibilityLabel("Abbrechen")
                                             Button { confirmDetourSelection() } label: {
                                                 Image(systemName: "checkmark").frame(width: 38, height: 38).modifier(RideGlassControl())
-                                            }.buttonStyle(.plain).accessibilityLabel("Übernehmen")
+                                            }.buttonStyle(RideHapticPlainButtonStyle()).accessibilityLabel("Übernehmen")
                                                 .disabled(detourLoading || detourChoices.isEmpty)
                                         }.foregroundStyle(Color.orange)
                                     }
@@ -678,7 +680,7 @@ struct IndoorWorldView: View {
                 .frame(width: 46, height: 46)
                 .modifier(RideGlassControl())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(RideHapticPlainButtonStyle())
         .accessibilityLabel(label)
     }
 
@@ -688,46 +690,66 @@ struct IndoorWorldView: View {
     }
 
     private var speedPauseControl: some View {
-        HStack(spacing: 7) {
-            Image(systemName: running ? "pause.fill" : "play.fill")
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(Color.orange)
-            Text(String(format: "%.0f km/h", speed))
-                .font(.title.bold().monospacedDigit())
-                .foregroundStyle(.white)
-        }
-        .contentShape(Rectangle())
-        .gesture(DragGesture(minimumDistance: 0)
-            .onChanged { event in
-                if speedDragOrigin == nil {
-                    speedDragOrigin = demoSpeed
+        Text(String(format: "%.0f km/h", speed))
+            .font(.title.bold().monospacedDigit())
+            .foregroundStyle(.white)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .background {
+                if speedDragOrigin != nil || !running {
+                    Capsule()
+                        .fill(Color.white.opacity(speedDragOrigin != nil ? 0.13 : 0.04))
+                        .modifier(RideClearGlass(shape: Capsule()))
+                }
+            }
+            .offset(x: speedDragOffset)
+            .scaleEffect(speedDragOrigin == nil ? 1 : 0.97)
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .global)
+                .onChanged { event in
+                    if speedDragOrigin == nil {
+                        speedDragOrigin = demo ? demoSpeed : trainerSpeedFactor
+                        speedDragMoved = false
+                        speedDragHapticValue = Int(speed.rounded())
+                        RideHaptics.tap()
+                    }
+                    if abs(event.translation.width) > 5 || abs(event.translation.height) > 10 {
+                        speedDragMoved = true
+                    }
+                    guard speedDragMoved, let origin = speedDragOrigin else { return }
+                    speedDragOffset = min(22, max(-22, event.translation.width * 0.22))
+                    if demo {
+                        demoSpeed = min(80, max(0, origin + Double(event.translation.width) / 4))
+                    } else {
+                        trainerSpeedFactor = min(2, max(0.5, origin + Double(event.translation.width) / 200))
+                    }
+                    let next = Int(speed.rounded())
+                    if let previous = speedDragHapticValue, next != previous {
+                        RideHaptics.speedStep(increasing: next > previous)
+                    }
+                    speedDragHapticValue = next
+                }
+                .onEnded { _ in
+                    if !speedDragMoved { toggleRidePlayback() }
+                    speedDragOrigin = nil
                     speedDragMoved = false
-                }
-                if abs(event.translation.width) > 5 {
-                    speedDragMoved = true
-                }
-                if demo, speedDragMoved, let origin = speedDragOrigin {
-                    demoSpeed = min(80, max(0, origin + event.translation.width / 4))
+                    speedDragHapticValue = nil
+                    withAnimation(.spring(response: 0.25, dampingFraction: 0.72)) {
+                        speedDragOffset = 0
+                    }
+                })
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Geschwindigkeit, Pause und Weiter")
+            .accessibilityValue(String(format: "%.0f km/h, %@", speed, running ? "Fahrt läuft" : "Pausiert"))
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { RideHaptics.tap(); toggleRidePlayback() }
+            .accessibilityAdjustableAction { direction in
+                switch direction {
+                case .increment: changeRideSpeed(by: 5); RideHaptics.speedStep(increasing: true)
+                case .decrement: changeRideSpeed(by: -5); RideHaptics.speedStep(increasing: false)
+                @unknown default: break
                 }
             }
-            .onEnded { _ in
-                if !speedDragMoved { toggleRidePlayback() }
-                speedDragOrigin = nil
-                speedDragMoved = false
-            })
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Geschwindigkeit, Pause und Weiter")
-        .accessibilityValue(String(format: "%.1f km/h, %@", speed, running ? "Fahrt läuft" : "Pausiert"))
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction { toggleRidePlayback() }
-        .accessibilityAdjustableAction { direction in
-            guard demo else { return }
-            switch direction {
-            case .increment: demoSpeed = min(80, demoSpeed + 5)
-            case .decrement: demoSpeed = max(0, demoSpeed - 5)
-            @unknown default: break
-            }
-        }
     }
 
     private var demoControls: some View {
