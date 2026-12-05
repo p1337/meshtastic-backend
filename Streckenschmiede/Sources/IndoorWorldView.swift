@@ -15,7 +15,6 @@ struct IndoorWorldView: View {
     @State private var visualMode: VisualMode = .aerial3D
     @State private var points: [CLLocationCoordinate2D] = []
     @State private var camera: MapCameraPosition = .automatic
-    @State private var visibleForwardRoute: [CGPoint?] = []
     @State private var scene: MKLookAroundScene?
     @State private var index = 0
     @State private var message = ""
@@ -405,7 +404,7 @@ struct IndoorWorldView: View {
                                 if mode != .video && (visualMode == .automatic || visualMode == .panorama) {
                                     Text("Puffer: \(panoramaCache.keys.filter { $0 > currentSlot }.count)/10").font(.caption2)
                                 }
-                            }.padding(10).background(.black.opacity(0.94), in: RoundedRectangle(cornerRadius: 16))
+                            }.padding(10).background(.black.opacity(0.30), in: RoundedRectangle(cornerRadius: 16))
                                 .layoutPriority(1)
                             Spacer(minLength: 4)
                             if mode != .video {
@@ -497,102 +496,55 @@ struct IndoorWorldView: View {
                 }.clipped()
             }
         } else {
-            MapReader { proxy in
-                Map(position: $camera) {
-                if (mode != .free || guided), let p = riderPosition ?? current, index + 1 < points.count {
-                    MapPolyline(coordinates: [p] + Array(points.dropFirst(index + 1))).stroke(.blue, lineWidth: 5).mapOverlayLevel(level: .aboveLabels)
-                }
-                if mode == .free && !guided, let p = riderPosition ?? current, index + 1 < points.count {
-                    MapPolyline(coordinates: [p] + Array(points.dropFirst(index + 1))).stroke(.cyan, lineWidth: 5).mapOverlayLevel(level: .aboveLabels)
-                }
-                if (mode != .free || guided), let p = riderPosition ?? current, !traveledLine.isEmpty {
-                    MapPolyline(coordinates: traveledLine + [p]).stroke(.orange, lineWidth: 4)
-                }
-                if let p = riderPosition ?? current {
-                    Annotation("", coordinate: p, anchor: .center) {
-                        ZStack {
-                            Circle().fill(Color.black.opacity(0.90))
-                            Circle().strokeBorder(Color.white, lineWidth: 2)
-                            Image(systemName: "location.north.fill")
-                                .font(.system(size: 23, weight: .heavy))
-                                .foregroundStyle(Color.orange)
-                                .rotationEffect(.degrees(heading - (cameraHeading ?? heading)))
-                        }
-                        .frame(width: 42, height: 42)
-                        .accessibilityLabel("Fahrradposition")
-                    }.annotationTitles(.hidden)
-                }
-                
-            }.mapStyle(.imagery(elevation: .realistic))
-                .mapControls { }
-                .onMapCameraChange(frequency: .continuous) { _ in
-                    updateForwardProjection(using: proxy)
-                }
-                .onChange(of: accumulated) { _, _ in
-                    updateForwardProjection(using: proxy)
-                }
-                .onAppear { updateForwardProjection(using: proxy) }
-                .overlay {
-                    forwardRouteVisibilityLayer
-                        .allowsHitTesting(false)
-                }
-                .coordinateSpace(name: "indoorRouteMap")
-                .allowsHitTesting(false)
-            }
-        }
-    }
-    // MapKit polylines have no public altitude offset. This additional line
-    // uses MapKit's own geographic projection, not a fixed HUD position.
-    // Only the forward section is drawn over terrain; the rider remains
-    // a native map annotation at its actual simulated coordinate.
-    private func updateForwardProjection(using proxy: MapProxy) {
-        guard let rider = riderPosition ?? current,
-              let total = routeDistances.last,
-              routeDistances.indices.contains(index) else {
-            visibleForwardRoute = []
-            return
-        }
-        let along = min(total, routeDistances[index] + max(0, carry))
-        let limit = min(total, along + 100)
-        guard limit > along else { visibleForwardRoute = []; return }
-        var coordinates = [rider]
-        // Include original vertices so sharp corners are not cut off.
-        for i in (index + 1)..<routeDistances.count {
-            if routeDistances[i] >= limit { break }
-            coordinates.append(points[i])
-        }
-        if let end = coordinateAtDistance(limit) { coordinates.append(end) }
-        let sampled = sampledRoad(coordinates, spacing: 3)
-        visibleForwardRoute = sampled.map { coordinate in
-            guard let p = proxy.convert(coordinate, to: .named("indoorRouteMap")),
-                  p.x.isFinite, p.y.isFinite else { return nil }
-            return p
+            indoorGroundMap
         }
     }
 
-    private var forwardRouteVisibilityLayer: some View {
-        GeometryReader { geo in
-            Path { path in
-                var previous: CGPoint?
-                let margin = max(geo.size.width, geo.size.height)
-                let validBounds = CGRect(origin: .zero, size: geo.size).insetBy(dx: -margin, dy: -margin)
-                for sample in visibleForwardRoute {
-                    guard let point = sample, validBounds.contains(point) else {
-                        previous = nil; continue
-                    }
-                    if let last = previous,
-                       hypot(last.x - point.x, last.y - point.y) < margin {
-                        path.addLine(to: point)
-                    } else { path.move(to: point) }
-                    previous = point
+    // One map-native route rendering path. No second projected screen line.
+    private var indoorGroundMap: some View {
+        Map(position: $camera) {
+            if let p = riderPosition ?? current {
+                if index + 1 < points.count {
+                    MapPolyline(coordinates: [p] + Array(points.dropFirst(index + 1)))
+                        .stroke(mode == .free && !guided ? Color.cyan : Color.blue, style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
+                        .mapOverlayLevel(level: .aboveRoads)
                 }
+                if (mode != .free || guided), !traveledLine.isEmpty {
+                    MapPolyline(coordinates: traveledLine + [p])
+                        .stroke(Color.orange, style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
+                        .mapOverlayLevel(level: .aboveRoads)
+                }
+                // A ground overlay uses the same geographic point and map
+                // rendering layer as the road. It is not a floating annotation
+                // that the camera can place in front of a bridge or building.
+                MapCircle(center: p, radius: groundMarkerRadius + 0.35)
+                    .foregroundStyle(Color.white)
+                    .mapOverlayLevel(level: .aboveRoads)
+                MapCircle(center: p, radius: groundMarkerRadius)
+                    .foregroundStyle(Color.black.opacity(0.96))
+                    .mapOverlayLevel(level: .aboveRoads)
+                MapPolygon(coordinates: groundRiderArrow(at: p))
+                    .foregroundStyle(Color.orange)
+                    .mapOverlayLevel(level: .aboveRoads)
             }
-            .stroke(mode == .free && !guided ? Color.cyan : Color.blue,
-                    style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
-            .opacity(0.9)
         }
-        .clipped()
-        .accessibilityHidden(true)
+        .mapStyle(.imagery(elevation: .realistic))
+        .mapControls { }
+        .allowsHitTesting(false)
+    }
+
+    private var groundMarkerRadius: Double {
+        min(7, max(2.4, smoothedZoom * 0.025))
+    }
+
+    private func groundRiderArrow(at p: CLLocationCoordinate2D) -> [CLLocationCoordinate2D] {
+        let r = groundMarkerRadius
+        let direction = heading
+        let tip = projected(p, meters: r * 0.77, bearing: direction)
+        let left = projected(p, meters: r * 0.70, bearing: direction - 140)
+        let notch = projected(p, meters: r * 0.20, bearing: direction + 180)
+        let right = projected(p, meters: r * 0.70, bearing: direction + 140)
+        return [tip, left, notch, right]
     }
 
     @State private var riddenHUD: [CLLocationCoordinate2D] = []
@@ -852,8 +804,15 @@ struct IndoorWorldView: View {
         switch key {
         case .left: signalTurn(-90)
         case .right: signalTurn(90)
-        case .minus: changeRideSpeed(by: -5); return
-        case .plus: changeRideSpeed(by: 5); return
+        case .minus:
+            if detourSide != nil { cancelDetourSelection() }
+            else { changeRideSpeed(by: -5) }
+            return
+        case .plus:
+            if detourSide != nil {
+                if !detourLoading, detourChoices.indices.contains(detourSelection) { confirmDetourSelection() }
+            } else { changeRideSpeed(by: 5) }
+            return
         case .up: cameraTilt = max(2, cameraTilt - 2)
         case .down: cameraTilt = min(30, cameraTilt + 2)
         case .zoomIn: chaseDistance = max(12, chaseDistance * 0.8)
