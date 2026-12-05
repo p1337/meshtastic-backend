@@ -3,6 +3,7 @@ import MapKit
 import CoreLocation
 import UniformTypeIdentifiers
 import AVKit
+import UIKit
 
 struct IndoorWorldView: View {
     enum Mode: String { case route = "GPX-Streckenfahrt", free = "Freie Welt", video = "Real Video" }
@@ -39,13 +40,10 @@ struct IndoorWorldView: View {
     }
     var body: some View {
         VStack(spacing: 12) {
-            rideSurface
-                .frame(height: 280)
             HStack {
                 Text(String(format: "%.1f km/h", speed)).font(.title2.monospacedDigit())
                 Spacer()
                 Text(String(format: "%.2f km", accumulated / 1000)).monospacedDigit()
-                Button { fullscreen = true } label: { Image(systemName: "arrow.up.left.and.arrow.down.right") }
             }
             Toggle("Demomodus (ohne Trainer)", isOn: $demo)
             if demo { demoControls }
@@ -75,7 +73,11 @@ struct IndoorWorldView: View {
         .fullScreenCover(isPresented: $fullscreen) {
             GeometryReader { geo in
                 ZStack(alignment: .topLeading) {
-                    rideSurface.ignoresSafeArea()
+                    GeometryReader { surface in
+                        rideSurface
+                            .frame(width: surface.size.width, height: surface.size.height)
+                            .clipped()
+                    }.ignoresSafeArea()
                     VStack {
                         HStack(alignment: .top) {
                             VStack(alignment: .leading) {
@@ -116,6 +118,8 @@ struct IndoorWorldView: View {
                     }.padding()
                 }
             }.preferredColorScheme(.dark)
+                .statusBarHidden(true)
+                .persistentSystemOverlays(.hidden)
         }
         .fileImporter(isPresented: $importer, allowedContentTypes: [.xml, .data]) { result in
             do {
@@ -143,7 +147,7 @@ struct IndoorWorldView: View {
     }
     @ViewBuilder private var rideSurface: some View {
         if mode == .video, let player {
-            VideoPlayer(player: player)
+            IndoorFullBleedVideo(player: player)
         } else if let scene {
             LookAroundPreview(initialScene: scene).id(sceneRevision)
         } else {
@@ -162,7 +166,7 @@ struct IndoorWorldView: View {
     }
     private func requestPanorama(_ p: CLLocationCoordinate2D) {
         panoramaTask?.cancel()
-        panoramaTask = requestPanorama(p)
+        panoramaTask = Task { await panorama(p) }
     }
     private func bearing(_ a: CLLocationCoordinate2D, _ b: CLLocationCoordinate2D) -> Double {
         let lat1 = a.latitude * .pi / 180, lat2 = b.latitude * .pi / 180
@@ -215,8 +219,27 @@ struct IndoorWorldView: View {
                 carry -= d; index += 1
             }
             if index + 1 < points.count { heading = bearing(points[index], points[index + 1]) }
-            if let p = current { updateCamera(p); if index - lastPanoramaIndex >= 3 { lastPanoramaIndex = index; Task { await panorama(p) } } }
+            if let p = current { updateCamera(p); if index - lastPanoramaIndex >= 3 { lastPanoramaIndex = index; requestPanorama(p) } }
             if index + 1 >= points.count { running = false; player?.pause(); message = "Streckenende" }
         }
+    }
+}
+
+private struct IndoorFullBleedVideo: UIViewRepresentable {
+    let player: AVPlayer
+    final class Surface: UIView {
+        override class var layerClass: AnyClass { AVPlayerLayer.self }
+        var videoLayer: AVPlayerLayer { layer as! AVPlayerLayer }
+    }
+    func makeUIView(context: Context) -> Surface {
+        let view = Surface()
+        view.backgroundColor = .black
+        view.videoLayer.videoGravity = .resizeAspectFill
+        view.videoLayer.player = player
+        return view
+    }
+    func updateUIView(_ uiView: Surface, context: Context) {
+        uiView.videoLayer.player = player
+        uiView.videoLayer.videoGravity = .resizeAspectFill
     }
 }
