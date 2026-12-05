@@ -40,13 +40,13 @@ struct RasterRideMap: UIViewRepresentable {
     let courseDegrees: Double?
     let cameraTarget: RasterCameraTarget?
     let cameraRevision: Int
+    let manualZoomRevision: Int
+    let manualZoomMeters: Double
     let showsTraffic: Bool
     let onLongPress: (CLLocationCoordinate2D) -> Void
     let onRouteLineMove: (CLLocationCoordinate2D, Int) -> Void
     let onRouteMarkerMove: (UUID, CLLocationCoordinate2D) -> Void
     @Binding var followsPosition: Bool
-    @Binding var riderProjection: CGPoint?
-    @Binding var riderRotation: Double
 
     func makeCoordinator() -> Coordinator {
         Coordinator(parent: self)
@@ -89,6 +89,7 @@ struct RasterRideMap: UIViewRepresentable {
         context.coordinator.updatePosition(on: mapView)
         context.coordinator.updateSavedMarkers(on: mapView)
         context.coordinator.applyCameraIfNeeded(on: mapView)
+        context.coordinator.applyManualZoomIfNeeded(on: mapView)
     }
 
     final class Coordinator: NSObject, MKMapViewDelegate, UIGestureRecognizerDelegate {
@@ -106,6 +107,7 @@ struct RasterRideMap: UIViewRepresentable {
         private var lastTrackCount = -1
         private var lastMarkerSignature: Int?
         private var lastCameraRevision = -1
+        private var lastManualZoomRevision = 0
         private var lastCameraBounds: CGSize = .zero
 
         init(parent: RasterRideMap) {
@@ -189,7 +191,6 @@ struct RasterRideMap: UIViewRepresentable {
                 mapView.addAnnotation(annotation)
             }
             updatePositionRotation(on: mapView)
-            publishRiderProjection(on: mapView)
         }
 
         func updateSavedMarkers(on mapView: MKMapView) {
@@ -340,7 +341,8 @@ struct RasterRideMap: UIViewRepresentable {
         }
 
         func applyCameraIfNeeded(on mapView: MKMapView) {
-            guard (lastCameraRevision != parent.cameraRevision || lastCameraBounds != mapView.bounds.size),
+            guard parent.followsPosition,
+                  (lastCameraRevision != parent.cameraRevision || lastCameraBounds != mapView.bounds.size),
                   let target = parent.cameraTarget,
                   mapView.bounds.width > 0,
                   mapView.bounds.height > 0 else { return }
@@ -358,7 +360,6 @@ struct RasterRideMap: UIViewRepresentable {
             )
             lastCameraRevision = parent.cameraRevision
             lastCameraBounds = mapView.bounds.size
-            publishRiderProjection(on: mapView)
         }
 
         private func anchorRider(
@@ -401,21 +402,18 @@ struct RasterRideMap: UIViewRepresentable {
         }
 
         func mapViewDidChangeVisibleRegion(_ mapView: MKMapView) {
-            publishRiderProjection(on: mapView)
+            updatePositionRotation(on: mapView)
         }
 
-        private func publishRiderProjection(on mapView: MKMapView) {
-            guard let coordinate = parent.currentCoordinate, mapView.bounds.width > 0 else { return }
-            let point = mapView.convert(coordinate, toPointTo: mapView)
-            guard point.x.isFinite, point.y.isFinite else { return }
-            let rotation = (parent.courseDegrees ?? mapView.camera.heading) - mapView.camera.heading
-            DispatchQueue.main.async { [weak self] in
-                guard let self else { return }
-                if self.parent.riderProjection.map({ hypot($0.x - point.x, $0.y - point.y) > 0.5 }) ?? true {
-                    self.parent.riderProjection = point
-                }
-                if abs(self.parent.riderRotation - rotation) > 0.1 { self.parent.riderRotation = rotation }
-            }
+        func applyManualZoomIfNeeded(on mapView: MKMapView) {
+            guard lastManualZoomRevision != parent.manualZoomRevision else { return }
+            lastManualZoomRevision = parent.manualZoomRevision
+            guard !parent.followsPosition else { return }
+            let old = mapView.camera
+            let camera = MKMapCamera(lookingAtCenter: old.centerCoordinate,
+                                     fromDistance: parent.manualZoomMeters,
+                                     pitch: old.pitch, heading: old.heading)
+            mapView.setCamera(camera, animated: false)
         }
 
         func mapView(_ mapView: MKMapView, rendererFor overlay: MKOverlay) -> MKOverlayRenderer {
@@ -486,7 +484,10 @@ struct RasterRideMap: UIViewRepresentable {
             let view = mapView.dequeueReusableAnnotationView(withIdentifier: identifier)
                 ?? MKAnnotationView(annotation: annotation, reuseIdentifier: identifier)
             view.annotation = annotation
-            view.isHidden = true // The SwiftUI overlay is the only visible rider marker.
+            view.isHidden = false
+            view.displayPriority = .required
+            view.collisionMode = .none
+            view.centerOffset = .zero
             view.frame = CGRect(x: 0, y: 0, width: 42, height: 42)
             view.backgroundColor = UIColor.black.withAlphaComponent(0.86)
             view.layer.cornerRadius = 21
