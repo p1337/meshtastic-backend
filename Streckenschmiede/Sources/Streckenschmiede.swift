@@ -8,7 +8,7 @@ import UIKit
 
 @main
 struct StreckenschmiedeApp: App {
-    var body: some Scene { WindowGroup { MainView() } }
+    var body: some Scene { WindowGroup { MainView().buttonStyle(RideGlassButtonStyle()) } }
 }
 final class RideTracker: NSObject, ObservableObject, CLLocationManagerDelegate {
     @Published private(set) var sessionPhase: RideSessionPhase = .idle
@@ -864,6 +864,7 @@ struct MainView: View {
                 )
             } label: {
                 Image(systemName: "gearshape.fill")
+                    .modifier(RideGlyphContrast())
                     .font(.system(size: 17, weight: .semibold))
                     .frame(width: 38, height: 38)
                     .contentShape(Rectangle())
@@ -887,7 +888,8 @@ struct MainView: View {
         }
         .buttonStyle(.plain)
         .foregroundStyle(selectedMode == mode ? .orange : .white.opacity(0.62))
-        .background(selectedMode == mode ? Color.white.opacity(0.11) : .clear, in: Circle())
+        .modifier(RideGlyphContrast())
+        .overlay(Circle().strokeBorder(selectedMode == mode ? Color.white.opacity(0.6) : Color.clear, lineWidth: 1))
         .accessibilityLabel(label)
         .accessibilityAddTraits(selectedMode == mode ? .isSelected : [])
     }
@@ -2356,20 +2358,20 @@ private struct TrainerControlPanel: View {
                 }
 
                 Button("Steuerung anfordern") { sensors.requestTrainerControl() }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(RideGlassButtonStyle())
                     .tint(.orange)
                     .disabled(sensors.trainerHasControl || sensors.trainerCommandInFlight)
 
                 HStack(spacing: 12) {
                     Button(sensors.trainerIsRunning ? "Läuft" : "Start") { sensors.startTrainer() }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(RideGlassButtonStyle())
                         .tint(.green)
                         .disabled(!controlsReady || sensors.trainerIsRunning)
                     Button("Pause") { sensors.pauseTrainer() }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(RideGlassButtonStyle())
                         .disabled(!controlsReady || !sensors.trainerIsRunning)
                     Button("NOT-STOPP") { sensors.emergencyStopTrainer() }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(RideGlassButtonStyle())
                         .tint(.red)
                         .disabled(!controlsReady)
                 }
@@ -2456,11 +2458,11 @@ private struct TrainerControlPanel: View {
             }
             HStack(spacing: 12) {
                 Button(action: decrement) { Image(systemName: "minus").frame(minWidth: 42, minHeight: 42) }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(RideGlassButtonStyle())
                 Button(action: increment) { Image(systemName: "plus").frame(minWidth: 42, minHeight: 42) }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(RideGlassButtonStyle())
                 Button("Übernehmen", action: apply)
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(RideGlassButtonStyle())
                     .tint(.orange)
                     .frame(minHeight: 52)
                     .disabled(!controlsReady)
@@ -2523,7 +2525,7 @@ private struct SensorDeviceRow: View {
                 }
                 Spacer()
                 Button(device.isConnected ? "Trennen" : "Verbinden", action: toggleConnection)
-                    .buttonStyle(.bordered)
+                    .buttonStyle(RideGlassButtonStyle())
                     .tint(device.isConnected ? .red : .orange)
             }
             Text(values)
@@ -2534,10 +2536,10 @@ private struct SensorDeviceRow: View {
                         .font(.caption.weight(.semibold))
                     Spacer()
                     Button("Links") { assignClick(.left) }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(RideGlassButtonStyle())
                         .tint(device.clickSide == ClickControllerSide.left.label ? .orange : .gray)
                     Button("Rechts") { assignClick(.right) }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(RideGlassButtonStyle())
                         .tint(device.clickSide == ClickControllerSide.right.label ? .orange : .gray)
                 }
                 if let lastButton = device.clickLastButton {
@@ -2552,7 +2554,7 @@ private struct SensorDeviceRow: View {
             }
             if device.canControlFTMS {
                 Button(isSelectedTrainer ? "Aktiver Trainer" : "Als Trainer steuern", action: selectTrainer)
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(RideGlassButtonStyle())
                     .tint(.orange)
                     .disabled(isSelectedTrainer)
             }
@@ -2905,7 +2907,7 @@ struct SettingsView: View {
                                 }
                                 .frame(minWidth: 82, minHeight: 52)
                             }
-                            .buttonStyle(.bordered)
+                            .buttonStyle(RideGlassButtonStyle())
                             .tint(abs(rideMapZoomMeters - preset.1) < 1 ? .orange : .secondary)
                         }
                     }
