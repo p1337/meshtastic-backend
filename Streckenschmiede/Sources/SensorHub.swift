@@ -56,6 +56,7 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
     @Published private(set) var trainerTargetResistance: Double?
     @Published private(set) var trainerTargetPower: Int?
     @Published private(set) var trainerTargetGrade: Double?
+    let indoorClickEvents = PassthroughSubject<ClickButton, Never>()
     @Published private(set) var clickStatus = "Keine Click-Controller verbunden"
 
     var wheelCircumferenceMeters = 2.105
@@ -826,6 +827,7 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
             var tracker = clickTrackers[id] ?? ClickButtonTracker()
             let events = tracker.update(accepted, at: ProcessInfo.processInfo.systemUptime)
             clickTrackers[id] = tracker
+            for event in events where event.phase == .down { indoorClickEvents.send(event.button) }
             if let event = events.last {
                 records[id]?.clickLastButton = "\(clickButtonName(event.button)) \(clickPhaseName(event.phase))"
                 records[id]?.clickIssue = nil
