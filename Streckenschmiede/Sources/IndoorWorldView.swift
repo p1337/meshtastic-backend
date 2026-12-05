@@ -14,18 +14,7 @@ struct IndoorWorldView: View {
     enum VisualMode: String, CaseIterable { case automatic = "Automatisch", aerial3D = "3D-Luftbild", panorama = "Look Around" }
     @State private var visualMode: VisualMode = .aerial3D
     @State private var points: [CLLocationCoordinate2D] = []
-    private struct NativeDirectionsLine {
-        let coordinates: [CLLocationCoordinate2D]
-        let polyline: MKPolyline
-    }
-    @State private var nativeDirectionsLines: [NativeDirectionsLine] = []
-    @State private var terrainRoute: MKPolyline?
-    @State private var terrainRouteUnits: [CGFloat] = []
-    @State private var terrainRouteDistances: [Double] = []
-    @State private var terrainMatchTask: Task<Void, Never>?
-    @State private var terrainMatchGeneration = UUID()
-    @State private var lastTerrainMatchAt = Date.distantPast
-    @State private var shortTerrainMatch = false
+    @State private var flightRoute: IndoorFlightRoute?
     @State private var flightCamera: IndoorFlightPose?
     @State private var smoothedCameraCenter: CLLocationCoordinate2D?
     @State private var scene: MKLookAroundScene?
@@ -225,7 +214,6 @@ struct IndoorWorldView: View {
     private func loadIndoorRoute(_ url: URL) throws {
         let doc = try RideRouteFileLoader.loadDocument(url)
         stopLocalRoadTasks()
-        nativeDirectionsLines = []
         points = doc.primaryRoutePoints.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }
         originalGuidedPath = points; originalProgressIndex = 0; detourHistory = []
         index = 0; carry = 0; accumulated = 0; running = false; lastPanoramaIndex = -100; message = ""; routeError = false; riderPosition = nil
@@ -375,7 +363,7 @@ struct IndoorWorldView: View {
         if !fullscreen { stopLocalRoadTasks() }
         routeReady = false
         points = []
-        clearTerrainRoute(); nativeDirectionsLines = []
+        flightRoute = nil
         freeCoordinate = nil
         guidedDestination = nil
         riderPosition = nil
@@ -522,176 +510,19 @@ struct IndoorWorldView: View {
         }
     }
 
-    // A native map route uses MapKit's own terrain renderer. Keep its object
-    // stable while riding; only the progress color changes.
     private var indoorGroundMap: some View {
         IndoorFlightMap(pose: flightCamera,
                         rider: riderPosition ?? current,
                         riderHeading: heading,
-                        route: displayedTerrainRoute,
-                        routeProgress: terrainProgress,
+                        route: flightRoute,
+                        routeAlong: flightRouteAlong,
                         freeRide: mode == .free && !guided)
             .allowsHitTesting(false)
     }
 
-    private var terrainAlong: Double {
+    private var flightRouteAlong: Double {
         guard routeDistances.indices.contains(index) else { return 0 }
         return min(routeDistances.last ?? 0, routeDistances[index] + max(0, carry))
-    }
-
-    private var displayedTerrainRoute: MKPolyline? {
-        guard let start = terrainRouteDistances.first, let end = terrainRouteDistances.last,
-              terrainAlong >= start - 5, terrainAlong <= end + 5 else { return nil }
-        return terrainRoute
-    }
-
-    private var terrainProgress: CGFloat {
-        guard terrainRouteUnits.count == terrainRouteDistances.count,
-              terrainRouteDistances.count > 1, let start = terrainRouteDistances.first,
-              let end = terrainRouteDistances.last else { return 0 }
-        let along = terrainAlong
-        if along <= start { return 0 }
-        if along >= end { return 1 }
-        var lo = 1, hi = terrainRouteDistances.count - 1
-        while lo < hi {
-            let mid = lo + (hi - lo) / 2
-            if terrainRouteDistances[mid] < along { lo = mid + 1 } else { hi = mid }
-        }
-        let span = terrainRouteDistances[lo] - terrainRouteDistances[lo - 1]
-        let t = CGFloat(span > 0 ? min(1, max(0, (along - terrainRouteDistances[lo - 1]) / span)) : 0)
-        return terrainRouteUnits[lo - 1] + (terrainRouteUnits[lo] - terrainRouteUnits[lo - 1]) * t
-    }
-
-    private func cancelTerrainMatching() {
-        terrainMatchGeneration = UUID()
-        terrainMatchTask?.cancel()
-        terrainMatchTask = nil
-        lastTerrainMatchAt = .distantPast
-        shortTerrainMatch = false
-    }
-
-    private func clearTerrainRoute() {
-        cancelTerrainMatching()
-        terrainRoute = nil
-        terrainRouteUnits = []
-        terrainRouteDistances = []
-    }
-
-    private func rebuildTerrainRoute() {
-        clearTerrainRoute()
-        guard mode != .video, points.count > 1, points.count == routeDistances.count else { return }
-        // Reuse the actual Apple Directions object, including its terrain data.
-        // Never reconstruct the 3D display line from latitude/longitude alone.
-        let along = terrainAlong
-        for candidate in nativeDirectionsLines.sorted(by: { $0.coordinates.count > $1.coordinates.count }) {
-            let count = candidate.coordinates.count
-            guard count > 1, count <= points.count else { continue }
-            for start in 0...(points.count - count) {
-                let end = start + count - 1
-                guard routeDistances[start] <= along + 1, routeDistances[end] > along + 1,
-                      abs(points[start].latitude - candidate.coordinates[0].latitude) < 0.00000001,
-                      abs(points[start].longitude - candidate.coordinates[0].longitude) < 0.00000001 else { continue }
-                let exact = zip(candidate.coordinates, points[start...end]).allSatisfy { pair in
-                    abs(pair.0.latitude - pair.1.latitude) < 0.00000001 &&
-                    abs(pair.0.longitude - pair.1.longitude) < 0.00000001
-                }
-                guard exact else { continue }
-                let units = candidate.polyline.locations(at: IndexSet(integersIn: 0..<candidate.polyline.pointCount))
-                guard units.count == count else { continue }
-                terrainRoute = candidate.polyline
-                terrainRouteUnits = units
-                terrainRouteDistances = Array(routeDistances[start...end])
-                break
-            }
-            if terrainRoute != nil { break }
-        }
-        requestTerrainMatch(allowBeforeStart: true)
-    }
-
-    private func terrainSlice(from start: Double, to end: Double) -> [CLLocationCoordinate2D] {
-        guard end > start, let first = coordinateAtDistance(start),
-              let last = coordinateAtDistance(end) else { return [] }
-        var line = [first]
-        for i in routeDistances.indices where routeDistances[i] > start && routeDistances[i] < end {
-            line.append(points[i])
-        }
-        line.append(last)
-        return line
-    }
-
-    // Reject routes with a different road, reversal or skipped GPX section.
-    // The simulation's position and original GPX coordinates never change.
-    private func terrainMatchIsClose(_ apple: [CLLocationCoordinate2D],
-                                     to reference: [CLLocationCoordinate2D]) -> Bool {
-        guard let origin = reference.first, let finish = reference.last,
-              let a = apple.first, let b = apple.last,
-              meterDistance(a, origin) <= 8, meterDistance(b, finish) <= 8 else { return false }
-        let scale = 111_320 * max(0.01, cos(origin.latitude * .pi / 180))
-        func xy(_ p: CLLocationCoordinate2D) -> (Double, Double) {
-            let longitude = (p.longitude - origin.longitude + 540).truncatingRemainder(dividingBy: 360) - 180
-            return (longitude * scale, (p.latitude - origin.latitude) * 111_320)
-        }
-        func length(_ road: [CLLocationCoordinate2D]) -> Double {
-            zip(road, road.dropFirst()).reduce(0) { $0 + meterDistance($1.0, $1.1) }
-        }
-        let expected = length(reference)
-        guard expected >= 20, abs(length(apple) - expected) <= max(12, expected * 0.10) else { return false }
-        func matches(_ source: [CLLocationCoordinate2D], _ target: [CLLocationCoordinate2D]) -> Bool {
-            let geometry = target.map(xy)
-            let samples = sampledRoad(source, spacing: 6).map(xy)
-            var previous = 0
-            for point in samples {
-                var best = Double.infinity
-                var bestIndex = previous
-                let begin = max(0, previous - 1)
-                guard begin + 1 < geometry.count else { return false }
-                for j in begin..<(geometry.count - 1) {
-                    let a = geometry[j], b = geometry[j + 1]
-                    let dx = b.0 - a.0, dy = b.1 - a.1
-                    let squared = dx * dx + dy * dy
-                    let u = squared > 0 ? min(1, max(0, ((point.0 - a.0) * dx + (point.1 - a.1) * dy) / squared)) : 0
-                    let error = hypot(point.0 - a.0 - u * dx, point.1 - a.1 - u * dy)
-                    if error < best { best = error; bestIndex = j }
-                }
-                guard best <= 6 else { return false }
-                previous = max(previous, bestIndex)
-            }
-            return true
-        }
-        return matches(apple, reference) && matches(reference, apple)
-    }
-
-    private func requestTerrainMatch(allowBeforeStart: Bool = false) {
-        guard (fullscreen || allowBeforeStart), mode != .video,
-              terrainMatchTask == nil, points.count == routeDistances.count,
-              let total = routeDistances.last, total > 20 else { return }
-        let along = terrainAlong
-        let lookahead = max(300, min(800, speed / 3.6 * 15))
-        if let start = terrainRouteDistances.first, let end = terrainRouteDistances.last,
-           start <= along + 1, end >= min(total, along + lookahead) - 1 { return }
-        guard Date().timeIntervalSince(lastTerrainMatchAt) >= 12 else { return }
-        let start = max(0, along - max(70, min(240, speed / 3.6 * 12)))
-        let span = shortTerrainMatch ? max(260, lookahead) : max(650, lookahead * 2)
-        let end = min(total, along + span)
-        let reference = terrainSlice(from: start, to: end)
-        guard reference.count > 1, let from = reference.first, let to = reference.last,
-              meterDistance(from, to) > 15 else { return }
-        lastTerrainMatchAt = Date()
-        let generation = terrainMatchGeneration
-        terrainMatchTask = Task { @MainActor in
-            defer { if terrainMatchGeneration == generation { terrainMatchTask = nil } }
-            guard let native = try? await fetchNativeCyclingLine(from: from, to: to),
-                  !Task.isCancelled, terrainMatchGeneration == generation else { return }
-            guard terrainMatchIsClose(native.coordinates, to: reference),
-                  terrainAlong <= end - 5 || end == total else {
-                shortTerrainMatch = true
-                return
-            }
-            terrainRoute = native.polyline
-            terrainRouteDistances = [start, end]
-            terrainRouteUnits = [0, 1]
-            shortTerrainMatch = false
-        }
     }
 
     @State private var riddenHUD: [CLLocationCoordinate2D] = []
@@ -746,7 +577,6 @@ struct IndoorWorldView: View {
         }.clipped()
     }
     private func stopLocalRoadTasks() {
-        cancelTerrainMatching()
         roadNetworkGeneration = UUID()
         roadNetworkTask?.cancel(); roadNetworkTask = nil
         localRoadNetwork = nil; lastRoadNetworkRequest = .distantPast
@@ -1106,7 +936,8 @@ struct IndoorWorldView: View {
             }
             routeDistances.append(total)
         }
-        rebuildTerrainRoute()
+        flightRoute = mode != .video && points.count > 1 ?
+            IndoorFlightRoute(coordinates: points, distances: routeDistances) : nil
     }
     private func coordinateAtDistance(_ distance: Double) -> CLLocationCoordinate2D? {
         guard points.count == routeDistances.count, let total = routeDistances.last,
@@ -1312,7 +1143,7 @@ struct IndoorWorldView: View {
         guard let coordinate = result.mapItems.first?.placemark.coordinate else { throw URLError(.resourceUnavailable) }
         return coordinate
     }
-    private func fetchNativeCyclingLine(from start: CLLocationCoordinate2D, to end: CLLocationCoordinate2D) async throws -> NativeDirectionsLine {
+    private func cyclingPath(from start: CLLocationCoordinate2D, to end: CLLocationCoordinate2D) async throws -> [CLLocationCoordinate2D] {
         let request = MKDirections.Request()
         request.source = MKMapItem(placemark: MKPlacemark(coordinate: start))
         request.destination = MKMapItem(placemark: MKPlacemark(coordinate: end))
@@ -1325,16 +1156,7 @@ struct IndoorWorldView: View {
         guard let line = response.routes.first?.polyline, line.pointCount > 1 else { throw URLError(.resourceUnavailable) }
         var result = Array(repeating: CLLocationCoordinate2D(), count: line.pointCount)
         line.getCoordinates(&result, range: NSRange(location: 0, length: line.pointCount))
-        // Preserve the actual Directions polyline. Copying its lat/lon points
-        // into a new MKPolyline discards Apple's terrain-aware route data.
-        return NativeDirectionsLine(coordinates: result, polyline: line)
-    }
-
-    private func cyclingPath(from start: CLLocationCoordinate2D, to end: CLLocationCoordinate2D) async throws -> [CLLocationCoordinate2D] {
-        let native = try await fetchNativeCyclingLine(from: start, to: end)
-        nativeDirectionsLines.append(native)
-        if nativeDirectionsLines.count > 16 { nativeDirectionsLines.removeFirst(nativeDirectionsLines.count - 16) }
-        return native.coordinates
+        return result
     }
     private func findStart() async {
         guard !routing else { return }
@@ -1370,7 +1192,7 @@ struct IndoorWorldView: View {
             routeReady = true
             refreshRoadNetwork(at: route[0], allowBeforeStart: true)
             message = "Route berechnet. Du kannst jetzt losfahren."
-        } catch { points = []; clearTerrainRoute(); freeCoordinate = nil; riderPosition = nil; routeReady = false; routeError = true; message = "Route nicht verfügbar: " + error.localizedDescription }
+        } catch { points = []; flightRoute = nil; freeCoordinate = nil; riderPosition = nil; routeReady = false; routeError = true; message = "Route nicht verfügbar: " + error.localizedDescription }
     }
     private func fitPreview() {
         guard points.count > 1 else { return }
@@ -1721,7 +1543,6 @@ struct IndoorWorldView: View {
         if fullscreen, mode != .video, let rider = riderPosition ?? current {
             refreshRoadNetwork(at: rider)
             tryPendingRoadTurn(at: rider)
-            requestTerrainMatch()
         }
         if fullscreen, continuationPending, let endpoint = points.last, let destination = continuationDestination {
             prepareRoadContinuation(from: endpoint, to: destination)

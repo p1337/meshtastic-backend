@@ -189,6 +189,30 @@ enum MapCameraPolicySelfTest {
             IndoorCameraMotionPolicy.correctionTarget(x: 0.75, y: 0.5) == nil, "entire central 50 percent must remain free of camera corrections")
         mapCameraExpect(IndoorCameraMotionPolicy.correctionTarget(x: 0.78, y: 0.5)?.x == 0.72, "correct toward right boundary, not center")
         mapCameraExpect(IndoorCameraMotionPolicy.correctionTarget(x: 0.22, y: 0.5)?.x == 0.28, "correct toward left boundary, not center")
+        let rig = IndoorCameraMotionPolicy.groundRig(distance: 112, forwardOffset: 1_000, lateralOffset: -1_000)
+        mapCameraExpect(rig.clearance >= 3.5 && rig.reach - rig.forward >= rig.reach * 0.64,
+            "camera eye must remain behind the rider with positive ground clearance")
+        mapCameraExpect(mapCameraApproximatelyEqual(hypot(rig.reach, rig.clearance), 112),
+            "camera zoom must define relative slant distance, not absolute altitude")
+        let close = IndoorCameraMotionPolicy.groundRig(distance: 60, forwardOffset: .nan, lateralOffset: .infinity)
+        mapCameraExpect(close.forward == 0 && close.lateral == 0 && close.clearance > 0,
+            "invalid tracking corrections must preserve a valid ground-relative rig")
+        mapCameraExpect(IndoorCameraMotionPolicy.correctionTarget(x: 0.5, y: 0.85)?.y == 0.71,
+            "a descending rider nearing the bottom must be brought back into view")
+        mapCameraExpect(IndoorCameraMotionPolicy.correctionTarget(x: 0.5, y: 0.70) == nil,
+            "the lower-third tracking corridor must not cause needless camera adjustments")
+        let route = [0.0, 100, 206, 333, 337, 500, 900, 1_400, 4_000]
+        let probes = IndoorTerrainSamplingPolicy.sampleDistances(routeDistances: route, along: 300, cameraDistance: 112)
+        mapCameraExpect(probes.contains(333) && probes.contains(337),
+            "nearby road vertices must be retained for terrain projection")
+        mapCameraExpect(probes.first == 48 && probes.last == 1008,
+            "terrain sample window must cover the preceding and upcoming road")
+        let dense = (0...60_000).map(Double.init)
+        let wide = IndoorTerrainSamplingPolicy.sampleDistances(routeDistances: dense, along: 20_000, cameraDistance: 6_000)
+        mapCameraExpect(wide.count <= IndoorTerrainSamplingPolicy.maximumSamples && wide == wide.sorted(),
+            "terrain samples must stay sorted and bounded at maximum zoom")
+        mapCameraExpect(IndoorTerrainSamplingPolicy.lineWidthPoints == 4.5,
+            "route stroke must remain a constant screen-space width")
         print("Map camera policy self-test passed")
     }
 }

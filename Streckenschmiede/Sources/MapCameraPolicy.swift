@@ -103,8 +103,8 @@ enum MapCameraPolicy {
 enum IndoorCameraMotionPolicy {
     static let minimumX = 0.25
     static let maximumX = 0.75
-    static let minimumY = 0.38
-    static let maximumY = 0.66
+    static let minimumY = 0.42
+    static let maximumY = 0.78
 
     static func angleDelta(_ from: Double, _ to: Double) -> Double {
         let d = (to - from + 180).truncatingRemainder(dividingBy: 360)
@@ -129,6 +129,27 @@ enum IndoorCameraMotionPolicy {
         return (heading < 0 ? heading + 360 : heading, rate)
     }
 
+    struct GroundRig {
+        let clearance: Double
+        let reach: Double
+        let forward: Double
+        let lateral: Double
+    }
+
+    /// The intended viewing angle is fixed near the horizon. MapKit applies
+    /// its own pitch limits. Zoom scales the ground clearance and horizontal
+    /// reach together; the eye cannot move ahead of the actual rider.
+    static func groundRig(distance: Double, forwardOffset: Double, lateralOffset: Double) -> GroundRig {
+        let d = min(12_000, max(60, distance.isFinite ? distance : 112))
+        let clearance = max(3.5, d * cos(89 * .pi / 180))
+        let reach = sqrt(max(1, d * d - clearance * clearance))
+        let f = forwardOffset.isFinite ? forwardOffset : 0
+        let l = lateralOffset.isFinite ? lateralOffset : 0
+        return GroundRig(clearance: clearance, reach: reach,
+                         forward: min(reach * 0.35, max(-reach * 0.25, f)),
+                         lateral: min(reach * 0.38, max(-reach * 0.38, l)))
+    }
+
     static func insideViewport(x: Double, y: Double) -> Bool {
         x.isFinite && y.isFinite && x >= minimumX && x <= maximumX && y >= minimumY && y <= maximumY
     }
@@ -136,7 +157,69 @@ enum IndoorCameraMotionPolicy {
     static func correctionTarget(x: Double, y: Double) -> (x: Double, y: Double)? {
         guard x.isFinite, y.isFinite, !insideViewport(x: x, y: y) else { return nil }
         let tx = x < minimumX ? 0.28 : (x > maximumX ? 0.72 : x)
-        let ty = y < minimumY ? 0.41 : (y > maximumY ? 0.63 : y)
+        let ty = y < minimumY ? 0.52 : (y > maximumY ? 0.71 : y)
         return (tx, ty)
+    }
+}
+
+
+/// Bounded, overlapping terrain probe windows. Dense near the rider and
+/// progressively coarser far away; preserve original corner vertices.
+enum IndoorTerrainSamplingPolicy {
+    static let lineWidthPoints = 4.5
+    static let maximumSamples = 360
+
+    static func sampleDistances(routeDistances: [Double], along: Double, cameraDistance: Double) -> [Double] {
+        guard routeDistances.count > 1, let total = routeDistances.last,
+              total.isFinite, total > 0, along.isFinite else { return [] }
+        let d = min(total, max(0, along))
+        let zoom = min(12_000, max(60, cameraDistance.isFinite ? cameraDistance : 112))
+        let nearStart = max(0, floor((d - 180) / 24) * 24)
+        let nearEnd = min(total, ceil((d + 420) / 24) * 24)
+        let start = max(0, floor((d - max(240, min(2400, zoom * 1.5))) / 24) * 24)
+        let end = min(total, ceil((d + max(700, min(18_000, zoom * 5))) / 24) * 24)
+
+        func lowerBound(_ value: Double) -> Int {
+            var lo = 0, hi = routeDistances.count
+            while lo < hi {
+                let mid = lo + (hi - lo) / 2
+                if routeDistances[mid] < value { lo = mid + 1 } else { hi = mid }
+            }
+            return lo
+        }
+
+        func band(_ lo: Double, _ hi: Double, step: Double, budget: Int) -> [Double] {
+            guard hi >= lo, budget > 1 else { return [] }
+            var values = [lo, hi]
+            var sample = ceil(lo / step) * step
+            while sample < hi {
+                values.append(sample)
+                sample += step
+            }
+            // Include original vertices, particularly turns. The minimum
+            // separation avoids tens of thousands of nearly identical GPX points.
+            let begin = lowerBound(lo)
+            var previous = lo - step
+            if begin < routeDistances.count {
+                for i in begin..<routeDistances.count {
+                    let v = routeDistances[i]
+                    if v > hi { break }
+                    if v.isFinite && v - previous >= max(0.75, step * 0.35) {
+                        values.append(v); previous = v
+                    }
+                }
+            }
+            let keys = Set(values.map { Int64(($0 * 1000).rounded()) })
+            let sorted = keys.sorted().map { Double($0) / 1000 }
+            guard sorted.count > budget else { return sorted }
+            return (0..<budget).map { i in
+                sorted[Int((Double(i) * Double(sorted.count - 1) / Double(budget - 1)).rounded())]
+            }
+        }
+        let near = band(nearStart, nearEnd, step: 5, budget: 230)
+        let rear = band(start, nearStart, step: max(12, (nearStart - start) / 18), budget: 40)
+        let far = band(nearEnd, end, step: max(12, (end - nearEnd) / 40), budget: 90)
+        let unique = Set((rear + near + far).map { Int64(($0 * 1000).rounded()) })
+        return unique.sorted().map { min(total, max(0, Double($0) / 1000)) }
     }
 }
