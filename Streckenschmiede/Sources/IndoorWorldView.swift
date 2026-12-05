@@ -138,7 +138,7 @@ struct IndoorWorldView: View {
                 } label: {
                     Label("Fahrt starten", systemImage: "play.fill")
                         .font(.headline).frame(maxWidth: .infinity, minHeight: 50)
-                }.buttonStyle(.borderedProminent)
+                }.buttonStyle(RideGlassButtonStyle())
                     .disabled(current == nil || routing || (mode == .video && player == nil) || (mode == .free && !routeReady))
             }.padding()
         }.scrollDismissesKeyboard(.interactively)
@@ -213,7 +213,7 @@ struct IndoorWorldView: View {
                     else { Image(systemName: guided ? "point.topleft.down.to.point.bottomright.curvepath" : "location.magnifyingglass") }
                     Text(routing ? "Wird berechnet …" : (guided ? "Route berechnen" : "Startpunkt suchen"))
                 }.font(.headline).frame(maxWidth: .infinity, minHeight: 46)
-            }.buttonStyle(.borderedProminent)
+            }.buttonStyle(RideGlassButtonStyle())
                 .disabled(routing || query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
                           (guided && destinationQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
         }.disabled(routing)
@@ -379,11 +379,11 @@ struct IndoorWorldView: View {
                                         Button(style.rawValue) { visualMode = style }
                                     }
                                 } label: {
-                                    Image(systemName: "map").padding(16).background(.black.opacity(0.75), in: Circle())
+                                    Image(systemName: "map").padding(16).modifier(RideGlassControl())
                                 }
                             }
                             Button { cancelDetourSelection(); fullscreen = false; running = false; player?.pause(); resetPanoramaBuffer() } label: {
-                                Image(systemName: "xmark").padding(16).background(.black.opacity(0.75), in: Circle())
+                                Image(systemName: "xmark").padding(16).modifier(RideGlassControl())
                             }
                         }
                         Spacer()
@@ -404,7 +404,7 @@ struct IndoorWorldView: View {
                                             Button("− Abbrechen") { cancelDetourSelection() }
                                             Button("+ Übernehmen") { confirmDetourSelection() }
                                                 .disabled(detourLoading || detourChoices.isEmpty)
-                                        }.font(.caption2).buttonStyle(.bordered)
+                                        }.font(.caption2).buttonStyle(RideGlassButtonStyle())
                                     }
                                 }.padding(6).background(.black.opacity(0.65), in: RoundedRectangle(cornerRadius: 12))
                             }
@@ -421,8 +421,8 @@ struct IndoorWorldView: View {
                                     running.toggle()
                                     if !running { player?.pause() }
                                 }
-                            }.buttonStyle(.borderedProminent).tint(.orange)
-                                .padding(10).background(.black.opacity(0.75), in: RoundedRectangle(cornerRadius: 16))
+                            }.buttonStyle(RideGlassButtonStyle()).tint(.orange)
+                                .padding(10).modifier(RideClearGlass(shape: RoundedRectangle(cornerRadius: 16)))
                         }
                     }.padding()
                 }
@@ -559,8 +559,7 @@ struct IndoorWorldView: View {
                 .font(.system(size: 17, weight: .heavy))
                 .foregroundStyle(color)
                 .frame(width: 40, height: 40)
-                .background(color.opacity(0.12), in: Circle())
-                .overlay(Circle().strokeBorder(color.opacity(0.5), lineWidth: 1))
+                .modifier(RideGlassControl())
                 .frame(width: 46, height: 46)
                 .contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityLabel(label)
