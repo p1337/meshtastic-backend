@@ -830,9 +830,8 @@ struct MainView: View {
 
     private var statusClockBackdrop: some View {
         Capsule()
-            .fill(.ultraThinMaterial)
-            .overlay(Color.black.opacity(0.34))
-            .clipShape(Capsule())
+            .fill(.clear)
+            .modifier(RideClearGlass(shape: Capsule()))
             .frame(width: 92, height: 34)
             .offset(x: 42, y: -40)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -873,9 +872,7 @@ struct MainView: View {
             .accessibilityLabel("Einstellungen")
         }
         .padding(2)
-        .background(.black.opacity(0.82), in: Capsule())
-        .overlay(Capsule().stroke(.white.opacity(0.20), lineWidth: 1))
-        .shadow(color: .black.opacity(0.5), radius: 7, y: 3)
+        .modifier(RideClearGlass(shape: Capsule(), interactive: true))
     }
 
     private func modeButton(_ mode: AppMode, image: String, label: String) -> some View {
@@ -1885,8 +1882,7 @@ private struct RideDashboard: View {
         }
         .padding(.horizontal, 7)
         .padding(.vertical, 6)
-        .background(.black.opacity(0.76), in: RoundedRectangle(cornerRadius: 16))
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(.white.opacity(0.14)))
+        .modifier(RideClearGlass(shape: RoundedRectangle(cornerRadius: 16)))
     }
 
     private var visibleFieldCount: Int {
@@ -2177,7 +2173,7 @@ private struct RideDashboard: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 9)
-        .background(.black.opacity(0.86), in: RoundedRectangle(cornerRadius: 14))
+        .modifier(RideClearGlass(shape: RoundedRectangle(cornerRadius: 14)))
         .overlay(
             RoundedRectangle(cornerRadius: 14)
                 .stroke(isOffRoute ? Color.red.opacity(0.8) : Color.orange.opacity(0.55))
@@ -2202,7 +2198,7 @@ private struct RideDashboard: View {
             Image(systemName: "xmark")
                 .font(.caption.weight(.black))
                 .frame(width: 36, height: 36)
-                .background(.white.opacity(0.12), in: Circle())
+                .modifier(RideGlassControl())
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Navigation beenden")
@@ -2298,7 +2294,7 @@ private struct CockpitFieldCell: View {
             minHeight: cellHeight,
             maxHeight: cellHeight
         )
-        .background(.white.opacity(0.055), in: RoundedRectangle(cornerRadius: 9))
+        .background(.clear, in: RoundedRectangle(cornerRadius: 9))
         .overlay(
             RoundedRectangle(cornerRadius: 9)
                 .stroke(.white.opacity(0.08), lineWidth: 0.75)
