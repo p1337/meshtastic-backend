@@ -65,6 +65,86 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
     private var peripherals: [UUID: CBPeripheral] = [:]
     private var records: [UUID: SensorDeviceSnapshot] = [:]
     private var desiredConnections: Set<UUID> = []
+    private var manuallyExcluded = Set((UserDefaults.standard.stringArray(forKey: "sensorAutoConnectExcluded") ?? []).compactMap(UUID.init(uuidString:)))
+    private var preferredTrainerID = UserDefaults.standard.string(forKey: "sensorPreferredTrainerID").flatMap(UUID.init(uuidString:))
+    private var reconnectTimer: DispatchSourceTimer?
+    private var foregroundActive = true
+    private var nextAutoAttempt: [UUID: Date] = [:]
+    private var publishPending = false
+
+    private func persistExclusions() {
+        UserDefaults.standard.set(manuallyExcluded.map(\.uuidString), forKey: "sensorAutoConnectExcluded")
+    }
+
+    // Only previously paired devices are eligible. CoreBluetooth owns the
+    // asynchronous connection request while a peripheral sleeps.
+    func setForegroundActive(_ active: Bool) {
+        foregroundActive = active
+        if active { startAutoReconnect() }
+        else {
+            reconnectTimer?.cancel(); reconnectTimer = nil
+            if manager?.isScanning == true { manager.stopScan() }
+        }
+    }
+
+    private func startAutoReconnect() {
+        guard foregroundActive, manager?.state == .poweredOn else { return }
+        if reconnectTimer == nil {
+            let timer = DispatchSource.makeTimerSource(queue: .main)
+            timer.schedule(deadline: .now() + 8, repeating: 8, leeway: .seconds(2))
+            timer.setEventHandler { [weak self] in self?.maintainKnownConnections() }
+            reconnectTimer = timer
+            timer.resume()
+        }
+        maintainKnownConnections()
+    }
+
+    private func maintainKnownConnections() {
+        guard foregroundActive, manager.state == .poweredOn else { return }
+        let eligible = rememberedIDs.filter { !manuallyExcluded.contains($0) }
+        desiredConnections.formUnion(eligible)
+        let missing = eligible.filter { peripherals[$0] == nil }
+        if !missing.isEmpty {
+            for p in manager.retrievePeripherals(withIdentifiers: missing) {
+                peripherals[p.identifier] = p
+                p.delegate = self
+                ensureRecord(for: p, name: p.name, rssi: 0)
+                if isClickName(p.name), !isTrainer(p.identifier) { markClick(p.identifier, suggestedSide: nil) }
+            }
+        }
+        for id in eligible {
+            guard let p = peripherals[id] else { continue }
+            attemptKnownConnection(p)
+        }
+        let needsDiscovery = eligible.contains { id in
+            guard let p = peripherals[id] else { return true }
+            return p.state != .connected
+        }
+        if needsDiscovery && !manager.isScanning {
+            manager.scanForPeripherals(withServices: nil, options: [CBCentralManagerScanOptionAllowDuplicatesKey: false])
+        } else if !needsDiscovery && manager.isScanning && !manualScanActive {
+            manager.stopScan()
+        }
+        publishDevices()
+    }
+
+    private var manualScanActive = false
+    private func attemptKnownConnection(_ peripheral: CBPeripheral) {
+        let id = peripheral.identifier
+        guard foregroundActive, desiredConnections.contains(id), !manuallyExcluded.contains(id),
+              manager.state == .poweredOn, peripheral.state == .disconnected,
+              clickReconnectTasks[id] == nil,
+              Date() >= (nextAutoAttempt[id] ?? .distantPast) else { return }
+        nextAutoAttempt[id] = Date().addingTimeInterval(8)
+        records[id]?.connectionState = "Verbindet"
+        if records[id]?.isClick == true {
+            var session = clickSessions[id] ?? ClickSessionMachine()
+            _ = session.advance(to: .connecting)
+            clickSessions[id] = session
+            updateClickSnapshot(id)
+        }
+        manager.connect(peripheral)
+    }
     private var rememberedIDs: [UUID] = (UserDefaults.standard.stringArray(forKey: "sensorHistoryIDs") ?? []).compactMap(UUID.init(uuidString:))
     private func remember(_ id: UUID) {
         rememberedIDs.removeAll { $0 == id }
@@ -254,6 +334,7 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
                     markClick(peripheral.identifier, suggestedSide: nil)
                 }
             }
+            startAutoReconnect()
             publishDevices()
         case .poweredOff: status = "Bluetooth ist ausgeschaltet"
         case .unauthorized: status = "Bluetooth-Zugriff nicht erlaubt"
@@ -271,6 +352,9 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
         for peripheral in restored {
             peripheral.delegate = self
             peripherals[peripheral.identifier] = peripheral
+            guard !manuallyExcluded.contains(peripheral.identifier) else {
+                central.cancelPeripheralConnection(peripheral); continue
+            }
             desiredConnections.insert(peripheral.identifier)
             ensureRecord(for: peripheral, name: peripheral.name, rssi: 0)
             if isClickName(peripheral.name) { markClick(peripheral.identifier, suggestedSide: nil) }
@@ -287,15 +371,19 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
             status = "Bluetooth nicht bereit"
             return
         }
-        guard !manager.isScanning else { return }
+        guard !manualScanActive else { return }
+        manualScanActive = true
+        if manager.isScanning { manager.stopScan() }
         manager.scanForPeripherals(
-            withServices: [CBUUID(string: "1826")] + Self.clickServices,
+            withServices: Self.supportedServices + Self.clickServices,
             options: [CBCentralManagerScanOptionAllowDuplicatesKey: false]
         )
         status = "Suche nach Fahrradsensoren"
         DispatchQueue.main.asyncAfter(deadline: .now() + 12) { [weak self] in
             guard let self else { return }
+            self.manualScanActive = false
             self.manager.stopScan()
+            self.maintainKnownConnections()
             if self.status == "Suche nach Fahrradsensoren" {
                 self.status = self.devices.isEmpty
                     ? "Keine Bluetooth-Geräte gefunden"
@@ -306,15 +394,17 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
 
     func toggleConnection(_ id: UUID) {
         guard let peripheral = peripherals[id] else { return }
-        if peripheral.state == .connected || peripheral.state == .connecting {
+        if peripheral.state == .connected || peripheral.state == .connecting || desiredConnections.contains(id) {
             if trainerDeviceID == id, trainerIsRunning {
                 trainerControlStatus = "Zuerst den Trainer mit Not-Stopp anhalten"
                 return
             }
             desiredConnections.remove(id)
+            manuallyExcluded.insert(id); persistExclusions()
             clickReconnectTasks.removeValue(forKey: id)?.cancel()
             manager.cancelPeripheralConnection(peripheral)
         } else {
+            manuallyExcluded.remove(id); persistExclusions()
             desiredConnections.insert(id)
             records[id]?.connectionState = "Verbindet"
             if records[id]?.isClick == true {
@@ -347,6 +437,8 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
         trainerCommandTimeout?.cancel()
         trainerPendingCommand = nil
         trainerDeviceID = id
+        preferredTrainerID = id
+        UserDefaults.standard.set(id.uuidString, forKey: "sensorPreferredTrainerID")
         trainerName = displayName(for: peripheral)
         trainerHasControl = false
         trainerIsRunning = false
@@ -397,10 +489,17 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
         }
         peripherals[peripheral.identifier] = peripheral
         peripheral.delegate = self
+        if rememberedIDs.contains(peripheral.identifier), !manuallyExcluded.contains(peripheral.identifier) {
+            desiredConnections.insert(peripheral.identifier)
+            attemptKnownConnection(peripheral)
+        }
         publishDevices()
     }
 
     func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
+        if manuallyExcluded.contains(peripheral.identifier) { central.cancelPeripheralConnection(peripheral); return }
+        nextAutoAttempt.removeValue(forKey: peripheral.identifier)
+        clickReconnectTasks.removeValue(forKey: peripheral.identifier)?.cancel()
         updateConnectionState(for: peripheral)
         remember(peripheral.identifier)
         if isTrainer(peripheral.identifier) { removeClickClassification(peripheral.identifier) }
@@ -547,6 +646,10 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
             }
         }
         if isClickService { maybeInitializeClick(peripheral) }
+        if preferredTrainerID == id, trainerDeviceID == nil, ftmsControlPoints[id] != nil {
+            records[id]?.canControlFTMS = true
+            selectTrainer(id)
+        }
     }
 
     func peripheral(
@@ -877,16 +980,20 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
         var policy = clickReconnectPolicies[id] ?? ClickReconnectPolicy()
         guard let delay = policy.nextDelay() else {
             clickReconnectPolicies[id] = policy
-            desiredConnections.remove(id)
-            failClick(id, "Automatische Click-Wiederverbindung beendet – erneut verbinden")
+            clickReconnectPolicies[id] = ClickReconnectPolicy()
+            nextAutoAttempt[id] = Date().addingTimeInterval(30)
+            failClick(id, "Click schläft – automatische Wiederverbindung bleibt aktiv")
             return
         }
         clickReconnectPolicies[id] = policy
         records[id]?.connectionState = "Wartet \(Int(delay)) s"
         publishDevices()
         let task = DispatchWorkItem { [weak self, weak peripheral] in
-            guard let self, let peripheral,
+            guard let self else { return }
+            self.clickReconnectTasks.removeValue(forKey: id)
+            guard let peripheral,
                   self.desiredConnections.contains(id),
+                  !self.manuallyExcluded.contains(id),
                   self.manager.state == .poweredOn,
                   peripheral.state == .disconnected else { return }
             var session = self.clickSessions[id] ?? ClickSessionMachine()
@@ -1218,13 +1325,24 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
     }
 
     private func publishDevices() {
-        devices = records.values.sorted {
+        guard !publishPending else { return }
+        publishPending = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in
+            guard let self else { return }
+            self.publishPending = false
+            self.flushDevices()
+        }
+    }
+
+    private func flushDevices() {
+        let snapshot = records.values.sorted {
             let a = rememberedIDs.firstIndex(of: $0.id) ?? Int.max
             let b = rememberedIDs.firstIndex(of: $1.id) ?? Int.max
             if a != b { return a < b }
             if $0.isConnected != $1.isConnected { return $0.isConnected }
             return $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
         }
+        if snapshot != devices { devices = snapshot }
     }
 
     private func markUpdated(_ metric: SensorMetricKind, deviceID: UUID, at date: Date) {
