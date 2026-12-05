@@ -869,7 +869,7 @@ struct MainView: View {
                     .frame(width: 38, height: 38)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(RideHapticPlainButtonStyle())
             .foregroundStyle(.orange)
             .accessibilityLabel("Einstellungen")
         }
@@ -886,7 +886,7 @@ struct MainView: View {
                 .frame(width: 38, height: 38)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(RideHapticPlainButtonStyle())
         .foregroundStyle(selectedMode == mode ? .orange : .white.opacity(0.62))
         .modifier(RideGlyphContrast())
         .overlay(Circle().strokeBorder(selectedMode == mode ? Color.white.opacity(0.6) : Color.clear, lineWidth: 1))
@@ -1760,7 +1760,6 @@ private struct RideDashboard: View {
 
     private var musicLauncher: some View {
         Button {
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
             withAnimation(.snappy) { showingMusicControls = true }
         } label: {
             ZStack {
@@ -1776,7 +1775,7 @@ private struct RideDashboard: View {
             .modifier(RideClearGlass(shape: RoundedRectangle(cornerRadius: 25, style: .continuous), interactive: true))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(RideHapticPlainButtonStyle())
         .foregroundStyle(.orange)
         .accessibilityLabel("Musiksteuerung öffnen")
     }
@@ -1812,7 +1811,7 @@ private struct RideDashboard: View {
                 .modifier(RideClearGlass(shape: RoundedRectangle(cornerRadius: 25, style: .continuous), interactive: true))
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(RideHapticPlainButtonStyle())
         .foregroundStyle(.orange)
         .accessibilityLabel("Fahrtsteuerung")
         .accessibilityValue(rideControlAccessibilityValue)
@@ -1929,7 +1928,7 @@ private struct RideDashboard: View {
                 textSize: cockpitTextSize
             )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(RideHapticPlainButtonStyle())
         .accessibilityLabel(
             "Datenfeld \(slot + 1): \(field.title), \(display.value) \(display.unit), Quelle \(source.accessibilityLabel)"
         )
@@ -2204,7 +2203,7 @@ private struct RideDashboard: View {
                 .frame(width: 36, height: 36)
                 .modifier(RideGlassControl())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(RideHapticPlainButtonStyle())
         .accessibilityLabel("Navigation beenden")
     }
 
