@@ -9,6 +9,8 @@ struct IndoorWorldView: View {
     enum Mode: String { case route = "GPX-Streckenfahrt", free = "Freie Welt", video = "Real Video" }
     let mode: Mode
     @ObservedObject var sensors: SensorHub
+    enum VisualMode: String, CaseIterable { case automatic = "Automatisch", aerial3D = "3D-Luftbild", overhead = "Satellit", panorama = "Look Around" }
+    @State private var visualMode: VisualMode = .aerial3D
     @State private var points: [CLLocationCoordinate2D] = []
     @State private var camera: MapCameraPosition = .automatic
     @State private var scene: MKLookAroundScene?
@@ -31,7 +33,7 @@ struct IndoorWorldView: View {
     @State private var lastPanoramaIndex = -100
     @State private var heading = 0.0
     @State private var freeCoordinate: CLLocationCoordinate2D?
-    private let tick = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
+    private let tick = Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()
     private var speed: Double {
         if demo { return demoSpeed }
         guard let id = sensors.trainerDeviceID,
@@ -44,6 +46,11 @@ struct IndoorWorldView: View {
                 Text(String(format: "%.1f km/h", speed)).font(.title2.monospacedDigit())
                 Spacer()
                 Text(String(format: "%.2f km", accumulated / 1000)).monospacedDigit()
+            }
+            if mode != .video {
+                Picker("Darstellung", selection: $visualMode) {
+                    ForEach(VisualMode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }.pickerStyle(.menu)
             }
             Toggle("Demomodus (ohne Trainer)", isOn: $demo)
             if demo { demoControls }
@@ -86,6 +93,15 @@ struct IndoorWorldView: View {
                                 if demo { Text("DEMO").font(.caption.bold()).foregroundStyle(.orange) }
                             }.padding(12).background(.black.opacity(0.75), in: RoundedRectangle(cornerRadius: 16))
                             Spacer()
+                            if mode != .video {
+                                Menu {
+                                    ForEach(VisualMode.allCases, id: \.self) { style in
+                                        Button(style.rawValue) { visualMode = style }
+                                    }
+                                } label: {
+                                    Image(systemName: "map").padding(16).background(.black.opacity(0.75), in: Circle())
+                                }
+                            }
                             Button { fullscreen = false; running = false; player?.pause() } label: {
                                 Image(systemName: "xmark").padding(16).background(.black.opacity(0.75), in: Circle())
                             }
@@ -143,18 +159,20 @@ struct IndoorWorldView: View {
             } catch { message = error.localizedDescription }
         }
         .onReceive(tick) { _ in advance() }
+        .onChange(of: visualMode) { _, _ in
+            if let p = current { updateCamera(p); requestPanorama(p) }
+        }
         .onDisappear { if !fullscreen { running = false; player?.pause(); panoramaTask?.cancel(); videoURL?.stopAccessingSecurityScopedResource() } }
     }
     @ViewBuilder private var rideSurface: some View {
         if mode == .video, let player {
             IndoorFullBleedVideo(player: player)
-        } else if let scene {
+        } else if (visualMode == .automatic || visualMode == .panorama), let scene {
             LookAroundPreview(initialScene: scene).id(sceneRevision)
         } else {
             Map(position: $camera) {
-                if points.count > 1 { MapPolyline(coordinates: points).stroke(.orange, lineWidth: 4) }
-                if let p = current { Marker("Position", coordinate: p) }
-            }.mapStyle(.imagery)
+                if visualMode == .overhead, points.count > 1 { MapPolyline(coordinates: points).stroke(.orange, lineWidth: 4) }
+            }.mapStyle(.imagery(elevation: .realistic))
         }
     }
     private var demoControls: some View {
@@ -166,6 +184,7 @@ struct IndoorWorldView: View {
     }
     private func requestPanorama(_ p: CLLocationCoordinate2D) {
         panoramaTask?.cancel()
+        guard visualMode == .automatic || visualMode == .panorama else { scene = nil; return }
         panoramaTask = Task { await panorama(p) }
     }
     private func bearing(_ a: CLLocationCoordinate2D, _ b: CLLocationCoordinate2D) -> Double {
@@ -177,7 +196,15 @@ struct IndoorWorldView: View {
         mode == .free ? freeCoordinate : (points.indices.contains(index) ? points[index] : nil)
     }
     private func updateCamera(_ p: CLLocationCoordinate2D) {
-        camera = .camera(MapCamera(centerCoordinate: p, distance: 500, heading: heading, pitch: 0))
+        let overhead = visualMode == .overhead
+        let target = overhead ? p : projected(p, meters: 45, bearing: heading)
+        let next = MapCamera(centerCoordinate: target, distance: overhead ? 500 : 48, heading: heading, pitch: overhead ? 0 : 78)
+        withAnimation(.linear(duration: 0.1)) { camera = .camera(next) }
+    }
+    private func projected(_ p: CLLocationCoordinate2D, meters: Double, bearing: Double) -> CLLocationCoordinate2D {
+        let angle = bearing * .pi / 180
+        return CLLocationCoordinate2D(latitude: p.latitude + meters * cos(angle) / 111320,
+            longitude: p.longitude + meters * sin(angle) / (111320 * max(0.01, cos(p.latitude * .pi / 180))))
     }
     private func panorama(_ p: CLLocationCoordinate2D) async {
         guard mode != .video else { return }
@@ -199,7 +226,7 @@ struct IndoorWorldView: View {
     @State private var carry = 0.0
     private func advance() {
         guard running, speed > 0 else { player?.pause(); return }
-        let step = speed / 3.6
+        let step = speed / 36.0
         accumulated += step
         if mode == .video { player?.rate = Float(min(2, max(0.25, speed / 20))) }
         if mode == .free, let p = freeCoordinate {
@@ -219,7 +246,17 @@ struct IndoorWorldView: View {
                 carry -= d; index += 1
             }
             if index + 1 < points.count { heading = bearing(points[index], points[index + 1]) }
-            if let p = current { updateCamera(p); if index - lastPanoramaIndex >= 3 { lastPanoramaIndex = index; requestPanorama(p) } }
+            if let p = current {
+                var position = p
+                if index + 1 < points.count {
+                    let b = points[index + 1]
+                    let length = CLLocation(latitude: p.latitude, longitude: p.longitude).distance(from: CLLocation(latitude: b.latitude, longitude: b.longitude))
+                    let fraction = length > 0 ? min(1, carry / length) : 0
+                    position = CLLocationCoordinate2D(latitude: p.latitude + (b.latitude - p.latitude) * fraction, longitude: p.longitude + (b.longitude - p.longitude) * fraction)
+                }
+                updateCamera(position)
+                if Int(accumulated / 30) > lastPanoramaIndex { lastPanoramaIndex = Int(accumulated / 30); requestPanorama(position) }
+            }
             if index + 1 >= points.count { running = false; player?.pause(); message = "Streckenende" }
         }
     }
