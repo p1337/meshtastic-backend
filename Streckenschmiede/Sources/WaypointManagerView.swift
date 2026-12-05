@@ -31,7 +31,7 @@ struct WaypointManagerView: View {
                         } label: {
                             WaypointRow(waypoint: waypoint)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(RideHapticPlainButtonStyle())
                         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                             Button(role: .destructive) {
                                 deletingWaypoint = waypoint
