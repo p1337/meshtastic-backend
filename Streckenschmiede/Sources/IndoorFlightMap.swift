@@ -23,7 +23,7 @@ struct IndoorFlightMap: UIViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     func makeUIView(context: Context) -> Surface {
-        let surface = Surface()
+        let surface = Surface(frame: .zero)
         surface.map.delegate = context.coordinator
         surface.onLayout = { [weak coordinator = context.coordinator, weak surface] in
             guard let coordinator, let surface else { return }
@@ -44,7 +44,7 @@ struct IndoorFlightMap: UIViewRepresentable {
 
     final class Surface: UIView {
         let map = MKMapView(frame: .zero)
-        let ink = RouteInk()
+        let ink = RouteInk(frame: .zero)
         var onLayout: (() -> Void)?
         private var laidOutSize: CGSize = .zero
 
@@ -118,12 +118,17 @@ struct IndoorFlightMap: UIViewRepresentable {
                     }
                 }
                 previousRider = rider
-                let changed = force || lastPose.map {
+                let currentPoint = map.convert(rider, toPointTo: map)
+                let outside = !currentPoint.x.isFinite || !currentPoint.y.isFinite ||
+                    currentPoint.x < map.bounds.width * 0.25 || currentPoint.x > map.bounds.width * 0.75 ||
+                    currentPoint.y < map.bounds.height * 0.25 || currentPoint.y > map.bounds.height * 0.75
+                let poseChanged = lastPose.map {
                     let shift = local(pose.center, origin: $0.center)
                     return hypot(shift.east, shift.north) > 0.08 ||
                         abs(pose.heading - $0.heading) > 0.04 ||
                         abs(pose.distance - $0.distance) > 0.15
                 } ?? true
+                let changed = force || poseChanged || outside
                 if changed {
                     applyingCamera = true
                     defer { applyingCamera = false }
@@ -223,6 +228,16 @@ struct IndoorFlightMap: UIViewRepresentable {
         }
 
         required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            aheadLayer.frame = bounds
+            pastLayer.frame = bounds
+            arrowLayer.frame = bounds
+            CATransaction.commit()
+        }
 
         func render(on map: MKMapView, rider: CLLocationCoordinate2D?, heading: Double,
                     future: [CLLocationCoordinate2D], past: [CLLocationCoordinate2D], freeRide: Bool) {
