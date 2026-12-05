@@ -804,6 +804,7 @@ struct MainView: View {
         }
         .onChange(of: scenePhase) { _, phase in
             ride.setApplicationActive(phase == .active)
+            sensors.setForegroundActive(phase == .active)
             applyDisplayAwakePolicy(applicationIsActive: phase == .active)
             if phase == .background || phase == .inactive {
                 ride.persistNow()
