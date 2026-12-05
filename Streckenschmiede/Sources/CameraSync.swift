@@ -117,7 +117,7 @@ struct CameraSyncView: View {
                         Label("Vollbild-Code 5 Sekunden filmen", systemImage: "viewfinder")
                             .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(RideGlassButtonStyle())
                     .tint(.orange)
 
                     Divider()
@@ -136,7 +136,7 @@ struct CameraSyncView: View {
                             Label("Video aus Fotos oder Dateien wählen", systemImage: "folder")
                                 .frame(maxWidth: .infinity)
                         }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(RideGlassButtonStyle())
                         .tint(.orange)
                         .disabled(inspectingVideo)
 
@@ -277,7 +277,7 @@ struct CameraSyncView: View {
                         )
                         .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(RideGlassButtonStyle())
                     .tint(.orange)
 
                     Text("Speichert nur Metadaten und eine widerrufbare Leseberechtigung. Das Originalvideo bleibt an seinem Ort unverändert.")
@@ -573,7 +573,7 @@ private struct CameraSyncFullscreenView: View {
                         } label: {
                             Label("Noch einmal filmen", systemImage: "arrow.clockwise")
                         }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(RideGlassButtonStyle())
                         .tint(.orange)
                     }
 
