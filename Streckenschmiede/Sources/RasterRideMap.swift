@@ -9,6 +9,7 @@ struct RasterCameraTarget: Equatable {
     let heading: CLLocationDirection
     let pitch: CGFloat
     let bottomOverlayHeight: CGFloat
+    let controlsTopFraction: Double?
 
     static func == (left: RasterCameraTarget, right: RasterCameraTarget) -> Bool {
         left.center.latitude == right.center.latitude
@@ -19,6 +20,7 @@ struct RasterCameraTarget: Equatable {
             && left.heading == right.heading
             && left.pitch == right.pitch
             && left.bottomOverlayHeight == right.bottomOverlayHeight
+            && left.controlsTopFraction == right.controlsTopFraction
     }
 }
 
@@ -92,6 +94,11 @@ struct RasterRideMap: UIViewRepresentable {
         context.coordinator.applyManualZoomIfNeeded(on: mapView)
     }
 
+    static func dismantleUIView(_ mapView: MKMapView, coordinator: Coordinator) {
+        coordinator.cancelAnchorCheck()
+        mapView.delegate = nil
+    }
+
     final class Coordinator: NSObject, MKMapViewDelegate, UIGestureRecognizerDelegate {
         var parent: RasterRideMap
         private var installedProviderID: String?
@@ -109,6 +116,13 @@ struct RasterRideMap: UIViewRepresentable {
         private var lastCameraRevision = -1
         private var lastManualZoomRevision = 0
         private var lastCameraBounds: CGSize = .zero
+        private var lastCameraTarget: RasterCameraTarget?
+        private var isApplyingFollowCamera = false
+        private var anchorCheck: DispatchWorkItem?
+        private var anchorPassesRemaining = 0
+        private var lastRecoveryAt = Date.distantPast
+        private var anchorOffsetX = 0.0
+        private var anchorOffsetY = 0.0
 
         init(parent: RasterRideMap) {
             self.parent = parent
@@ -341,68 +355,199 @@ struct RasterRideMap: UIViewRepresentable {
         }
 
         func applyCameraIfNeeded(on mapView: MKMapView) {
-            guard parent.followsPosition,
-                  (lastCameraRevision != parent.cameraRevision || lastCameraBounds != mapView.bounds.size),
+            guard parent.followsPosition else {
+                cancelAnchorCheck()
+                return
+            }
+            guard (lastCameraRevision != parent.cameraRevision || lastCameraBounds != mapView.bounds.size),
                   let target = parent.cameraTarget,
-                  mapView.bounds.width > 0,
-                  mapView.bounds.height > 0 else { return }
-            let camera = MKMapCamera(
-                lookingAtCenter: target.center,
-                fromDistance: target.distance,
-                pitch: target.pitch,
-                heading: target.heading
-            )
-            mapView.setCamera(camera, animated: false)
-            anchorRider(
-                target.riderCoordinate,
-                bottomOverlayHeight: target.bottomOverlayHeight,
-                on: mapView
-            )
+                  mapView.bounds.width > 0, mapView.bounds.height > 0 else { return }
+            if let previous = lastCameraTarget {
+                let rotation = abs((target.heading - previous.heading + 540).truncatingRemainder(dividingBy: 360) - 180)
+                if abs(target.distance - previous.distance) > previous.distance * 0.1 ||
+                    rotation > 10 || abs(target.pitch - previous.pitch) > 2 ||
+                    lastCameraBounds != mapView.bounds.size {
+                    anchorOffsetX = 0
+                    anchorOffsetY = 0
+                }
+            }
+            let point = MKMapPoint(target.center)
+            let corrected = MKMapPoint(x: point.x + anchorOffsetX, y: point.y + anchorOffsetY).coordinate
             lastCameraRevision = parent.cameraRevision
             lastCameraBounds = mapView.bounds.size
+            lastCameraTarget = target
+            anchorPassesRemaining = 8
+            setFollowCamera(on: mapView, center: CLLocationCoordinate2DIsValid(corrected) ? corrected : target.center,
+                            distance: target.distance, pitch: target.pitch, heading: target.heading)
+            // MapKit's camera and annotation layout settle asynchronously. Do
+            // not consume all correction attempts in the same rendering tick.
+            scheduleAnchorCheck(on: mapView)
         }
 
-        private func anchorRider(
-            _ coordinate: CLLocationCoordinate2D,
-            bottomOverlayHeight: CGFloat,
-            on mapView: MKMapView
-        ) {
-            let desiredPoint = CGPoint(
-                x: mapView.bounds.midX,
-                y: CGFloat(MapCameraPolicy.riderScreenY(
-                    viewHeight: Double(mapView.bounds.height),
-                    controlHitSize: 90,
-                    controlsBottomPadding: 34,
-                    markerDiameter: 42,
-                    additionalBottomReservedHeight: Double(bottomOverlayHeight)
-                ))
+        private func setFollowCamera(on mapView: MKMapView, center: CLLocationCoordinate2D,
+                                     distance: Double, pitch: CGFloat, heading: Double) {
+            guard CLLocationCoordinate2DIsValid(center), distance.isFinite, distance > 0 else { return }
+            isApplyingFollowCamera = true
+            defer { isApplyingFollowCamera = false }
+            let camera = MKMapCamera(lookingAtCenter: center, fromDistance: distance,
+                                     pitch: pitch, heading: heading)
+            mapView.setCamera(camera, animated: false)
+        }
+
+        private func desiredRiderPoint(_ target: RasterCameraTarget, on mapView: MKMapView) -> CGPoint {
+            let height = Double(mapView.bounds.height)
+            let measuredTop = target.controlsTopFraction.map { $0 * height }
+            let safeY = MapCameraPolicy.riderScreenY(
+                viewHeight: height,
+                controlHitSize: 90,
+                controlsBottomPadding: 34 + Double(mapView.safeAreaInsets.bottom),
+                markerDiameter: 42,
+                additionalBottomReservedHeight: Double(target.bottomOverlayHeight),
+                measuredControlsTop: measuredTop
             )
-            for _ in 0..<5 {
-                let actualPoint = mapView.convert(coordinate, toPointTo: mapView)
-                guard actualPoint.x.isFinite, actualPoint.y.isFinite else { return }
-                if hypot(actualPoint.x - desiredPoint.x, actualPoint.y - desiredPoint.y) < 2 { break }
-                let adjustedCenterPoint = CGPoint(
-                    x: mapView.bounds.midX + actualPoint.x - desiredPoint.x,
-                    y: mapView.bounds.midY + actualPoint.y - desiredPoint.y
-                )
-                let adjustedCenter = mapView.convert(
-                    adjustedCenterPoint,
-                    toCoordinateFrom: mapView
-                )
-                mapView.setCenter(adjustedCenter, animated: false)
+            // Additional settling margin, including the marker's shadow.
+            let fallback = measuredTop == nil ? height * 0.70 : height
+            return CGPoint(x: mapView.bounds.midX, y: CGFloat(max(21, min(fallback, safeY - 10))))
+        }
+
+        private func displayedRiderPoint(_ coordinate: CLLocationCoordinate2D, on mapView: MKMapView) -> CGPoint {
+            if let annotation = positionAnnotation, let view = mapView.view(for: annotation),
+               view.superview != nil, !view.isHidden {
+                // In 3D the actual annotation can be vertically displaced
+                // from the raw latitude/longitude screen projection.
+                let rect = view.convert(view.bounds, to: mapView)
+                if rect.midX.isFinite && rect.midY.isFinite {
+                    return CGPoint(x: rect.midX, y: rect.midY)
+                }
             }
+            return mapView.convert(coordinate, toPointTo: mapView)
+        }
+
+        private func anchorRider(_ target: RasterCameraTarget, on mapView: MKMapView, lastAttempt: Bool) -> Bool {
+            let desired = desiredRiderPoint(target, on: mapView)
+            let actual = displayedRiderPoint(target.riderCoordinate, on: mapView)
+            let dx = actual.x - desired.x
+            let dy = actual.y - desired.y
+            if actual.x.isFinite && actual.y.isFinite && abs(dx) <= 10 && abs(dy) <= 6 {
+                return false
+            }
+            let old = mapView.camera
+            let oldCenter = MKMapPoint(old.centerCoordinate)
+            var adjusted: CLLocationCoordinate2D?
+            if actual.x.isFinite && actual.y.isFinite && !lastAttempt {
+                // Use a local inverse projection around the displayed marker,
+                // rather than assuming a tilted map has a linear screen scale.
+                let sample = CGPoint(x: min(mapView.bounds.maxX - 2, max(2, actual.x)),
+                                     y: min(mapView.bounds.maxY - 2, max(2, actual.y)))
+                let desiredCoordinate = mapView.convert(desired, toCoordinateFrom: mapView)
+                let actualCoordinate = mapView.convert(sample, toCoordinateFrom: mapView)
+                if CLLocationCoordinate2DIsValid(desiredCoordinate),
+                   CLLocationCoordinate2DIsValid(actualCoordinate) {
+                    let from = MKMapPoint(desiredCoordinate)
+                    let to = MKMapPoint(actualCoordinate)
+                    let units = MKMapPointsPerMeterAtLatitude(old.centerCoordinate.latitude)
+                    let length = hypot(to.x - from.x, to.y - from.y)
+                    if length.isFinite, units.isFinite, units > 0, length > 0.01 {
+                        let factor = min(0.85, old.centerCoordinateDistance * 0.55 * units / length)
+                        let candidate = MKMapPoint(x: oldCenter.x + (to.x - from.x) * factor,
+                                                   y: oldCenter.y + (to.y - from.y) * factor).coordinate
+                        if CLLocationCoordinate2DIsValid(candidate) { adjusted = candidate }
+                    }
+                }
+            }
+            // If perspective or annotation layout defeats the normal anchor,
+            // prefer the center of the map over a marker under the controls.
+            // Never change the actual GPS coordinate or the chosen zoom/tilt.
+            let center = adjusted ?? target.riderCoordinate
+            if lastAttempt && actual.y.isFinite && actual.x.isFinite &&
+                actual.y >= mapView.bounds.height * 0.28 && actual.y <= desired.y + 6 &&
+                actual.x >= 25 && actual.x <= mapView.bounds.width - 25 {
+                return false
+            }
+            setFollowCamera(on: mapView, center: center,
+                            distance: old.centerCoordinateDistance, pitch: old.pitch, heading: old.heading)
+            let base = MKMapPoint(target.center)
+            let corrected = MKMapPoint(center)
+            anchorOffsetX = corrected.x - base.x
+            anchorOffsetY = corrected.y - base.y
+            return true
+        }
+
+        func cancelAnchorCheck() {
+            anchorCheck?.cancel()
+            anchorCheck = nil
+            anchorPassesRemaining = 0
+        }
+
+        private func scheduleAnchorCheck(on mapView: MKMapView) {
+            guard parent.followsPosition, anchorCheck == nil,
+                  anchorPassesRemaining > 0 else { return }
+            let work = DispatchWorkItem { [weak self, weak mapView] in
+                guard let self, let mapView else { return }
+                self.anchorCheck = nil
+                guard self.parent.followsPosition, self.anchorPassesRemaining > 0,
+                      let target = self.parent.cameraTarget,
+                      self.lastCameraRevision == self.parent.cameraRevision else { return }
+                self.anchorPassesRemaining -= 1
+                let changed = self.anchorRider(target, on: mapView,
+                                               lastAttempt: self.anchorPassesRemaining == 0)
+                if changed { self.scheduleAnchorCheck(on: mapView) }
+                else { self.anchorPassesRemaining = 0 }
+            }
+            anchorCheck = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12, execute: work)
+        }
+
+        private func checkSettledMarker(on mapView: MKMapView) {
+            guard parent.followsPosition, !isApplyingFollowCamera,
+                  let target = parent.cameraTarget,
+                  mapView.bounds.width > 0, mapView.bounds.height > 0 else { return }
+            let actual = displayedRiderPoint(target.riderCoordinate, on: mapView)
+            let desired = desiredRiderPoint(target, on: mapView)
+            // Only recover from a genuine visibility problem after a later
+            // terrain/annotation update. Do not constantly re-center harmless
+            // small deviations, and never run while the user is panning.
+            let unsafe = !actual.x.isFinite || !actual.y.isFinite ||
+                actual.x < 24 || actual.x > mapView.bounds.width - 24 ||
+                actual.y < 24 || actual.y > desired.y + 8
+            guard unsafe else { return }
+            if anchorPassesRemaining == 0 {
+                guard Date().timeIntervalSince(lastRecoveryAt) >= 1.5 else { return }
+                lastRecoveryAt = Date()
+                anchorPassesRemaining = 4
+            }
+            scheduleAnchorCheck(on: mapView)
         }
 
         func mapView(_ mapView: MKMapView, regionWillChangeAnimated animated: Bool) {
+            guard !isApplyingFollowCamera else { return }
             let userGesture = mapView.subviews
                 .compactMap(\.gestureRecognizers)
                 .flatMap { $0 }
                 .contains { $0.state == .began || $0.state == .changed }
-            if userGesture { parent.followsPosition = false }
+            if userGesture {
+                parent.followsPosition = false
+                cancelAnchorCheck()
+            }
         }
 
         func mapViewDidChangeVisibleRegion(_ mapView: MKMapView) {
             updatePositionRotation(on: mapView)
+            if !isApplyingFollowCamera { scheduleAnchorCheck(on: mapView) }
+        }
+
+        func mapView(_ mapView: MKMapView, regionDidChangeAnimated animated: Bool) {
+            checkSettledMarker(on: mapView)
+        }
+
+        func mapViewDidFinishRenderingMap(_ mapView: MKMapView, fullyRendered: Bool) {
+            if fullyRendered { checkSettledMarker(on: mapView) }
+        }
+
+        func mapView(_ mapView: MKMapView, didAdd views: [MKAnnotationView]) {
+            if views.contains(where: { $0.annotation is RidePositionAnnotation }) {
+                checkSettledMarker(on: mapView)
+            }
         }
 
         func applyManualZoomIfNeeded(on mapView: MKMapView) {

@@ -14,6 +14,20 @@ extension UTType {
     static let fit = UTType(importedAs: "com.garmin.fit", conformingTo: .data)
 }
 
+private struct LiveRideViewportFrames: Equatable {
+    var map: CGRect?
+    var controls: CGRect?
+}
+
+private struct LiveRideViewportFramesKey: PreferenceKey {
+    static var defaultValue = LiveRideViewportFrames()
+    static func reduce(value: inout LiveRideViewportFrames, nextValue: () -> LiveRideViewportFrames) {
+        let next = nextValue()
+        if let map = next.map { value.map = map }
+        if let controls = next.controls { value.controls = controls }
+    }
+}
+
 struct LiveRideMap: View {
     let coordinates: [CLLocationCoordinate2D]
     let plannedRoute: [CLLocationCoordinate2D]
@@ -40,6 +54,7 @@ struct LiveRideMap: View {
     @State private var cameraRevision = 0
     @State private var manualZoomRevision = 0
     @State private var followsPosition = true
+    @State private var controlsTopFraction: Double?
     private let mapControlHitSize: CGFloat = 90
     private let mapControlVisualSize: CGFloat = 50
 
@@ -63,8 +78,25 @@ struct LiveRideMap: View {
     private var layeredMap: some View {
         mapSurface
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background {
+                GeometryReader { geo in
+                    Color.clear.preference(
+                        key: LiveRideViewportFramesKey.self,
+                        value: LiveRideViewportFrames(map: geo.frame(in: .global))
+                    )
+                }
+            }
             .overlay(alignment: .bottomTrailing) { mapAttribution }
             .overlay(alignment: .bottom) { bottomMapControls }
+            .onPreferenceChange(LiveRideViewportFramesKey.self) { frames in
+                guard let map = frames.map, let controls = frames.controls,
+                      map.height > 0 else { return }
+                let fraction = Double((controls.minY - map.minY) / map.height)
+                guard fraction.isFinite, fraction > 0, fraction < 1 else { return }
+                if let previous = controlsTopFraction, abs(previous - fraction) < 0.001 { return }
+                controlsTopFraction = fraction
+                if followsPosition { recenter() }
+            }
     }
 
     private var interactiveMap: some View {
@@ -164,6 +196,14 @@ struct LiveRideMap: View {
             }
         }
         .padding(.horizontal, 4)
+        .background {
+            GeometryReader { geo in
+                Color.clear.preference(
+                    key: LiveRideViewportFramesKey.self,
+                    value: LiveRideViewportFrames(controls: geo.frame(in: .global))
+                )
+            }
+        }
         .padding(.bottom, mapControlsBottomPadding)
     }
 
@@ -328,7 +368,8 @@ struct LiveRideMap: View {
             distance: effectiveZoomMeters,
             heading: heading,
             pitch: pitch,
-            bottomOverlayHeight: bottomOverlayHeight
+            bottomOverlayHeight: bottomOverlayHeight,
+            controlsTopFraction: controlsTopFraction
         )
         cameraRevision &+= 1
     }

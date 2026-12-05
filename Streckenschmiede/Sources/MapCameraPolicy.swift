@@ -74,7 +74,8 @@ enum MapCameraPolicy {
         controlHitSize: Double,
         controlsBottomPadding: Double,
         markerDiameter: Double,
-        additionalBottomReservedHeight: Double = 0
+        additionalBottomReservedHeight: Double = 0,
+        measuredControlsTop: Double? = nil
     ) -> Double {
         let safeHeight = max(0, viewHeight)
         let safeControlSize = max(0, controlHitSize)
@@ -83,10 +84,13 @@ enum MapCameraPolicy {
         let safeAdditionalReserve = max(0, additionalBottomReservedHeight)
         let markerRadius = safeMarkerDiameter / 2
         let preferredY = safeHeight * preferredRiderScreenFraction
-        let controlsTop = safeHeight
-            - safeBottomPadding
-            - safeControlSize
-            - safeAdditionalReserve
+        let estimatedTop = safeHeight - safeBottomPadding - safeControlSize
+        let measuredTop = measuredControlsTop.flatMap { value in
+            value.isFinite && value >= 0 && value <= safeHeight ? value : nil
+        }
+        // Prefer the actual SwiftUI hit-area edge. UIKit safe-area estimates
+        // alone cannot describe where a full-screen overlay really starts.
+        let controlsTop = (measuredTop ?? estimatedTop) - safeAdditionalReserve
         let maximumSafeY = controlsTop - minimumRiderControlGap - markerRadius
         return max(markerRadius, min(preferredY, maximumSafeY))
     }

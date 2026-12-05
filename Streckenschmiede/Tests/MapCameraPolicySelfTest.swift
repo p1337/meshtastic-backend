@@ -147,6 +147,29 @@ enum MapCameraPolicySelfTest {
                 <= 568 - 34 - 84 - 82,
             "an active navigation banner must also reserve space above the rider"
         )
+        // The real glass control row can sit above the estimated safe-area
+        // boundary, for example on a full-screen iPhone with a home indicator.
+        let measuredTop = 635.0
+        let measuredY = MapCameraPolicy.riderScreenY(
+            viewHeight: 844, controlHitSize: 90, controlsBottomPadding: 34,
+            markerDiameter: 42, measuredControlsTop: measuredTop
+        )
+        mapCameraExpect(measuredY + 21 + MapCameraPolicy.minimumRiderControlGap <= measuredTop,
+            "measured control edge, rather than a fixed padding estimate, must determine clearance")
+        mapCameraExpect(mapCameraApproximatelyEqual(measuredY, measuredTop - 36),
+            "measured control edge must preserve the marker radius and gap")
+        let measuredWithBanner = MapCameraPolicy.riderScreenY(
+            viewHeight: 844, controlHitSize: 90, controlsBottomPadding: 34,
+            markerDiameter: 42, additionalBottomReservedHeight: 82, measuredControlsTop: measuredTop
+        )
+        mapCameraExpect(mapCameraApproximatelyEqual(measuredWithBanner, measuredTop - 36 - 82),
+            "navigation banner must be reserved above the measured control edge")
+        let invalidMeasurement = MapCameraPolicy.riderScreenY(
+            viewHeight: phoneHeight, controlHitSize: 84, controlsBottomPadding: 34,
+            markerDiameter: 42, measuredControlsTop: .nan
+        )
+        mapCameraExpect(mapCameraApproximatelyEqual(invalidMeasurement, riderY),
+            "invalid geometry must fall back to estimated bounds")
         let dt = 1.0 / 30
         var h = 0.0, v = 0.0
         for i in 0..<120 {
