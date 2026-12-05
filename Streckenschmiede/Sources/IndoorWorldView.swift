@@ -121,12 +121,10 @@ struct IndoorWorldView: View {
                         }
                         Spacer()
                         HStack(alignment: .bottom) {
-                            if mode != .free, !points.isEmpty {
-                                Map(position: $miniCamera, interactionModes: []) {
-                                    MapPolyline(coordinates: points).stroke(.orange, lineWidth: 3)
-                                    if let p = current { Marker("Position", coordinate: p) }
-                                }.mapStyle(.standard).frame(width: min(geo.size.width * 0.32, 220), height: 110)
-                                    .clipShape(RoundedRectangle(cornerRadius: 14))
+                            if let p = riderPosition ?? current {
+                                routeHUD(at: p)
+                                    .frame(width: min(geo.size.width * 0.40, 260), height: 150)
+                                    .allowsHitTesting(false)
                             }
                             Spacer()
                             VStack {
@@ -189,6 +187,41 @@ struct IndoorWorldView: View {
             }.mapStyle(.imagery(elevation: .realistic))
         }
     }
+    @State private var riddenHUD: [CLLocationCoordinate2D] = []
+    private func routeHUD(at position: CLLocationCoordinate2D) -> some View {
+        Canvas { context, size in
+            let angle = heading * .pi / 180
+            let scale = min(size.width, size.height) / 220
+            func screen(_ p: CLLocationCoordinate2D) -> CGPoint {
+                let east = (p.longitude - position.longitude) * 111320 * cos(position.latitude * .pi / 180)
+                let north = (p.latitude - position.latitude) * 111320
+                return CGPoint(x: size.width / 2 + (east * cos(angle) - north * sin(angle)) * scale,
+                               y: size.height * 0.72 - (east * sin(angle) + north * cos(angle)) * scale)
+            }
+            func draw(_ coordinates: [CLLocationCoordinate2D], color: Color, width: CGFloat) {
+                guard let first = coordinates.first else { return }
+                var path = Path()
+                path.move(to: screen(first))
+                for p in coordinates.dropFirst() { path.addLine(to: screen(p)) }
+                context.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round))
+            }
+            if mode != .free {
+                draw(Array(points.dropFirst(max(0, index - 30)).prefix(150)), color: .gray, width: 5)
+                draw([position] + Array(points.dropFirst(index + 1).prefix(120)), color: .blue, width: 3)
+                draw(Array(points.prefix(index + 1).suffix(120)) + [position], color: .orange, width: 3)
+            } else {
+                draw(riddenHUD + [position], color: .orange, width: 3)
+            }
+            let center = screen(position)
+            var arrow = Path()
+            arrow.move(to: CGPoint(x: center.x, y: center.y - 8))
+            arrow.addLine(to: CGPoint(x: center.x - 6, y: center.y + 6))
+            arrow.addLine(to: CGPoint(x: center.x, y: center.y + 3))
+            arrow.addLine(to: CGPoint(x: center.x + 6, y: center.y + 6))
+            arrow.closeSubpath()
+            context.fill(arrow, with: .color(.white))
+        }.clipped()
+    }
     private func signalTurn(_ direction: Double) {
         pendingTurn = direction
         blinkDirection = direction
@@ -225,6 +258,12 @@ struct IndoorWorldView: View {
     }
     private func updateCamera(_ p: CLLocationCoordinate2D) {
         riderPosition = p
+        if mode == .free, running {
+            if let last = riddenHUD.last {
+                if CLLocation(latitude: last.latitude, longitude: last.longitude).distance(from: CLLocation(latitude: p.latitude, longitude: p.longitude)) >= 3 { riddenHUD.append(p) }
+            } else { riddenHUD.append(p) }
+            if riddenHUD.count > 300 { riddenHUD.removeFirst(riddenHUD.count - 300) }
+        }
         let overhead = visualMode == .overhead
         let target = overhead ? p : projected(p, meters: 22, bearing: heading)
         let next = MapCamera(centerCoordinate: target, distance: overhead ? 500 : 22, heading: heading, pitch: overhead ? 0 : 85)
@@ -252,7 +291,7 @@ struct IndoorWorldView: View {
         do {
             let response = try await MKLocalSearch(request: request).start()
             guard let p = response.mapItems.first?.placemark.coordinate else { return }
-            freeCoordinate = p; accumulated = 0; lastPanoramaIndex = -100; updateCamera(p); requestPanorama(p)
+            freeCoordinate = p; riddenHUD = []; accumulated = 0; lastPanoramaIndex = -100; updateCamera(p); requestPanorama(p)
         } catch { message = error.localizedDescription }
     }
     @State private var carry = 0.0
