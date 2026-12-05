@@ -43,17 +43,21 @@ struct IndoorWorldView: View {
     @State private var running = false
     @State private var demo = false
     @State private var demoSpeed = 20.0
-    @State private var chaseDistance = 9.0
+    @State private var chaseDistance = 28.0
+    @State private var cameraTilt = 6.0
+    @State private var smoothedTilt = 6.0
     @State private var cameraHeading: Double?
     @State private var cameraEyePosition: CLLocationCoordinate2D?
     @State private var cameraLastUpdate: Date?
-    @State private var smoothedZoom = 9.0
+    @State private var smoothedZoom = 28.0
     @State private var lastTick: Date?
     @State private var traveledLine: [CLLocationCoordinate2D] = []
     @State private var lastLineIndex = -1
-    private enum DemoKey: Hashable { case left, right, up, down, minus, plus }
+    private enum DemoKey: Hashable { case left, right, up, down, minus, plus, zoomIn, zoomOut }
     @State private var fullscreen = false
     @State private var pendingTurn: Double?
+    @State private var turnCompletionIndex: Int?
+    @State private var turnReferenceHeading: Double?
     @State private var panoramaTask: Task<Void, Never>?
     @State private var preloadTask: Task<Void, Never>?
     @State private var panoramaGeneration = UUID()
@@ -156,14 +160,16 @@ struct IndoorWorldView: View {
         }
         .onReceive(tick) { now in advance(now: now) }
         .onReceive(sensors.indoorClickEvents) { button in
-            guard demo, fullscreen else { return }
+            guard fullscreen, mode != .video else { return }
             switch button {
             case .left, .z: pressDemo(.left)
             case .right, .a: pressDemo(.right)
-            case .minus: pressDemo(.minus)
-            case .plus: pressDemo(.plus)
-            case .up, .y: pressDemo(.up)
-            case .down, .b: pressDemo(.down)
+            case .minus: if demo { pressDemo(.minus) }
+            case .plus: if demo { pressDemo(.plus) }
+            case .up: pressDemo(.up)
+            case .down: pressDemo(.down)
+            case .y: pressDemo(.zoomIn)
+            case .b: pressDemo(.zoomOut)
             }
         }
         .onChange(of: visualMode) { _, _ in
@@ -387,10 +393,13 @@ struct IndoorWorldView: View {
         } else {
             Map(position: $camera) {
                 if (mode != .free || guided), points.count > 1 { MapPolyline(coordinates: points).stroke(.blue, lineWidth: 4) }
+                if mode == .free && !guided, let p = riderPosition ?? current, index + 1 < points.count {
+                    MapPolyline(coordinates: [p] + Array(points.dropFirst(index + 1))).stroke(.cyan, lineWidth: 5)
+                }
                 if (mode != .free || guided), traveledLine.count > 1 { MapPolyline(coordinates: traveledLine).stroke(.orange, lineWidth: 4) }
                 if visualMode != .overhead, let p = riderPosition ?? current {
                     Annotation("", coordinate: p, anchor: .bottom) {
-                        ChaseRiderBlock().rotationEffect(.degrees((heading - (cameraHeading ?? heading) + 540).truncatingRemainder(dividingBy: 360) - 180)).frame(width: 22 * 9 / smoothedZoom, height: 38 * 9 / smoothedZoom).accessibilityLabel("Fahrradfahrer")
+                        ChaseRiderBlock().rotationEffect(.degrees((heading - (cameraHeading ?? heading) + 540).truncatingRemainder(dividingBy: 360) - 180)).frame(width: max(25, 38 * 28 / smoothedZoom), height: max(22, 32 * 28 / smoothedZoom)).shadow(color: .white.opacity(0.9), radius: 1.5).accessibilityLabel("Fahrradfahrer")
                     }.annotationTitles(.hidden)
                 }
                 
@@ -440,6 +449,8 @@ struct IndoorWorldView: View {
     private func signalTurn(_ direction: Double) {
         guard mode == .free else { return }
         pendingTurn = pendingTurn == direction ? nil : direction
+        turnCompletionIndex = nil
+        turnReferenceHeading = pendingTurn == nil ? nil : heading
         blinkDirection = pendingTurn ?? 0
         blinkUntil = Date().addingTimeInterval(2)
         if running, pendingTurn != nil, let p = riderPosition ?? current, !routing, Date().timeIntervalSince(lastTurnRequest) > 1 {
@@ -453,10 +464,12 @@ struct IndoorWorldView: View {
         case .right: signalTurn(90)
         case .minus: demoSpeed = max(0, demoSpeed - 5)
         case .plus: demoSpeed = min(80, demoSpeed + 5)
-        case .up: chaseDistance = max(4, chaseDistance * 0.8)
-        case .down: chaseDistance = min(45, chaseDistance * 1.25)
+        case .up: cameraTilt = max(2, cameraTilt - 2)
+        case .down: cameraTilt = min(30, cameraTilt + 2)
+        case .zoomIn: chaseDistance = max(12, chaseDistance * 0.8)
+        case .zoomOut: chaseDistance = min(150, chaseDistance * 1.25)
         }
-        if !running, key == .up || key == .down, let p = riderPosition ?? current { updateCamera(p) }
+        if let p = riderPosition ?? current { updateCamera(p) }
     }
     private func demoKey(_ key: DemoKey, symbol: String, color: Color, label: String) -> some View {
         return Button { pressDemo(key) } label: {
@@ -474,16 +487,18 @@ struct IndoorWorldView: View {
         VStack(spacing: 0) {
             Text(String(format: "%.0f km/h", demoSpeed))
                 .font(.caption.bold().monospacedDigit())
-            demoKey(.up, symbol: "chevron.up", color: .cyan, label: "Näher heranzoomen")
+            demoKey(.up, symbol: "chevron.up", color: .cyan, label: "Blick flacher")
             HStack(spacing: 0) {
                 demoKey(.left, symbol: "chevron.left", color: .orange, label: "Links abbiegen")
                 Spacer().frame(width: 20)
                 demoKey(.right, symbol: "chevron.right", color: .green, label: "Rechts abbiegen")
             }
-            demoKey(.down, symbol: "chevron.down", color: .pink, label: "Weiter herauszoomen")
+            demoKey(.down, symbol: "chevron.down", color: .pink, label: "Blick steiler")
             HStack(spacing: 12) {
+                demoKey(.zoomOut, symbol: "minus.magnifyingglass", color: .cyan, label: "B: Herauszoomen")
                 demoKey(.minus, symbol: "minus", color: .white, label: "Langsamer")
                 demoKey(.plus, symbol: "plus", color: .white, label: "Schneller")
+                demoKey(.zoomIn, symbol: "plus.magnifyingglass", color: .cyan, label: "Y: Hineinzoomen")
             }
         }
         .padding(8)
@@ -644,17 +659,20 @@ struct IndoorWorldView: View {
         let smooth = (previous + angleDelta(previous, desired) * angularAlpha + 360).truncatingRemainder(dividingBy: 360)
         cameraHeading = smooth
         smoothedZoom += (chaseDistance - smoothedZoom) * (1 - exp(-dt / 0.35))
+        smoothedTilt += (cameraTilt - smoothedTilt) * (1 - exp(-dt / 0.35))
         if visualMode == .overhead {
             camera = .camera(MapCamera(centerCoordinate: local, distance: smoothedZoom * 22, heading: smooth, pitch: 0))
         } else {
-            let desiredEye = projected(local, meters: -smoothedZoom, bearing: smooth)
+            let desiredEye = projected(p, meters: -smoothedZoom, bearing: smooth)
             let old = cameraEyePosition ?? desiredEye
             let alpha = 1 - exp(-dt / 0.48)
             let eyePosition = CLLocationCoordinate2D(latitude: old.latitude + (desiredEye.latitude - old.latitude) * alpha,
                 longitude: old.longitude + (desiredEye.longitude - old.longitude) * alpha)
             cameraEyePosition = eyePosition
-            let target = projected(eyePosition, meters: smoothedZoom + 20, bearing: smooth)
-            let eye = MKMapCamera(lookingAtCenter: target, fromEyeCoordinate: eyePosition, eyeAltitude: max(2.5, smoothedZoom * 0.36))
+            let targetDistance = smoothedZoom * 1.35
+            let target = projected(eyePosition, meters: targetDistance, bearing: smooth)
+            let eyeHeight = max(1.7, targetDistance * tan(smoothedTilt * .pi / 180))
+            let eye = MKMapCamera(lookingAtCenter: target, fromEyeCoordinate: eyePosition, eyeAltitude: eyeHeight)
             camera = .camera(MapCamera(eye))
         }
     }
@@ -753,6 +771,7 @@ struct IndoorWorldView: View {
         guard !routing else { return }
         routing = true
         let desired = pendingTurn
+        let initialHeading = heading
         let direction = heading + (desired ?? 0)
         let destination = guided ? guidedDestination : nil
         routeTask = Task {
@@ -763,23 +782,40 @@ struct IndoorWorldView: View {
                 let probe = projected(p, meters: desired == nil ? 250 : 70, bearing: direction)
                 var route = try await cyclingPath(from: p, to: probe)
                 guard !Task.isCancelled, route.count > 1 else { return }
-                if let desired {
-                    let origin = route[0]
-                    let sidePoint = route.dropFirst().first(where: {
-                        CLLocation(latitude: origin.latitude, longitude: origin.longitude)
-                            .distance(from: CLLocation(latitude: $0.latitude, longitude: $0.longitude)) >= 15
-                    }) ?? route[1]
-                    let turn = (bearing(origin, sidePoint) - heading + 540).truncatingRemainder(dividingBy: 360) - 180
-                    // A route that starts straight may turn at the next junction.
-                    let hasRequestedSide = route.dropFirst().contains {
-                        let angle = (bearing(p, $0) - heading + 540).truncatingRemainder(dividingBy: 360) - 180
-                        return desired * angle > 900 && abs(angle) < 150
+                if !guided {
+                    // Only use a local road connector. Reject reversals and clip
+                    // the geometry before a second significant heading change.
+                    func delta(_ a: Double, _ b: Double) -> Double {
+                        (b - a + 540).truncatingRemainder(dividingBy: 360) - 180
                     }
-                    guard desired * turn > 900 || hasRequestedSide else {
-                        pendingTurn = nil; blinkDirection = 0; blinkUntil = .distantPast
-                        message = "Keine passende Abbiegung gefunden"
-                        if points.isEmpty { running = false }
+                    var clipped = [route[0]]
+                    var reference = initialHeading
+                    var turnFound = false
+                    var completion: Int?
+                    for q in route.dropFirst() {
+                        guard let last = clipped.last else { break }
+                        let distance = CLLocation(latitude: last.latitude, longitude: last.longitude)
+                            .distance(from: CLLocation(latitude: q.latitude, longitude: q.longitude))
+                        if distance < 3 { continue }
+                        let h = bearing(last, q)
+                        let change = delta(reference, h)
+                        if abs(change) > 50 {
+                            guard let desired, !turnFound, desired * change > 0, abs(change) < 145 else { break }
+                            turnFound = true
+                            reference = h
+                            completion = clipped.count
+                        }
+                        clipped.append(q)
+                    }
+                    guard clipped.count > 1 else {
+                        message = "Keine gerade Weiterfahrt gefunden"
+                        if points.isEmpty || index + 1 >= points.count { running = false }
                         return
+                    }
+                    route = clipped
+                    turnCompletionIndex = completion
+                    if desired != nil && !turnFound {
+                        message = "Blinker aktiv – nächste passende Abbiegung"
                     }
                 }
                 if let destination, let end = route.last {
@@ -791,13 +827,15 @@ struct IndoorWorldView: View {
                 if let first = route.first,
                    CLLocation(latitude: p.latitude, longitude: p.longitude).distance(from: CLLocation(latitude: first.latitude, longitude: first.longitude)) < 30 {
                     route.insert(p, at: 0)
+                    if let completion = turnCompletionIndex { turnCompletionIndex = completion + 1 }
                 }
                 points = route; index = 0; carry = 0; resetRoutePanoramas(base: accumulated)
                 traveledLine = []; lastLineIndex = -1; roadOptions = []
-                if desired != nil { pendingTurn = nil; blinkDirection = 0; blinkUntil = .distantPast }
-                message = guided ? "Route zum Ziel neu berechnet" : ""
+                if guided, desired != nil { pendingTurn = nil; blinkDirection = 0; blinkUntil = .distantPast }
+                if guided { message = "Route zum Ziel neu berechnet" }
+                else if pendingTurn == nil { message = "" }
             } catch {
-                pendingTurn = nil; blinkDirection = 0; blinkUntil = .distantPast
+                if guided { pendingTurn = nil; blinkDirection = 0; blinkUntil = .distantPast }
                 if points.isEmpty || index + 1 >= points.count { running = false }
                 message = "Keine passende Weiterfahrt verfügbar"
             }
@@ -809,7 +847,7 @@ struct IndoorWorldView: View {
         lastTick = now
         guard running, !routing, speed > 0 else {
             if player?.rate != 0 { player?.pause() }
-            if abs(smoothedZoom - chaseDistance) > 0.02, let p = riderPosition ?? current { updateCamera(p) }
+            if abs(smoothedZoom - chaseDistance) > 0.02 || abs(smoothedTilt - cameraTilt) > 0.02, let p = riderPosition ?? current { updateCamera(p) }
             return
         }
         let step = speed / 3.6 * dt
@@ -822,6 +860,10 @@ struct IndoorWorldView: View {
                 let d = CLLocation(latitude: a.latitude, longitude: a.longitude).distance(from: CLLocation(latitude: b.latitude, longitude: b.longitude))
                 if carry < d { break }
                 carry -= d; index += 1
+            }
+            if let completion = turnCompletionIndex, index >= completion {
+                pendingTurn = nil; turnCompletionIndex = nil; turnReferenceHeading = nil
+                blinkDirection = 0; blinkUntil = .distantPast; message = ""
             }
             if index != lastLineIndex {
                 traveledLine = Array(points.prefix(index + 1).suffix(250))
