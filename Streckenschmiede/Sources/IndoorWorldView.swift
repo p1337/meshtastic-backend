@@ -35,6 +35,9 @@ struct IndoorWorldView: View {
     @State private var panoramaTask: Task<Void, Never>?
     @State private var miniCamera: MapCameraPosition = .automatic
     @State private var panoramaImage: UIImage?
+    @State private var previousPanorama: UIImage?
+    @State private var panoramaBlend = 1.0
+    @State private var panoramaZoom = 1.0
     @State private var riderPosition: CLLocationCoordinate2D?
     @State private var blinkUntil = Date.distantPast
     @State private var blinkDirection = 0.0
@@ -188,11 +191,23 @@ struct IndoorWorldView: View {
         if mode == .video, let player {
             IndoorFullBleedVideo(player: player)
         } else if (visualMode == .automatic || visualMode == .panorama), let panoramaImage {
-            GeometryReader { geo in Image(uiImage: panoramaImage).resizable().scaledToFill().frame(width: geo.size.width, height: geo.size.height).clipped() }
+            GeometryReader { geo in
+                ZStack {
+                    if let previousPanorama {
+                        Image(uiImage: previousPanorama).resizable().scaledToFill()
+                            .frame(width: geo.size.width, height: geo.size.height)
+                            .scaleEffect(panoramaZoom)
+                    }
+                    Image(uiImage: panoramaImage).resizable().scaledToFill()
+                        .frame(width: geo.size.width, height: geo.size.height)
+                        .opacity(panoramaBlend)
+                }.clipped()
+            }
         } else {
             Map(position: $camera) {
-                if visualMode == .overhead, points.count > 1 { MapPolyline(coordinates: points).stroke(.orange, lineWidth: 4) }
-                if visualMode == .overhead, let p = riderPosition ?? current { Annotation("Fahrrad", coordinate: p) { Image(systemName: "location.north.fill").font(.title).foregroundStyle(.orange).padding(8).background(.black, in: Circle()) } }
+                if points.count > 1 { MapPolyline(coordinates: points).stroke(.blue, lineWidth: 4) }
+                if let p = riderPosition ?? current, index < points.count { MapPolyline(coordinates: Array(points.prefix(index + 1)) + [p]).stroke(.orange, lineWidth: 4) }
+                if let p = riderPosition ?? current { Annotation("Fahrrad", coordinate: p, anchor: .center) { Image(systemName: visualMode == .overhead ? "location.north.fill" : "bicycle").font(.system(size: 24, weight: .bold)).foregroundStyle(.orange).padding(8).background(.black.opacity(0.8), in: Circle()) } }
             }.mapStyle(.imagery(elevation: .realistic))
         }
     }
@@ -200,7 +215,7 @@ struct IndoorWorldView: View {
     private func routeHUD(at position: CLLocationCoordinate2D) -> some View {
         Canvas { context, size in
             let angle = heading * .pi / 180
-            let scale = min(size.width, size.height) / 220
+            let scale = size.height * 0.72 / 250
             func screen(_ p: CLLocationCoordinate2D) -> CGPoint {
                 let east = (p.longitude - position.longitude) * 111320 * cos(position.latitude * .pi / 180)
                 let north = (p.latitude - position.latitude) * 111320
@@ -215,8 +230,8 @@ struct IndoorWorldView: View {
                 context.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round))
             }
             if mode != .free || guided {
-                draw(Array(points.dropFirst(max(0, index - 30)).prefix(150)), color: .gray, width: 5)
-                draw([position] + Array(points.dropFirst(index + 1).prefix(120)), color: .blue, width: 3)
+                draw(Array(points.dropFirst(max(0, index - 30))), color: .gray, width: 5)
+                draw([position] + Array(points.dropFirst(index + 1)), color: .blue, width: 3)
                 draw(Array(points.prefix(index + 1).suffix(120)) + [position], color: .orange, width: 3)
             } else {
                 for road in roadOptions { draw(road, color: .gray, width: 5) }
@@ -291,11 +306,23 @@ struct IndoorWorldView: View {
         let request = MKLookAroundSceneRequest(coordinate: p)
         let next = try? await request.scene
         guard !Task.isCancelled else { return }
-        guard let next else { panoramaImage = nil; return }
+        guard let next else { if visualMode == .automatic { panoramaImage = nil }; return }
         let options = MKLookAroundSnapshotter.Options()
         options.size = CGSize(width: 1280, height: 720)
         guard let snapshot = try? await MKLookAroundSnapshotter(scene: next, options: options).snapshot, !Task.isCancelled else { return }
-        panoramaImage = snapshot.image
+        if let old = panoramaImage {
+            previousPanorama = old
+            panoramaBlend = 0
+            panoramaZoom = 1
+            panoramaImage = snapshot.image
+            withAnimation(.easeInOut(duration: 0.35)) {
+                panoramaZoom = 1.18
+                panoramaBlend = 1
+            }
+        } else {
+            panoramaImage = snapshot.image
+            panoramaBlend = 1
+        }
     }
     private func searchCoordinate(_ text: String) async throws -> CLLocationCoordinate2D {
         let request = MKLocalSearch.Request()
