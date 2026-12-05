@@ -289,7 +289,6 @@ struct LiveRideMap: View {
         action: @escaping () -> Void
     ) -> some View {
         Button {
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
             action()
         } label: {
             Image(systemName: systemImage)
@@ -300,7 +299,7 @@ struct LiveRideMap: View {
                 .modifier(RideGlassPanel())
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(RideHapticPlainButtonStyle())
         .accessibilityLabel(accessibilityLabel)
     }
 
@@ -680,7 +679,11 @@ enum RideHaptics {
         tapGenerator.impactOccurred(intensity: 0.65)
         tapGenerator.prepare()
     }
+    private static var lastSpeedStep = Date.distantPast
     static func speedStep(increasing: Bool) {
+        let now = Date()
+        guard now.timeIntervalSince(lastSpeedStep) >= 0.045 else { return }
+        lastSpeedStep = now
         let generator = increasing ? increaseGenerator : decreaseGenerator
         generator.impactOccurred(intensity: increasing ? 0.85 : 0.45)
         generator.prepare()
