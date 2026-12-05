@@ -8,7 +8,7 @@ import UIKit
 
 @main
 struct StreckenschmiedeApp: App {
-    var body: some Scene { WindowGroup { MainView().buttonStyle(RideGlassButtonStyle()) } }
+    var body: some Scene { WindowGroup { MainView().buttonStyle(RideGlassButtonStyle()).toggleStyle(RideGlassToggleStyle()) } }
 }
 final class RideTracker: NSObject, ObservableObject, CLLocationManagerDelegate {
     @Published private(set) var sessionPhase: RideSessionPhase = .idle
@@ -2767,11 +2767,11 @@ struct SettingsView: View {
                             "Pause unter",
                             value: String(format: "%.1f km/h", rideAutoPauseSpeedKmh)
                         )
-                        Slider(value: $rideAutoPauseSpeedKmh, in: 1...8, step: 0.5)
+                        RideGlassSlider(value: $rideAutoPauseSpeedKmh, in: 1...8, step: 0.5)
                     }
                     VStack(alignment: .leading, spacing: 8) {
                         LabeledContent("Verzögerung", value: "\(Int(rideAutoPauseDelaySeconds)) s")
-                        Slider(value: $rideAutoPauseDelaySeconds, in: 3...30, step: 1)
+                        RideGlassSlider(value: $rideAutoPauseDelaySeconds, in: 3...30, step: 1)
                     }
                     Text("Stoppt die Fahrzeit erst nach anhaltendem Stillstand. Bewegung setzt die automatische Tagesfahrt selbstständig fort.")
                         .font(.caption)
@@ -2837,7 +2837,7 @@ struct SettingsView: View {
                 if rideMap3DEnabled {
                     VStack(alignment: .leading, spacing: 8) {
                         LabeledContent("3D-Neigung", value: "\(Int(rideMapTiltDegrees))°")
-                        Slider(value: $rideMapTiltDegrees, in: 0...30, step: 5)
+                        RideGlassSlider(value: $rideMapTiltDegrees, in: 0...30, step: 5)
                     }
                 }
                 Toggle("Verkehr auf Apple-Karten", isOn: $rideMapTrafficEnabled)
@@ -2921,7 +2921,7 @@ struct SettingsView: View {
                     "Standard-Zoom",
                     value: String(format: "%.2f km", rideMapZoomMeters / 1_000)
                 )
-                Slider(value: $rideMapZoomMeters, in: 250...10_000, step: 250)
+                RideGlassSlider(value: $rideMapZoomMeters, in: 250...10_000, step: 250)
             }
             Section("Routenführung") {
                 Toggle("Bei Abweichung neu berechnen", isOn: $automaticReroutingEnabled)
@@ -2935,7 +2935,7 @@ struct SettingsView: View {
                         "Ansagelautstärke",
                         value: "\(Int(navigationSpeechVolume * 100)) %"
                     )
-                    Slider(value: $navigationSpeechVolume, in: 0.1...1, step: 0.1)
+                    RideGlassSlider(value: $navigationSpeechVolume, in: 0.1...1, step: 0.1)
                     Toggle(
                         "Andere Audiowiedergabe während Ansagen absenken",
                         isOn: $navigationSpeechDucksOtherAudio
