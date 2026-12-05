@@ -72,7 +72,7 @@ struct LiveRideMap: View {
             }
         }
         .overlay(alignment: .bottom) {
-            HStack(spacing: 0) {
+            HStack(spacing: 4) {
                 mapButton(systemImage: "minus", accessibilityLabel: "Karte verkleinern") {
                     rideMapZoomMeters = min(10_000, rideMapZoomMeters * 1.5)
                     followsPosition = true
@@ -94,7 +94,7 @@ struct LiveRideMap: View {
                     recenter()
                 }
             }
-            .padding(.horizontal, 0)
+            .padding(.horizontal, 4)
             .padding(.bottom, mapControlsBottomPadding)
         }
         .simultaneousGesture(DragGesture(minimumDistance: 8).onChanged { _ in
@@ -272,10 +272,9 @@ struct LiveRideMap: View {
             Image(systemName: systemImage)
                 .font(.system(size: 22, weight: .bold))
                 .foregroundStyle(foreground)
-                .frame(width: mapControlVisualSize, height: mapControlVisualSize)
-                .modifier(RideGlassControl())
                 .frame(maxWidth: .infinity)
                 .frame(height: mapControlHitSize)
+                .modifier(RideGlassPanel())
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -628,6 +627,26 @@ struct RideGlassControl: ViewModifier {
         #else
         content.background(.regularMaterial, in: Circle())
             .overlay(Circle().strokeBorder(.white.opacity(0.25), lineWidth: 1))
+        #endif
+    }
+}
+
+private struct RideGlassPanel: ViewModifier {
+    @ViewBuilder func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 19, style: .continuous)
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            content.glassEffect(.regular.tint(Color.black.opacity(0.30)).interactive(), in: shape)
+                .overlay(shape.strokeBorder(.white.opacity(0.45), lineWidth: 1.2))
+        } else {
+            content.background(.regularMaterial, in: shape)
+                .background(Color.black.opacity(0.30), in: shape)
+                .overlay(shape.strokeBorder(.white.opacity(0.45), lineWidth: 1.2))
+        }
+        #else
+        content.background(.regularMaterial, in: shape)
+            .background(Color.black.opacity(0.30), in: shape)
+            .overlay(shape.strokeBorder(.white.opacity(0.45), lineWidth: 1.2))
         #endif
     }
 }
