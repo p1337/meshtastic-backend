@@ -696,3 +696,100 @@ private struct RideGlassPanel: ViewModifier {
             .modifier(RideClearGlass(shape: RoundedRectangle(cornerRadius: 19, style: .continuous), interactive: true))
     }
 }
+
+
+// One consistent outline, no nested glass layers. Native accessibility
+// semantics are retained for switches and adjustable sliders.
+struct RideGlassToggleStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack {
+            configuration.label
+            Spacer(minLength: 10)
+            ZStack(alignment: configuration.isOn ? .trailing : .leading) {
+                Capsule().strokeBorder(configuration.isOn ? Color.orange : Color.white.opacity(0.55), lineWidth: 1.5)
+                Circle()
+                    .fill(configuration.isOn ? Color.orange : Color.white.opacity(0.75))
+                    .frame(width: 24, height: 24)
+                    .modifier(RideGlyphContrast())
+                    .padding(4)
+            }
+            .frame(width: 58, height: 34)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { withAnimation(.easeInOut(duration: 0.15)) { configuration.isOn.toggle() } }
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(configuration.isOn ? "Ein" : "Aus")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { configuration.isOn.toggle() }
+    }
+}
+
+struct RideGlassSlider: View {
+    @Binding var value: Double
+    let bounds: ClosedRange<Double>
+    let step: Double
+    @Environment(\.isEnabled) private var isEnabled
+
+    init(value: Binding<Double>, in bounds: ClosedRange<Double>, step: Double = 0) {
+        self._value = value
+        self.bounds = bounds
+        self.step = step
+    }
+
+    private var fraction: Double {
+        min(1, max(0, (value - bounds.lowerBound) / max(bounds.upperBound - bounds.lowerBound, 0.000001)))
+    }
+
+    private func setFraction(_ input: Double) {
+        let span = bounds.upperBound - bounds.lowerBound
+        let raw = bounds.lowerBound + min(1, max(0, input)) * span
+        let adjusted = step > 0 ? bounds.lowerBound + ((raw - bounds.lowerBound) / step).rounded() * step : raw
+        value = min(bounds.upperBound, max(bounds.lowerBound, adjusted))
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            let travel = max(1, geo.size.width - 30)
+            let offset = CGFloat(fraction) * travel
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .strokeBorder(Color.white.opacity(0.55), lineWidth: 1.3)
+                    .frame(height: 8)
+                    .padding(.horizontal, 15)
+                Capsule()
+                    .fill(Color.orange.opacity(0.85))
+                    .frame(width: max(0, offset), height: 4)
+                    .padding(.leading, 15)
+                Circle()
+                    .fill(Color.clear)
+                    .frame(width: 30, height: 30)
+                    .modifier(RideClearGlass(shape: Circle(), interactive: true))
+                    .overlay {
+                        Circle().fill(Color.orange).frame(width: 9, height: 9)
+                            .modifier(RideGlyphContrast())
+                    }
+                    .offset(x: offset)
+            }
+            .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0).onChanged { event in
+                guard isEnabled else { return }
+                setFraction(Double((event.location.x - 15) / travel))
+            })
+        }
+        .frame(height: 44)
+        .opacity(isEnabled ? 1 : 0.45)
+        .accessibilityElement(children: .ignore)
+        .accessibilityValue(String(format: "%.2f", value))
+        .accessibilityAdjustableAction { direction in
+            guard isEnabled else { return }
+            let delta = step > 0 ? step : (bounds.upperBound - bounds.lowerBound) / 100
+            let span = max(bounds.upperBound - bounds.lowerBound, 0.000001)
+            switch direction {
+            case .increment: setFraction(fraction + delta / span)
+            case .decrement: setFraction(fraction - delta / span)
+            @unknown default: break
+            }
+        }
+    }
+}
