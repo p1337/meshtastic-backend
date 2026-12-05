@@ -75,7 +75,6 @@ targets:
               public.mime-type:
                 - application/vnd.ant.fit
     settings:
-      CODE_SIGN_ENTITLEMENTS: HealthKit.entitlements
       PRODUCT_BUNDLE_IDENTIFIER: de.p1337.Streckenschmiede
       MARKETING_VERSION: "2.49.0"
       CURRENT_PROJECT_VERSION: "1"
