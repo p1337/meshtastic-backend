@@ -271,9 +271,6 @@ struct IndoorWorldView: View {
                             .allowsHitTesting(false)
                             .accessibilityLabel("Fahrradposition")
                     }
-                    if mode != .video && visualMode != .overhead && (visualMode == .aerial3D || panoramaImage == nil) {
-                        VStack { Spacer(); handlebar.frame(height: 90) }.allowsHitTesting(false)
-                    }
                     if pendingTurn != nil || Date() < blinkUntil {
                         HStack {
                             if blinkDirection < 0 { Image(systemName: "arrow.left.circle.fill").foregroundStyle(.green).font(.system(size: 48)) }
@@ -404,15 +401,6 @@ struct IndoorWorldView: View {
         pendingTurn = pendingTurn == direction ? nil : direction
         blinkDirection = pendingTurn ?? 0
         blinkUntil = Date().addingTimeInterval(2)
-    }
-    private var handlebar: some View {
-        Canvas { context, size in
-            var bar = Path()
-            bar.move(to: CGPoint(x: size.width * 0.16, y: size.height * 0.45))
-            bar.addQuadCurve(to: CGPoint(x: size.width * 0.5, y: size.height * 0.75), control: CGPoint(x: size.width * 0.35, y: size.height * 0.25))
-            bar.addQuadCurve(to: CGPoint(x: size.width * 0.84, y: size.height * 0.45), control: CGPoint(x: size.width * 0.65, y: size.height * 0.25))
-            context.stroke(bar, with: .color(.black.opacity(0.85)), style: StrokeStyle(lineWidth: 13, lineCap: .round))
-        }
     }
     private func pressDemo(_ key: DemoKey) {
         let stamp = UUID()
