@@ -369,26 +369,6 @@ struct IndoorWorldView: View {
                             .frame(width: surface.size.width, height: surface.size.height)
                             .clipped()
                     }.ignoresSafeArea()
-                    if mode != .video && visualMode == .overhead {
-                        Image(systemName: "location.north.fill")
-                            .font(.system(size: 24, weight: .heavy))
-                            .foregroundStyle(.orange)
-                            .frame(width: 46, height: 46)
-                            .background(.black.opacity(0.9), in: Circle())
-                            .overlay(Circle().strokeBorder(.white, lineWidth: 2))
-                            .shadow(color: .black.opacity(0.6), radius: 5, y: 2)
-                            .position(x: geo.size.width * 0.5, y: geo.size.height * 0.5)
-                            .allowsHitTesting(false)
-                            .accessibilityLabel("Fahrradposition")
-                    }
-                    if mode != .video && visualMode != .overhead && riderPosition != nil {
-                        ChaseRiderBlock()
-                            .frame(width: 48, height: 40)
-                            .shadow(color: .white.opacity(0.9), radius: 2)
-                            .position(x: geo.size.width * 0.5, y: geo.size.height * 0.57)
-                            .allowsHitTesting(false)
-                            .accessibilityLabel("Fahrrad – 3D-Symbol")
-                    }
                     if pendingTurn != nil || Date() < blinkUntil {
                         HStack {
                             if blinkDirection < 0 { Image(systemName: "arrow.left.circle.fill").foregroundStyle(.green).font(.system(size: 48)) }
@@ -413,12 +393,13 @@ struct IndoorWorldView: View {
                                         Button(style.rawValue) { visualMode = style }
                                     }
                                 } label: {
-                                    Image(systemName: "map").padding(16).modifier(RideGlassControl())
+                                    Image(systemName: "map").foregroundStyle(.orange).padding(16).modifier(RideGlassControl())
                                 }
                             }
                             Button { cancelDetourSelection(); fullscreen = false; running = false; player?.pause(); resetPanoramaBuffer() } label: {
-                                Image(systemName: "xmark").padding(16).modifier(RideGlassControl())
-                            }
+                                Image(systemName: "xmark").foregroundStyle(.orange).padding(16).modifier(RideGlassControl())
+                            }.buttonStyle(.plain)
+
                         }
                         Spacer()
                         HStack(alignment: .bottom) {
@@ -456,7 +437,7 @@ struct IndoorWorldView: View {
                                     if !running { player?.pause() }
                                 }
                             }.buttonStyle(RideGlassButtonStyle()).tint(.orange)
-                                .padding(10).modifier(RideClearGlass(shape: RoundedRectangle(cornerRadius: 16)))
+                                .padding(10)
                         }
                     }.padding()
                 }
@@ -488,6 +469,17 @@ struct IndoorWorldView: View {
                     MapPolyline(coordinates: [p] + Array(points.dropFirst(index + 1))).stroke(.cyan, lineWidth: 5)
                 }
                 if (mode != .free || guided), traveledLine.count > 1 { MapPolyline(coordinates: traveledLine).stroke(.orange, lineWidth: 4) }
+                if let p = riderPosition ?? current {
+                    Annotation("", coordinate: p, anchor: .center) {
+                        Image(systemName: "location.north.fill")
+                            .font(.system(size: 30, weight: .black))
+                            .foregroundStyle(Color.orange)
+                            .rotationEffect(.degrees(heading - (cameraHeading ?? heading)))
+                            .modifier(RideGlyphContrast())
+                            .frame(width: 48, height: 48)
+                            .accessibilityLabel("Fahrradposition")
+                    }.annotationTitles(.hidden)
+                }
                 
             }.mapStyle(.imagery(elevation: .realistic))
                 .mapControls { }
@@ -1168,26 +1160,6 @@ struct IndoorWorldView: View {
                 if mode == .free && !guided, let p = points.last ?? freeCoordinate { extendRoad(from: p) }
                 else { running = false; player?.pause(); message = "Streckenende" }
             }
-        }
-    }
-}
-
-// Screen-space stand-in for a black 2 x 2 x 0.5 m rider block.
-// MapKit annotations are not world-space 3D meshes.
-private struct ChaseRiderBlock: View {
-    var body: some View {
-        Canvas { context, size in
-            let w = size.width, h = size.height
-            func face(_ vertices: [CGPoint], _ shade: Color) {
-                guard let first = vertices.first else { return }
-                var path = Path(); path.move(to: first)
-                for v in vertices.dropFirst() { path.addLine(to: v) }
-                path.closeSubpath()
-                context.fill(path, with: .color(shade))
-            }
-            face([.init(x: 0,y: h*0.22),.init(x: w*0.72,y: 0),.init(x: w,y: h*0.15),.init(x: w*0.28,y: h*0.37)], Color(white: 0.20))
-            face([.init(x: 0,y: h*0.22),.init(x: w*0.28,y: h*0.37),.init(x: w*0.28,y: h),.init(x: 0,y: h*0.85)], Color(white: 0.04))
-            face([.init(x: w*0.28,y: h*0.37),.init(x: w,y: h*0.15),.init(x: w,y: h*0.78),.init(x: w*0.28,y: h)], Color(white: 0.10))
         }
     }
 }
