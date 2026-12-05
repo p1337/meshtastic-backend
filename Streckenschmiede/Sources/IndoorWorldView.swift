@@ -21,6 +21,12 @@ struct IndoorWorldView: View {
     @State private var player: AVPlayer?
     @State private var videoURL: URL?
     @State private var query = ""
+    @State private var destinationQuery = ""
+    @State private var guided = false
+    @State private var routing = false
+    @State private var routeTask: Task<Void, Never>?
+    @State private var roadOptions: [[CLLocationCoordinate2D]] = []
+    @State private var selectedRoad: [CLLocationCoordinate2D] = []
     @State private var running = false
     @State private var demo = false
     @State private var demoSpeed = 20.0
@@ -59,7 +65,10 @@ struct IndoorWorldView: View {
             if demo { demoControls }
             if mode == .free {
                 TextField("Ort oder Adresse", text: $query).textFieldStyle(.roundedBorder)
-                Button("Startpunkt suchen") { Task { await findStart() } }
+                Toggle("Zielfahrt", isOn: $guided)
+                if guided { TextField("Ziel", text: $destinationQuery).textFieldStyle(.roundedBorder) }
+                Button(guided ? "Route berechnen" : "Startpunkt suchen") { Task { await findStart() } }
+                    .disabled(routing)
                 HStack {
                     Button("Links") { signalTurn(-90) }
                     Spacer()
@@ -73,9 +82,9 @@ struct IndoorWorldView: View {
                 running.toggle()
                 if running { fullscreen = true }
                 else { player?.pause() }
-            }.buttonStyle(.borderedProminent).disabled(current == nil || (mode == .video && player == nil))
+            }.buttonStyle(.borderedProminent).disabled(current == nil || routing || (mode == .video && player == nil) || (mode == .free && points.count < 2))
             Text(message).font(.caption).foregroundStyle(.secondary)
-            Text("Experimentell: Trainer-Geschwindigkeit erforderlich. Keine automatische Widerstandssteuerung. Freie Welt folgt einer Richtung, noch ohne Straßennetz-Navigation.").font(.caption2).foregroundStyle(.secondary)
+            Text("Experimentell: Trainer-Geschwindigkeit erforderlich. Keine automatische Widerstandssteuerung. Freie Welt verwendet berechnete Radwege; an fehlenden Routen wird angehalten.").font(.caption2).foregroundStyle(.secondary)
             Spacer()
         }
         .padding()
@@ -128,7 +137,7 @@ struct IndoorWorldView: View {
                             }
                             Spacer()
                             VStack {
-                                if mode == .free {
+                                if mode == .free && !guided {
                                     HStack {
                                         Button { signalTurn(-90) } label: { Image(systemName: "arrow.turn.up.left") }
                                         Button { signalTurn(90) } label: { Image(systemName: "arrow.turn.up.right") }
@@ -205,11 +214,13 @@ struct IndoorWorldView: View {
                 for p in coordinates.dropFirst() { path.addLine(to: screen(p)) }
                 context.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round))
             }
-            if mode != .free {
+            if mode != .free || guided {
                 draw(Array(points.dropFirst(max(0, index - 30)).prefix(150)), color: .gray, width: 5)
                 draw([position] + Array(points.dropFirst(index + 1).prefix(120)), color: .blue, width: 3)
                 draw(Array(points.prefix(index + 1).suffix(120)) + [position], color: .orange, width: 3)
             } else {
+                for road in roadOptions { draw(road, color: .gray, width: 5) }
+                draw([position] + Array(points.dropFirst(index + 1)), color: .blue, width: 3)
                 draw(riddenHUD + [position], color: .orange, width: 3)
             }
             let center = screen(position)
@@ -223,8 +234,9 @@ struct IndoorWorldView: View {
         }.clipped()
     }
     private func signalTurn(_ direction: Double) {
-        pendingTurn = direction
-        blinkDirection = direction
+        guard mode == .free && !guided else { return }
+        pendingTurn = pendingTurn == direction ? nil : direction
+        blinkDirection = pendingTurn ?? 0
         blinkUntil = Date().addingTimeInterval(2)
     }
     private var handlebar: some View {
@@ -254,7 +266,7 @@ struct IndoorWorldView: View {
         return (atan2(sin(delta) * cos(lat2), cos(lat1) * sin(lat2) - sin(lat1) * cos(lat2) * cos(delta)) * 180 / .pi + 360).truncatingRemainder(dividingBy: 360)
     }
     private var current: CLLocationCoordinate2D? {
-        mode == .free ? freeCoordinate : (points.indices.contains(index) ? points[index] : nil)
+        points.indices.contains(index) ? points[index] : freeCoordinate
     }
     private func updateCamera(_ p: CLLocationCoordinate2D) {
         riderPosition = p
@@ -285,30 +297,73 @@ struct IndoorWorldView: View {
         guard let snapshot = try? await MKLookAroundSnapshotter(scene: next, options: options).snapshot, !Task.isCancelled else { return }
         panoramaImage = snapshot.image
     }
-    private func findStart() async {
+    private func searchCoordinate(_ text: String) async throws -> CLLocationCoordinate2D {
         let request = MKLocalSearch.Request()
-        request.naturalLanguageQuery = query
+        request.naturalLanguageQuery = text
+        let result = try await MKLocalSearch(request: request).start()
+        guard let coordinate = result.mapItems.first?.placemark.coordinate else { throw URLError(.resourceUnavailable) }
+        return coordinate
+    }
+    private func cyclingPath(from start: CLLocationCoordinate2D, to end: CLLocationCoordinate2D) async throws -> [CLLocationCoordinate2D] {
+        let request = MKDirections.Request()
+        request.source = MKMapItem(placemark: MKPlacemark(coordinate: start))
+        request.destination = MKMapItem(placemark: MKPlacemark(coordinate: end))
+        if #available(iOS 26.0, *) {
+            request.transportType = .cycling
+        } else {
+            throw URLError(.unsupportedURL)
+        }
+        let response = try await MKDirections(request: request).calculate()
+        guard let line = response.routes.first?.polyline, line.pointCount > 1 else { throw URLError(.resourceUnavailable) }
+        var result = Array(repeating: CLLocationCoordinate2D(), count: line.pointCount)
+        line.getCoordinates(&result, range: NSRange(location: 0, length: line.pointCount))
+        return result
+    }
+    private func findStart() async {
+        guard !routing else { return }
+        routing = true
+        defer { routing = false }
         do {
-            let response = try await MKLocalSearch(request: request).start()
-            guard let p = response.mapItems.first?.placemark.coordinate else { return }
-            freeCoordinate = p; riddenHUD = []; accumulated = 0; lastPanoramaIndex = -100; updateCamera(p); requestPanorama(p)
-        } catch { message = error.localizedDescription }
+            let p = try await searchCoordinate(query)
+            let target: CLLocationCoordinate2D
+            if guided { target = try await searchCoordinate(destinationQuery) }
+            else { target = projected(p, meters: 350, bearing: heading) }
+            let route = try await cyclingPath(from: p, to: target)
+            points = route; index = 0; carry = 0; riddenHUD = []; accumulated = 0
+            freeCoordinate = route.first; pendingTurn = nil; blinkDirection = 0
+            lastPanoramaIndex = -100
+            heading = bearing(route[0], route[1])
+            updateCamera(route[0]); requestPanorama(route[0])
+            message = ""
+        } catch { points = []; freeCoordinate = nil; message = "Keine Fahrradroute verfügbar: " + error.localizedDescription }
+    }
+    private func extendRoad(from p: CLLocationCoordinate2D) {
+        guard !routing else { return }
+        routing = true
+        let desired = pendingTurn
+        let direction = heading + (desired ?? 0)
+        routeTask = Task {
+            defer { routing = false }
+            do {
+                let route = try await cyclingPath(from: p, to: projected(p, meters: 350, bearing: direction))
+                guard !Task.isCancelled else { return }
+                let firstBearing = bearing(route[0], route[1])
+                let difference = (firstBearing - heading + 540).truncatingRemainder(dividingBy: 360) - 180
+                guard abs(difference) < 120 else { running = false; message = "Keine passende Weiterfahrt"; return }
+                points = route; index = 0; carry = 0
+                roadOptions = [route]
+                if desired != nil { pendingTurn = nil; blinkDirection = 0; blinkUntil = .distantPast }
+                message = ""
+            } catch { running = false; message = "Keine Weiterfahrt verfügbar" }
+        }
     }
     @State private var carry = 0.0
     private func advance() {
-        guard running, speed > 0 else { player?.pause(); return }
+        guard running, !routing, speed > 0 else { player?.pause(); return }
         let step = speed / 36.0
         accumulated += step
         if mode == .video { player?.rate = Float(min(2, max(0.25, speed / 20))) }
-        if mode == .free, let p = freeCoordinate {
-            if let turn = pendingTurn, Int(accumulated / 30) > lastPanoramaIndex { heading += turn; pendingTurn = nil; blinkUntil = Date().addingTimeInterval(2) }
-            let angle = heading * .pi / 180
-            let lat = p.latitude + step * cos(angle) / 111320
-            let lon = p.longitude + step * sin(angle) / (111320 * max(0.01, cos(p.latitude * .pi / 180)))
-            let next = CLLocationCoordinate2D(latitude: lat, longitude: lon)
-            freeCoordinate = next; updateCamera(next)
-            if Int(accumulated / 30) > lastPanoramaIndex { lastPanoramaIndex = Int(accumulated / 30); requestPanorama(next) }
-        } else {
+        do {
             carry += step
             while index + 1 < points.count {
                 let a = points[index], b = points[index + 1]
@@ -328,7 +383,10 @@ struct IndoorWorldView: View {
                 updateCamera(position)
                 if Int(accumulated / 30) > lastPanoramaIndex { lastPanoramaIndex = Int(accumulated / 30); requestPanorama(position) }
             }
-            if index + 1 >= points.count { running = false; player?.pause(); message = "Streckenende" }
+            if index + 1 >= points.count {
+                if mode == .free && !guided, let p = points.last { extendRoad(from: p) }
+                else { running = false; player?.pause(); message = "Streckenende" }
+            }
         }
     }
 }
