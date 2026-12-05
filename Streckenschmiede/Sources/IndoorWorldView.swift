@@ -176,8 +176,8 @@ struct IndoorWorldView: View {
             switch button {
             case .left, .z: pressDemo(.left)
             case .right, .a: pressDemo(.right)
-            case .minus: if demo || detourSide != nil { pressDemo(.minus) }
-            case .plus: if demo || detourSide != nil { pressDemo(.plus) }
+            case .minus: pressDemo(.minus)
+            case .plus: pressDemo(.plus)
             case .up: pressDemo(.up)
             case .down: pressDemo(.down)
             case .y: pressDemo(.zoomIn)
@@ -386,28 +386,28 @@ struct IndoorWorldView: View {
                                     Text("Puffer: \(panoramaCache.keys.filter { $0 > currentSlot }.count)/10").font(.caption2)
                                 }
                             }.padding(12).background(.black.opacity(0.75), in: RoundedRectangle(cornerRadius: 16))
-                            Spacer()
+                            Spacer(minLength: 4)
                             if mode != .video {
                                 Menu {
                                     ForEach(VisualMode.allCases, id: \.self) { style in
                                         Button(style.rawValue) { visualMode = style }
                                     }
                                 } label: {
-                                    Image(systemName: "map").foregroundStyle(.orange).padding(16).modifier(RideGlassControl())
-                                }
+                                    Image(systemName: "map").font(.system(size: 19, weight: .semibold)).foregroundStyle(.orange).frame(width: 46, height: 46).modifier(RideGlassControl())
+                                }.buttonStyle(.plain)
                             }
                             Button { cancelDetourSelection(); fullscreen = false; running = false; player?.pause(); resetPanoramaBuffer() } label: {
-                                Image(systemName: "xmark").foregroundStyle(.orange).padding(16).modifier(RideGlassControl())
+                                Image(systemName: "xmark").font(.system(size: 19, weight: .semibold)).foregroundStyle(.orange).frame(width: 46, height: 46).modifier(RideGlassControl())
                             }.buttonStyle(.plain)
 
                         }
-                        Spacer()
-                        HStack(alignment: .bottom) {
+                        Spacer(minLength: 0)
+                        HStack(alignment: .bottom, spacing: 8) {
                             if let p = riderPosition ?? current {
                                 VStack(alignment: .leading, spacing: 4) {
                                     routeHUD(at: p)
-                                        .frame(width: detourSide == nil ? min(geo.size.width * 0.40, 260) : geo.size.width * 0.56,
-                                               height: detourSide == nil ? 150 : 260)
+                                        .frame(width: detourSide == nil ? min(geo.size.width * 0.34, 180) : geo.size.width * 0.48,
+                                               height: detourSide == nil ? 112 : 200)
                                     if detourSide != nil {
                                         Text(detourLoading ? "Alternativen werden gesucht …" :
                                              detourChoices.indices.contains(detourSelection) ?
@@ -421,7 +421,7 @@ struct IndoorWorldView: View {
                                                 .disabled(detourLoading || detourChoices.isEmpty)
                                         }.font(.caption2).buttonStyle(RideGlassButtonStyle())
                                     }
-                                }.padding(6).background(.black.opacity(0.65), in: RoundedRectangle(cornerRadius: 12))
+                                }.padding(6).background(.black.opacity(0.72), in: RoundedRectangle(cornerRadius: 16))
                             }
                             Spacer()
                             VStack {
@@ -432,12 +432,18 @@ struct IndoorWorldView: View {
                                     }
                                 }
                                 if demo { demoControls }
-                                Button(running ? "Pause" : "Weiter") {
+                                Button {
                                     running.toggle()
                                     if !running { player?.pause() }
-                                }
+                                } label: {
+                                    Image(systemName: running ? "pause.fill" : "play.fill")
+                                        .font(.system(size: 20, weight: .semibold))
+                                        .foregroundStyle(Color.orange)
+                                        .frame(width: 48, height: 48)
+                                        .modifier(RideGlassControl())
+                                }.buttonStyle(.plain)
+                                .accessibilityLabel(running ? "Pause" : "Weiter")
                             }.buttonStyle(RideGlassButtonStyle()).tint(.orange)
-                                .padding(10)
                         }
                     }.padding()
                 }
@@ -570,8 +576,8 @@ struct IndoorWorldView: View {
         switch key {
         case .left: signalTurn(-90)
         case .right: signalTurn(90)
-        case .minus: demoSpeed = max(0, demoSpeed - 5)
-        case .plus: demoSpeed = min(80, demoSpeed + 5)
+        case .minus: chaseDistance = min(150, chaseDistance * 1.25)
+        case .plus: chaseDistance = max(12, chaseDistance * 0.8)
         case .up: cameraTilt = max(2, cameraTilt - 2)
         case .down: cameraTilt = min(30, cameraTilt + 2)
         case .zoomIn: chaseDistance = max(12, chaseDistance * 0.8)
@@ -579,38 +585,51 @@ struct IndoorWorldView: View {
         }
         if let p = riderPosition ?? current { updateCamera(p) }
     }
-    private func demoKey(_ key: DemoKey, symbol: String, color: Color, label: String) -> some View {
-        return Button { pressDemo(key) } label: {
+    private func demoKey(_ key: DemoKey, symbol: String, color: Color = .orange, label: String) -> some View {
+        Button { pressDemo(key) } label: {
             Image(systemName: symbol)
-                .font(.system(size: 17, weight: .heavy))
+                .font(.system(size: 19, weight: .semibold))
                 .foregroundStyle(color)
-                .frame(width: 40, height: 40)
-                .modifier(RideGlassControl())
                 .frame(width: 46, height: 46)
-                .contentShape(Rectangle())
-        }.buttonStyle(.plain).accessibilityLabel(label)
+                .modifier(RideGlassControl())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
     }
+
     private var demoControls: some View {
-        VStack(spacing: 0) {
-            Text(String(format: "%.0f km/h", demoSpeed))
-                .font(.caption.bold().monospacedDigit())
-            demoKey(.up, symbol: "chevron.up", color: .cyan, label: "Blick flacher")
-            HStack(spacing: 0) {
-                demoKey(.left, symbol: "chevron.left", color: .orange, label: "Links abbiegen")
-                Spacer().frame(width: 20)
-                demoKey(.right, symbol: "chevron.right", color: .green, label: "Rechts abbiegen")
+        VStack(spacing: 5) {
+            if detourSide == nil {
+                Menu {
+                    ForEach([10.0, 15, 20, 25, 30, 35, 40, 50], id: \.self) { preset in
+                        Button(String(format: "%.0f km/h", preset)) { demoSpeed = preset }
+                    }
+                } label: {
+                    Text(String(format: "%.0f km/h", demoSpeed))
+                        .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(.orange)
+                        .padding(.horizontal, 12).frame(height: 32)
+                        .modifier(RideGlyphContrast())
+                        .modifier(RideClearGlass(shape: Capsule()))
+                }.buttonStyle(.plain)
             }
-            demoKey(.down, symbol: "chevron.down", color: .pink, label: "Blick steiler")
-            HStack(spacing: 12) {
-                demoKey(.zoomOut, symbol: "minus.magnifyingglass", color: .cyan, label: "B: Herauszoomen")
-                demoKey(.minus, symbol: "minus", color: .white, label: "Langsamer")
-                demoKey(.plus, symbol: "plus", color: .white, label: "Schneller")
-                demoKey(.zoomIn, symbol: "plus.magnifyingglass", color: .cyan, label: "Y: Hineinzoomen")
+            HStack(spacing: 5) {
+                demoKey(.left, symbol: "chevron.left", label: "Links")
+                demoKey(.up, symbol: "chevron.up", label: "Blick flacher")
+                demoKey(.right, symbol: "chevron.right", label: "Rechts")
+            }
+            demoKey(.down, symbol: "chevron.down", label: "Blick steiler")
+            HStack(spacing: 6) {
+                if detourSide == nil {
+                    demoKey(.minus, symbol: "minus", label: "Herauszoomen")
+                    demoKey(.plus, symbol: "plus", label: "Hineinzoomen")
+                } else {
+                    demoKey(.zoomOut, symbol: "minus.magnifyingglass", label: "Kleinere Umfahrung")
+                    demoKey(.zoomIn, symbol: "plus.magnifyingglass", label: "Größere Umfahrung")
+                }
             }
         }
-        .padding(8)
-        .background(Color.black.opacity(0.82), in: RoundedRectangle(cornerRadius: 28))
-        .overlay(RoundedRectangle(cornerRadius: 28).strokeBorder(.white.opacity(0.22), lineWidth: 1))
+        .fixedSize(horizontal: true, vertical: false)
     }
     private func resetPanoramaBuffer() {
         panoramaGeneration = UUID()
