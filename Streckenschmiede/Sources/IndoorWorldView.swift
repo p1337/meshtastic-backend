@@ -26,7 +26,7 @@ struct IndoorWorldView: View {
     @State private var destinationQuery = ""
     @StateObject private var startSearch = IndoorAddressSearch()
     @StateObject private var endSearch = IndoorAddressSearch()
-    @FocusState private var addressFocus: AddressField?
+    @State private var addressFocus: AddressField?
     private enum AddressField: Hashable { case start, end }
     @State private var selectedStart: MKLocalSearchCompletion?
     @State private var selectedEnd: MKLocalSearchCompletion?
@@ -207,15 +207,25 @@ struct IndoorWorldView: View {
         return VStack(alignment: .leading, spacing: 6) {
             Label(start ? "Start" : "Ziel", systemImage: start ? "circle.fill" : "flag.checkered")
                 .font(.caption.bold()).foregroundStyle(start ? Color.green : Color.orange)
-            TextField(start ? "Ort, Straße, Hausnummer" : "Zieladresse", text: text)
-                .focused($addressFocus, equals: field)
-                .textFieldStyle(.roundedBorder)
-                .autocorrectionDisabled()
-                .submitLabel(start && guided ? .next : .search)
-                .onSubmit {
+            SelectAllAddressField(
+                text: text,
+                placeholder: start ? "Ort, Straße, Hausnummer" : "Zieladresse",
+                focused: Binding(
+                    get: { addressFocus == field },
+                    set: { value in
+                        if value { addressFocus = field }
+                        else if addressFocus == field { addressFocus = nil }
+                    }
+                ),
+                returnKey: start && guided ? .next : .search,
+                onSubmit: {
                     if start && guided { addressFocus = .end }
                     else { addressFocus = nil; Task { await findStart() } }
                 }
+            )
+                .frame(minHeight: 40)
+                .padding(.horizontal, 10)
+                .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 8))
                 .onChange(of: text.wrappedValue) { _, value in
                     let chosen = start ? selectedStart : selectedEnd
                     if let chosen, value == IndoorAddressSearch.label(chosen) { return }
