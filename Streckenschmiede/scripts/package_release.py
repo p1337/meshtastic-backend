@@ -92,9 +92,13 @@ def build_release(ipa: Path, store_html: Path, output: Path, base_url: str) -> N
         fail("Public base URL must end with /")
     version, build = verify_ipa(ipa)
     output.mkdir(parents=True, exist_ok=True)
-    ipa_name = "Streckenschmiede.ipa"
+    ipa_name = f"Streckenschmiede-{version}-{build}.ipa"
     shutil.copyfile(ipa, output / ipa_name)
     shutil.copyfile(store_html, output / "index.html")
+    icon = store_html.parent.parent / "Sources" / "Assets.xcassets" / "AppIcon.appiconset" / "app-icon-1024.png"
+    if not icon.is_file():
+        fail("Streckenschmiede app icon is missing")
+    shutil.copyfile(icon, output / "app-icon.png")
     ipa_url = urljoin(base_url, ipa_name)
     manifest = {
         "items": [{
@@ -123,7 +127,7 @@ def build_release(ipa: Path, store_html: Path, output: Path, base_url: str) -> N
         json.dumps(release, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
     # Postconditions: all URLs point to actual files and refer to our own app.
-    for name in ("index.html", "manifest.plist", "release.json", ipa_name):
+    for name in ("index.html", "manifest.plist", "release.json", "app-icon.png", ipa_name):
         if not (output / name).is_file():
             fail(f"Release is incomplete: {name}")
     print(f"Verified signed OTA release: {EXPECTED_BUNDLE_ID} {version} ({build})")
