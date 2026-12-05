@@ -22,6 +22,15 @@ struct IndoorWorldView: View {
     @State private var videoURL: URL?
     @State private var query = ""
     @State private var destinationQuery = ""
+    @StateObject private var startSearch = IndoorAddressSearch()
+    @StateObject private var endSearch = IndoorAddressSearch()
+    @FocusState private var addressFocus: AddressField?
+    private enum AddressField: Hashable { case start, end }
+    @State private var selectedStart: MKLocalSearchCompletion?
+    @State private var selectedEnd: MKLocalSearchCompletion?
+    @State private var previewCamera: MapCameraPosition = .automatic
+    @State private var routeReady = false
+    @State private var routeError = false
     @State private var guided = false
     @State private var routing = false
     @State private var routeTask: Task<Void, Never>?
@@ -65,44 +74,45 @@ struct IndoorWorldView: View {
         return max(0, min(80, device.speedKmh ?? 0))
     }
     var body: some View {
-        VStack(spacing: 12) {
-            HStack {
-                Text(String(format: "%.1f km/h", speed)).font(.title2.monospacedDigit())
-                Spacer()
-                Text(String(format: "%.2f km", accumulated / 1000)).monospacedDigit()
-            }
-            if mode != .video {
-                Picker("Darstellung", selection: $visualMode) {
-                    ForEach(VisualMode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                }.pickerStyle(.menu)
-            }
-            Toggle("Demomodus (ohne Trainer)", isOn: $demo)
-            if demo { demoControls }
-            if mode == .free {
-                TextField("Ort oder Adresse", text: $query).textFieldStyle(.roundedBorder)
-                Toggle("Zielfahrt", isOn: $guided)
-                if guided { TextField("Ziel", text: $destinationQuery).textFieldStyle(.roundedBorder) }
-                Button(guided ? "Route berechnen" : "Startpunkt suchen") { Task { await findStart() } }
-                    .disabled(routing)
-                HStack {
-                    Button("Links") { signalTurn(-90) }
-                    Spacer()
-                    Button("Rechts") { signalTurn(90) }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                if mode == .free { addressSetup }
+                if points.count > 1 { routePreview }
+                if mode != .free {
+                    Button { importer = true } label: { Label("GPX auswählen", systemImage: "doc.badge.plus") }
+                    if mode == .video { Button { videoImporter = true } label: { Label("Video auswählen", systemImage: "film") } }
                 }
-            } else {
-                Button("GPX auswählen") { importer = true }
-                if mode == .video { Button("Video auswählen") { videoImporter = true } }
-            }
-            Button(running ? "Pause" : "Fahrt starten") {
-                running.toggle()
-                if running { fullscreen = true; if let p = riderPosition ?? current { requestPanorama(p) } }
-                else { player?.pause() }
-            }.buttonStyle(.borderedProminent).disabled(current == nil || routing || (mode == .video && player == nil) || (mode == .free && points.count < 2))
-            Text(message).font(.caption).foregroundStyle(.secondary)
-            Text("Experimentell: Trainer-Geschwindigkeit erforderlich. Keine automatische Widerstandssteuerung. Freie Welt verwendet berechnete Radwege; an fehlenden Routen wird angehalten.").font(.caption2).foregroundStyle(.secondary)
-            Spacer()
-        }
-        .padding()
+                if mode != .video {
+                    Picker("Darstellung", selection: $visualMode) {
+                        ForEach(VisualMode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    }.pickerStyle(.menu)
+                }
+                Toggle("Demomodus (ohne Trainer)", isOn: $demo)
+                if demo {
+                    HStack { Spacer(); demoControls; Spacer() }
+                }
+                if routing {
+                    HStack { ProgressView(); Text(message.isEmpty ? "Route wird berechnet …" : message) }
+                        .font(.subheadline)
+                } else if !message.isEmpty {
+                    Label(message, systemImage: routeError ? "exclamationmark.triangle.fill" : "info.circle")
+                        .foregroundStyle(routeError ? Color.orange : Color.secondary)
+                        .font(.subheadline)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.updatesFrequently)
+                }
+                Button {
+                    addressFocus = nil
+                    running = true
+                    fullscreen = true
+                    if let p = riderPosition ?? current { requestPanorama(p) }
+                } label: {
+                    Label("Fahrt starten", systemImage: "play.fill")
+                        .font(.headline).frame(maxWidth: .infinity, minHeight: 50)
+                }.buttonStyle(.borderedProminent)
+                    .disabled(current == nil || routing || (mode == .video && player == nil) || (mode == .free && (!routeReady || points.count < 2)))
+            }.padding()
+        }.scrollDismissesKeyboard(.interactively)
         .navigationTitle(mode.rawValue)
         .fullScreenCover(isPresented: $fullscreen) { fullscreenRide }
         .fileImporter(isPresented: $importer, allowedContentTypes: [.xml, .data]) { result in
@@ -113,7 +123,7 @@ struct IndoorWorldView: View {
                 let doc = try RideRouteFileLoader.loadDocument(url)
                 points = doc.primaryRoutePoints.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }
                 index = 0; carry = 0; accumulated = 0; running = false; lastPanoramaIndex = -100; message = ""; resetRoutePanoramas(base: 0)
-                if let p = current { updateCamera(p); miniCamera = .rect(MKPolyline(coordinates: points, count: points.count).boundingMapRect); requestPanorama(p) }
+                if let p = current { updateCamera(p); fitPreview(); requestPanorama(p) }
             } catch { message = error.localizedDescription }
         }
         .fileImporter(isPresented: $videoImporter, allowedContentTypes: [.movie]) { result in
@@ -143,6 +153,103 @@ struct IndoorWorldView: View {
             if let p = riderPosition ?? current { updateCamera(p); requestPanorama(p) }
         }
         .onDisappear { if !fullscreen { running = false; player?.pause(); resetPanoramaBuffer(); videoURL?.stopAccessingSecurityScopedResource() } }
+    }
+    private var addressSetup: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            addressEntry(.start)
+            Toggle("Zielfahrt", isOn: $guided)
+                .onChange(of: guided) { _, _ in invalidateRoute() }
+            if guided { addressEntry(.end) }
+            Button {
+                addressFocus = nil
+                Task { await findStart() }
+            } label: {
+                HStack {
+                    if routing { ProgressView().tint(.black) }
+                    else { Image(systemName: guided ? "point.topleft.down.to.point.bottomright.curvepath" : "location.magnifyingglass") }
+                    Text(routing ? "Wird berechnet …" : (guided ? "Route berechnen" : "Startpunkt suchen"))
+                }.font(.headline).frame(maxWidth: .infinity, minHeight: 46)
+            }.buttonStyle(.borderedProminent)
+                .disabled(routing || query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+                          (guided && destinationQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
+        }.disabled(routing)
+    }
+    private func addressEntry(_ field: AddressField) -> some View {
+        let start = field == .start
+        let text = start ? $query : $destinationQuery
+        let search = start ? startSearch : endSearch
+        return VStack(alignment: .leading, spacing: 6) {
+            Label(start ? "Start" : "Ziel", systemImage: start ? "circle.fill" : "flag.checkered")
+                .font(.caption.bold()).foregroundStyle(start ? Color.green : Color.orange)
+            TextField(start ? "Ort, Straße, Hausnummer" : "Zieladresse", text: text)
+                .focused($addressFocus, equals: field)
+                .textFieldStyle(.roundedBorder)
+                .autocorrectionDisabled()
+                .submitLabel(start && guided ? .next : .search)
+                .onSubmit {
+                    if start && guided { addressFocus = .end }
+                    else { addressFocus = nil; Task { await findStart() } }
+                }
+                .onChange(of: text.wrappedValue) { _, value in
+                    let chosen = start ? selectedStart : selectedEnd
+                    if let chosen, value == IndoorAddressSearch.label(chosen) { return }
+                    if start { selectedStart = nil } else { selectedEnd = nil }
+                    invalidateRoute()
+                    if addressFocus == field { search.update(value) }
+                }
+            if addressFocus == field {
+                if search.loading {
+                    HStack { ProgressView(); Text("Adressen werden gesucht …") }.font(.caption)
+                }
+                ForEach(Array(search.results.prefix(5).enumerated()), id: \.offset) { _, suggestion in
+                    Button {
+                        invalidateRoute()
+                        if start { selectedStart = suggestion } else { selectedEnd = suggestion }
+                        text.wrappedValue = IndoorAddressSearch.label(suggestion)
+                        search.clear()
+                        addressFocus = start && guided ? .end : nil
+                    } label: {
+                        HStack(alignment: .top, spacing: 10) {
+                            Image(systemName: "mappin.circle.fill").foregroundStyle(.orange)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(suggestion.title).font(.subheadline.bold()).foregroundStyle(.primary)
+                                if !suggestion.subtitle.isEmpty {
+                                    Text(suggestion.subtitle).font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
+                            Spacer()
+                        }.frame(maxWidth: .infinity, alignment: .leading).padding(10)
+                            .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
+                    }.buttonStyle(.plain)
+                }
+                if let error = search.error { Text(error).font(.caption).foregroundStyle(.orange) }
+            }
+        }
+    }
+    private func invalidateRoute() {
+        guard mode == .free else { return }
+        routeReady = false
+        points = []
+        freeCoordinate = nil
+        riderPosition = nil
+        message = ""
+        routeError = false
+        resetPanoramaBuffer()
+    }
+    private var routePreview: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Map(position: $previewCamera, interactionModes: [.pan, .zoom]) {
+                MapPolyline(coordinates: points).stroke(.blue, lineWidth: 5)
+                if let start = points.first { Marker("Start", systemImage: "circle.fill", coordinate: start).tint(.green) }
+                if let finish = points.last { Marker("Ziel", systemImage: "flag.checkered", coordinate: finish).tint(.orange) }
+            }.frame(height: 245).clipShape(RoundedRectangle(cornerRadius: 16))
+            HStack {
+                Label("Route bereit", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                Spacer()
+                Text(String(format: "%.2f km", (routeDistances.last ?? 0) / 1000))
+                    .font(.headline.monospacedDigit())
+            }.font(.subheadline)
+        }
     }
     private var fullscreenRide: some View {
             GeometryReader { geo in
@@ -505,9 +612,9 @@ struct IndoorWorldView: View {
             panoramaBlend = 1
         }
     }
-    private func searchCoordinate(_ text: String) async throws -> CLLocationCoordinate2D {
-        let request = MKLocalSearch.Request()
-        request.naturalLanguageQuery = text
+    private func searchCoordinate(_ text: String, completion: MKLocalSearchCompletion?) async throws -> CLLocationCoordinate2D {
+        let request = completion.map { MKLocalSearch.Request(completion: $0) } ?? MKLocalSearch.Request()
+        if completion == nil { request.naturalLanguageQuery = text }
         let result = try await MKLocalSearch(request: request).start()
         guard let coordinate = result.mapItems.first?.placemark.coordinate else { throw URLError(.resourceUnavailable) }
         return coordinate
@@ -529,21 +636,31 @@ struct IndoorWorldView: View {
     }
     private func findStart() async {
         guard !routing else { return }
+        invalidateRoute()
         routing = true
+        message = "Startadresse wird gesucht …"
         defer { routing = false }
         do {
-            let p = try await searchCoordinate(query)
+            let p = try await searchCoordinate(query, completion: selectedStart)
             let target: CLLocationCoordinate2D
-            if guided { target = try await searchCoordinate(destinationQuery) }
+            if guided { message = "Zieladresse wird gesucht …"; target = try await searchCoordinate(destinationQuery, completion: selectedEnd) }
             else { target = projected(p, meters: 350, bearing: heading) }
+            message = "Fahrradroute wird berechnet …"
             let route = try await cyclingPath(from: p, to: target)
             points = route; index = 0; carry = 0; riddenHUD = []; accumulated = 0; resetRoutePanoramas(base: 0)
             freeCoordinate = route.first; pendingTurn = nil; blinkDirection = 0
             lastPanoramaIndex = -100
             heading = bearing(route[0], route[1])
             updateCamera(route[0]); requestPanorama(route[0])
-            message = ""
-        } catch { points = []; freeCoordinate = nil; message = "Keine Fahrradroute verfügbar: " + error.localizedDescription }
+            fitPreview()
+            routeReady = true
+            message = "Route berechnet. Du kannst jetzt losfahren."
+        } catch { points = []; freeCoordinate = nil; riderPosition = nil; routeReady = false; routeError = true; message = "Route nicht verfügbar: " + error.localizedDescription }
+    }
+    private func fitPreview() {
+        guard points.count > 1 else { return }
+        let rect = MKPolyline(coordinates: points, count: points.count).boundingMapRect
+        previewCamera = .rect(rect.insetBy(dx: -max(rect.width * 0.18, 200), dy: -max(rect.height * 0.18, 200)))
     }
     private func extendRoad(from p: CLLocationCoordinate2D) {
         guard !routing else { return }
@@ -615,5 +732,43 @@ private struct IndoorFullBleedVideo: UIViewRepresentable {
     func updateUIView(_ uiView: Surface, context: Context) {
         uiView.videoLayer.player = player
         uiView.videoLayer.videoGravity = .resizeAspectFill
+    }
+}
+
+private final class IndoorAddressSearch: NSObject, ObservableObject, MKLocalSearchCompleterDelegate {
+    @Published var results: [MKLocalSearchCompletion] = []
+    @Published var loading = false
+    @Published var error: String?
+    private let completer = MKLocalSearchCompleter()
+    override init() {
+        super.init()
+        completer.delegate = self
+        completer.resultTypes = [.address, .pointOfInterest]
+    }
+    static func label(_ value: MKLocalSearchCompletion) -> String {
+        [value.title, value.subtitle].filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+    func update(_ text: String) {
+        let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard value.count >= 2 else { clear(); return }
+        error = nil
+        loading = true
+        completer.queryFragment = value
+    }
+    func clear() {
+        completer.cancel()
+        results = []
+        loading = false
+        error = nil
+    }
+    func completerDidUpdateResults(_ completer: MKLocalSearchCompleter) {
+        results = completer.results
+        loading = false
+        error = results.isEmpty ? "Keine passenden Adressen gefunden." : nil
+    }
+    func completer(_ completer: MKLocalSearchCompleter, didFailWithError error: Error) {
+        results = []
+        loading = false
+        self.error = "Adresssuche derzeit nicht verfügbar."
     }
 }
