@@ -380,14 +380,15 @@ struct IndoorWorldView: View {
                     }
                     VStack {
                         HStack(alignment: .top) {
-                            VStack(alignment: .leading) {
+                            VStack(alignment: .leading, spacing: 3) {
                                 speedPauseControl
                                 Text(String(format: "%.2f km", accumulated / 1000))
                                 if demo { Text("DEMO").font(.caption.bold()).foregroundStyle(.orange) }
                                 if mode != .video && (visualMode == .automatic || visualMode == .panorama) {
                                     Text("Puffer: \(panoramaCache.keys.filter { $0 > currentSlot }.count)/10").font(.caption2)
                                 }
-                            }.padding(12).background(.black.opacity(0.75), in: RoundedRectangle(cornerRadius: 16))
+                            }.padding(10).background(.black.opacity(0.94), in: RoundedRectangle(cornerRadius: 16))
+                                .layoutPriority(1)
                             Spacer(minLength: 4)
                             if mode != .video {
                                 Menu {
@@ -404,11 +405,11 @@ struct IndoorWorldView: View {
 
                         }
                         Spacer(minLength: 0)
-                        HStack(alignment: .bottom, spacing: 8) {
+                        HStack(alignment: .bottom, spacing: 6) {
                             if let p = riderPosition ?? current {
                                 VStack(alignment: .leading, spacing: 4) {
                                     routeHUD(at: p)
-                                        .frame(width: detourSide == nil ? min(geo.size.width * 0.34, 180) : geo.size.width * 0.48,
+                                        .frame(width: detourSide == nil ? min(geo.size.width * 0.30, 150) : max(90, geo.size.width - 156),
                                                height: detourSide == nil ? 112 : 200)
                                     if detourSide != nil {
                                         Text(detourLoading ? "Alternativen werden gesucht …" :
@@ -416,17 +417,20 @@ struct IndoorWorldView: View {
                                              String(format: "%d/%d · %+.1f km", detourSelection + 1, detourChoices.count, detourChoices[detourSelection].extra / 1000) :
                                              "Keine passende Alternative")
                                             .font(.caption.bold())
-                                        Text("← → Auswahl · Y größer · B kleiner").font(.caption2)
-                                        HStack {
-                                            Button("− Abbrechen") { cancelDetourSelection() }
-                                            Button("+ Übernehmen") { confirmDetourSelection() }
+                                        HStack(spacing: 4) {
+                                            Button { cancelDetourSelection() } label: {
+                                                Image(systemName: "xmark").frame(width: 38, height: 38).modifier(RideGlassControl())
+                                            }.buttonStyle(.plain).accessibilityLabel("Abbrechen")
+                                            Button { confirmDetourSelection() } label: {
+                                                Image(systemName: "checkmark").frame(width: 38, height: 38).modifier(RideGlassControl())
+                                            }.buttonStyle(.plain).accessibilityLabel("Übernehmen")
                                                 .disabled(detourLoading || detourChoices.isEmpty)
-                                        }.font(.caption2).buttonStyle(RideGlassButtonStyle())
+                                        }.foregroundStyle(Color.orange)
                                     }
-                                }.padding(6).background(.black.opacity(0.72), in: RoundedRectangle(cornerRadius: 16))
+                                }.padding(4).background(.black.opacity(0.72), in: RoundedRectangle(cornerRadius: 16))
                             }
-                            Spacer()
-                            VStack {
+                            Spacer(minLength: 0)
+                            VStack(spacing: 4) {
                                 if mode != .video && !demo {
                                     HStack {
                                         Button { signalTurn(-90) } label: { Image(systemName: "arrow.turn.up.left") }
@@ -435,8 +439,10 @@ struct IndoorWorldView: View {
                                 }
                                 if demo { demoControls }
                             }.buttonStyle(RideGlassButtonStyle()).tint(.orange)
+                                .fixedSize(horizontal: true, vertical: false)
                         }
-                    }.padding()
+                    }.padding(10)
+                        .frame(maxWidth: geo.size.width, maxHeight: geo.size.height)
                 }
             }.preferredColorScheme(.dark)
                 .statusBarHidden(true)
@@ -468,13 +474,16 @@ struct IndoorWorldView: View {
                 if (mode != .free || guided), traveledLine.count > 1 { MapPolyline(coordinates: traveledLine).stroke(.orange, lineWidth: 4) }
                 if let p = riderPosition ?? current {
                     Annotation("", coordinate: p, anchor: .center) {
-                        Image(systemName: "location.north.fill")
-                            .font(.system(size: 30, weight: .black))
-                            .foregroundStyle(Color.orange)
-                            .rotationEffect(.degrees(heading - (cameraHeading ?? heading)))
-                            .modifier(RideGlyphContrast())
-                            .frame(width: 48, height: 48)
-                            .accessibilityLabel("Fahrradposition")
+                        ZStack {
+                            Circle().fill(Color.black.opacity(0.90))
+                            Circle().strokeBorder(Color.white, lineWidth: 2)
+                            Image(systemName: "location.north.fill")
+                                .font(.system(size: 23, weight: .heavy))
+                                .foregroundStyle(Color.orange)
+                                .rotationEffect(.degrees(heading - (cameraHeading ?? heading)))
+                        }
+                        .frame(width: 42, height: 42)
+                        .accessibilityLabel("Fahrradposition")
                     }.annotationTitles(.hidden)
                 }
                 
