@@ -896,6 +896,19 @@ struct MainView: View {
 
     private var indoorView: some View {
         Form {
+            Section("Virtuelle Fahrten") {
+                NavigationLink { IndoorWorldView(mode: .route, sensors: sensors) } label: {
+                    Label("GPX-Streckenfahrt", systemImage: "map.fill")
+                }
+                NavigationLink { IndoorWorldView(mode: .free, sensors: sensors) } label: {
+                    Label("Freie Welt", systemImage: "globe.europe.africa")
+                }
+                NavigationLink { IndoorWorldView(mode: .video, sensors: sensors) } label: {
+                    Label("Real Video", systemImage: "video.fill")
+                }
+                Text("Experimentelle Fahrmodi – Bluetooth und Wiedergabe noch nicht am D100 getestet.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             Section("Live-Sensordaten") {
                 HStack {
                     SensorValue(title: "Puls", value: sensors.heartRateBpm.map { "\($0) bpm" } ?? "–")
