@@ -1673,7 +1673,7 @@ private struct RideDashboard: View {
             .padding(.horizontal, 10)
             .padding(.top, 34)
 
-            VStack(spacing: 8) {
+            VStack(spacing: 12) {
                 if rideMusicControlsEnabled {
                     if showingMusicControls {
                         AppleMusicRideFlyout(
@@ -1755,6 +1755,7 @@ private struct RideDashboard: View {
 
     private var musicLauncher: some View {
         Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
             withAnimation(.snappy) { showingMusicControls = true }
         } label: {
             ZStack {
@@ -1766,13 +1767,12 @@ private struct RideDashboard: View {
                     .offset(x: 6, y: -5)
             }
             .frame(width: 50, height: 50)
-            .contentShape(Circle())
+            .modifier(RideGlassControl())
+            .frame(width: 80, height: 100, alignment: .trailing)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .foregroundStyle(.orange)
-        .background(.black.opacity(0.86), in: Circle())
-        .overlay(Circle().stroke(.white.opacity(0.45), lineWidth: 1.5))
-        .shadow(color: .black.opacity(0.6), radius: 7, y: 3)
         .accessibilityLabel("Musiksteuerung öffnen")
     }
 
@@ -1803,20 +1803,12 @@ private struct RideDashboard: View {
             Image(systemName: rideControlIcon)
                 .font(.system(size: 19, weight: .black))
                 .frame(width: 50, height: 50)
-                .contentShape(Circle())
+                .modifier(RideGlassControl())
+            .frame(width: 80, height: 100, alignment: .trailing)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .foregroundStyle(.orange)
-        .background(.black.opacity(0.86), in: Circle())
-        .overlay(
-            Circle().stroke(
-                ride.isPaused || ride.recoveryAvailable
-                    ? Color.orange.opacity(0.9)
-                    : Color.white.opacity(0.45),
-                lineWidth: 1.5
-            )
-        )
-        .shadow(color: .black.opacity(0.6), radius: 7, y: 3)
         .accessibilityLabel("Fahrtsteuerung")
         .accessibilityValue(rideControlAccessibilityValue)
     }
@@ -1836,6 +1828,7 @@ private struct RideDashboard: View {
     }
 
     private func toggleRidePause() {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
         if ride.isRecording {
             ride.pause()
         } else if ride.isPaused {
