@@ -77,8 +77,6 @@ struct IndoorFlightMap: UIViewRepresentable {
         private var correctionNorth = 0.0
         private var applyingCamera = false
         private var previousRider: CLLocationCoordinate2D?
-        private var correctionQueued = false
-        private var lastRescueAt = Date.distantPast
         private var installedRoute: MKPolyline?
         private var routeRenderer: MKGradientPolylineRenderer?
         private var marker: MKPointAnnotation?
@@ -115,7 +113,7 @@ struct IndoorFlightMap: UIViewRepresentable {
             let lateral = offset.east * cos(angle) - offset.north * sin(angle)
             let reach = max(1, horizontalReach ?? distance * 0.9)
             let ahead = min(reach * 0.55, max(-distance * 0.32, forward))
-            let side = min(distance * 0.34, max(-distance * 0.34, lateral))
+            let side = min(distance * 0.44, max(-distance * 0.44, lateral))
             return shifted(rider, east: ahead * sin(angle) + side * cos(angle),
                            north: ahead * cos(angle) - side * sin(angle))
         }
@@ -130,9 +128,9 @@ struct IndoorFlightMap: UIViewRepresentable {
         }
 
         private func insideViewport(_ point: CGPoint, size: CGSize) -> Bool {
-            point.x.isFinite && point.y.isFinite &&
-                point.x >= size.width * 0.25 && point.x <= size.width * 0.75 &&
-                point.y >= size.height * 0.42 && point.y <= size.height * 0.81
+            guard size.width > 0, size.height > 0 else { return false }
+            return IndoorCameraMotionPolicy.insideViewport(x: Double(point.x / size.width),
+                                                           y: Double(point.y / size.height))
         }
 
         private func eyeIsBehind(_ map: MKMapView, rider: CLLocationCoordinate2D) -> Bool {
@@ -172,13 +170,14 @@ struct IndoorFlightMap: UIViewRepresentable {
                     defer { applyingCamera = false }
                     let width = map.bounds.width, height = map.bounds.height
                     let mid = CGPoint(x: width / 2, y: height / 2)
-                    let angle = pose.heading * .pi / 180
-                    // Aim slightly ahead to give the rider room in the lower
-                    // third. Keep the existing horizontal 25%/75% play.
-                    let lead = pose.distance * 0.12
-                    let base = shifted(pose.center, east: lead * sin(angle), north: lead * cos(angle))
-                    correctionEast *= 0.995
-                    correctionNorth *= 0.995
+                    let base = pose.center
+                    // Hold an existing correction at the edge of the corridor.
+                    // Gradually release it only when the rider has spare room.
+                    if currentPoint.x > width * 0.36 && currentPoint.x < width * 0.64 &&
+                        currentPoint.y > height * 0.45 && currentPoint.y < height * 0.60 {
+                        correctionEast *= 0.985
+                        correctionNorth *= 0.985
+                    }
                     var center = boundedCenter(
                         shifted(base, east: correctionEast, north: correctionNorth),
                         rider: rider, heading: pose.heading, distance: pose.distance)
@@ -186,12 +185,12 @@ struct IndoorFlightMap: UIViewRepresentable {
 
                     // Use the real projected coordinates, not a screen-fixed
                     // marker. Correct the camera rather than the rider.
-                    for _ in 0..<3 {
+                    for _ in 0..<2 {
                         let point = map.convert(rider, toPointTo: map)
-                        guard point.x.isFinite, point.y.isFinite else { break }
-                        let targetX = min(width * 0.69, max(width * 0.31, point.x))
-                        let targetY = min(height * 0.75, max(height * 0.65, point.y))
-                        let dx = point.x - targetX, dy = point.y - targetY
+                        guard let target = IndoorCameraMotionPolicy.correctionTarget(
+                            x: Double(point.x / width), y: Double(point.y / height)) else { break }
+                        let dx = point.x - CGFloat(target.x) * width
+                        let dy = point.y - CGFloat(target.y) * height
                         let reach = map.camera.centerCoordinateDistance *
                             sin(Double(map.camera.pitch) * .pi / 180)
                         if abs(dx) < 1 && abs(dy) < 1 && eyeIsBehind(map, rider: rider) { break }
@@ -202,7 +201,7 @@ struct IndoorFlightMap: UIViewRepresentable {
                         let length = hypot(shift.east, shift.north)
                         guard length.isFinite else { break }
                         let limit = max(3, pose.distance * 0.35)
-                        let factor = length > 0.03 ? min(1, limit / length) : 0
+                        let factor = length > 0.03 ? min(0.85, limit / length) : 0
                         center = boundedCenter(
                             shifted(center, east: shift.east * factor, north: shift.north * factor),
                             rider: rider, heading: pose.heading, distance: pose.distance,
@@ -214,7 +213,10 @@ struct IndoorFlightMap: UIViewRepresentable {
                     // over the smooth camera rail. Recenter, and if necessary
                     // widen the view without changing the fixed camera pitch.
                     let actual = map.convert(rider, toPointTo: map)
-                    if !insideViewport(actual, size: map.bounds.size) || !eyeIsBehind(map, rider: rider) {
+                    let genuinelyOffscreen = !actual.x.isFinite || !actual.y.isFinite ||
+                        actual.x < width * 0.05 || actual.x > width * 0.95 ||
+                        actual.y < height * 0.08 || actual.y > height * 0.92
+                    if genuinelyOffscreen || !eyeIsBehind(map, rider: rider) {
                         center = rider
                         setCamera(map, center: center, pose: pose)
                         let recovered = map.convert(rider, toPointTo: map)
@@ -232,32 +234,14 @@ struct IndoorFlightMap: UIViewRepresentable {
             rotateMarker(on: map)
         }
 
-        private func checkAfterMapChange(_ mapView: MKMapView) {
-            guard !applyingCamera else { return }
-            rotateMarker(on: mapView)
-            guard let surface, let rider = parent.rider, parent.pose != nil,
-                  mapView.bounds.width > 0, mapView.bounds.height > 0,
-                  !correctionQueued,
-                  Date().timeIntervalSince(lastRescueAt) >= 0.25 else { return }
-            let point = visibleMarkerPoint(on: mapView) ?? mapView.convert(rider, toPointTo: mapView)
-            guard !insideViewport(point, size: mapView.bounds.size) ||
-                !eyeIsBehind(mapView, rider: rider) else { return }
-            correctionQueued = true
-            lastRescueAt = Date()
-            DispatchQueue.main.async { [weak self, weak surface] in
-                guard let self else { return }
-                self.correctionQueued = false
-                guard let surface else { return }
-                self.apply(to: surface, force: true)
-            }
-        }
-
+        // Tile arrivals must never trigger a second camera update. The
+        // next motion frame corrects projection if the actual rider drifts.
         func mapViewDidChangeVisibleRegion(_ mapView: MKMapView) {
-            checkAfterMapChange(mapView)
+            if !applyingCamera { rotateMarker(on: mapView) }
         }
 
         func mapViewDidFinishRenderingMap(_ mapView: MKMapView, fullyRendered: Bool) {
-            checkAfterMapChange(mapView)
+            if !applyingCamera { rotateMarker(on: mapView) }
         }
 
         func detach() {

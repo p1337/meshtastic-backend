@@ -91,3 +91,48 @@ enum MapCameraPolicy {
         return max(markerRadius, min(preferredY, maximumSafeY))
     }
 }
+
+
+/// Indoor chase camera: no heading jitter inside a three-degree deadband,
+/// a bounded turn rate, and the central half of the actual screen as a
+/// horizontal tracking corridor. No marker coordinates are ever modified.
+enum IndoorCameraMotionPolicy {
+    static let minimumX = 0.25
+    static let maximumX = 0.75
+    static let minimumY = 0.38
+    static let maximumY = 0.66
+
+    static func angleDelta(_ from: Double, _ to: Double) -> Double {
+        let d = (to - from + 180).truncatingRemainder(dividingBy: 360)
+        return (d < 0 ? d + 360 : d) - 180
+    }
+
+    static func stepHeading(current: Double, target: Double, angularVelocity: Double, dt: Double) -> (heading: Double, velocity: Double) {
+        guard current.isFinite, target.isFinite, angularVelocity.isFinite, dt.isFinite else { return (0, 0) }
+        let time = max(0, min(0.15, dt))
+        let delta = angleDelta(current, target)
+        let deadband = 3.0
+        let error = max(0, abs(delta) - deadband) * (delta < 0 ? -1 : 1)
+        let requestedRate = min(24, max(-24, error / 1.25))
+        let rateChange = min(40 * time, max(-40 * time, requestedRate - angularVelocity))
+        var rate = min(24, max(-24, angularVelocity + rateChange))
+        var change = rate * time
+        if delta * change > 0 && abs(change) >= abs(delta) {
+            change = delta
+            rate = 0
+        }
+        let heading = (current + change).truncatingRemainder(dividingBy: 360)
+        return (heading < 0 ? heading + 360 : heading, rate)
+    }
+
+    static func insideViewport(x: Double, y: Double) -> Bool {
+        x.isFinite && y.isFinite && x >= minimumX && x <= maximumX && y >= minimumY && y <= maximumY
+    }
+
+    static func correctionTarget(x: Double, y: Double) -> (x: Double, y: Double)? {
+        guard x.isFinite, y.isFinite, !insideViewport(x: x, y: y) else { return nil }
+        let tx = x < minimumX ? 0.28 : (x > maximumX ? 0.72 : x)
+        let ty = y < minimumY ? 0.41 : (y > maximumY ? 0.63 : y)
+        return (tx, ty)
+    }
+}

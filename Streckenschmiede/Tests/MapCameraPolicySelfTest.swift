@@ -147,6 +147,25 @@ enum MapCameraPolicySelfTest {
                 <= 568 - 34 - 84 - 82,
             "an active navigation banner must also reserve space above the rider"
         )
+        let dt = 1.0 / 30
+        var h = 0.0, v = 0.0
+        for i in 0..<120 {
+            let step = IndoorCameraMotionPolicy.stepHeading(current: h, target: i % 2 == 0 ? 2 : 358, angularVelocity: v, dt: dt)
+            h = step.heading; v = step.velocity
+        }
+        mapCameraExpect(abs(h) < 0.000001 && v == 0, "minor route jitter must not rotate camera")
+        h = 350; v = 0
+        for _ in 0..<240 {
+            let step = IndoorCameraMotionPolicy.stepHeading(current: h, target: 80, angularVelocity: v, dt: dt)
+            mapCameraExpect(abs(step.velocity - v) <= 40 * dt + 0.000001, "angular acceleration limit")
+            mapCameraExpect(abs(IndoorCameraMotionPolicy.angleDelta(h, step.heading)) <= 24 * dt + 0.000001, "angular velocity limit")
+            h = step.heading; v = step.velocity
+        }
+        mapCameraExpect(abs(IndoorCameraMotionPolicy.angleDelta(h, 80)) <= 4, "camera must eventually turn across north")
+        mapCameraExpect(IndoorCameraMotionPolicy.correctionTarget(x: 0.25, y: 0.5) == nil &&
+            IndoorCameraMotionPolicy.correctionTarget(x: 0.75, y: 0.5) == nil, "entire central 50 percent must remain free of camera corrections")
+        mapCameraExpect(IndoorCameraMotionPolicy.correctionTarget(x: 0.78, y: 0.5)?.x == 0.72, "correct toward right boundary, not center")
+        mapCameraExpect(IndoorCameraMotionPolicy.correctionTarget(x: 0.22, y: 0.5)?.x == 0.28, "correct toward left boundary, not center")
         print("Map camera policy self-test passed")
     }
 }

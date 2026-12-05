@@ -79,6 +79,7 @@ struct IndoorWorldView: View {
     @State private var speedDragHapticValue: Int?
     @State private var chaseDistance = 28.0
     @State private var cameraHeading: Double?
+    @State private var cameraAngularVelocity = 0.0
     @State private var cameraLastUpdate: Date?
     @State private var smoothedZoom = 112.0
     @State private var lastTick: Date?
@@ -229,7 +230,7 @@ struct IndoorWorldView: View {
         originalGuidedPath = points; originalProgressIndex = 0; detourHistory = []
         index = 0; carry = 0; accumulated = 0; running = false; lastPanoramaIndex = -100; message = ""; routeError = false; riderPosition = nil
         resetRoutePanoramas(base: 0)
-        cameraHeading = nil; cameraLastUpdate = nil; smoothedCameraCenter = nil; flightCamera = nil; traveledLine = []; lastLineIndex = -1
+        cameraHeading = nil; cameraAngularVelocity = 0; cameraLastUpdate = nil; smoothedCameraCenter = nil; flightCamera = nil; traveledLine = []; lastLineIndex = -1
         if let p = current { updateCamera(p); fitPreview(); requestPanorama(p); refreshRoadNetwork(at: p, allowBeforeStart: true) }
     }
     private var addressSetup: some View {
@@ -1213,8 +1214,8 @@ struct IndoorWorldView: View {
         // Spatially average the road around the rider, then apply temporal
         // damping. No camera rotation follows a single noisy GPX segment.
         let velocity = running ? max(0, speed / 3.6) : 0
-        let behind = max(14, min(45, velocity * 1.1))
-        let aheadDistance = max(55, min(135, 45 + velocity * 3.0))
+        let behind = max(20, min(55, velocity * 1.5))
+        let aheadDistance = max(65, min(150, 55 + velocity * 3.0))
         let rear = coordinateAtDistance(max(0, along - behind)) ?? p
         let ahead = coordinateAtDistance(min(total, along + aheadDistance)) ?? p
         let near = coordinateAtDistance(min(total, along + 18)) ?? p
@@ -1226,22 +1227,20 @@ struct IndoorWorldView: View {
         // A longer chord lets the camera glide across small bends.
         let desired = meterDistance(rear, ahead) > 8 ? bearing(rear, ahead) : (cameraHeading ?? localDirection)
         let previous = cameraHeading ?? desired
-        let error = angleDelta(previous, desired)
-        let damping = 1 - exp(-dt / 1.05)
-        let maxRotation = 32.0 * dt
-        let change = abs(error) < 1.2 ? 0 : min(maxRotation, max(-maxRotation, error * damping))
-        let smooth = (previous + change + 360).truncatingRemainder(dividingBy: 360)
+        let turn = IndoorCameraMotionPolicy.stepHeading(current: previous, target: desired,
+            angularVelocity: cameraAngularVelocity, dt: dt)
+        let smooth = turn.heading
         cameraHeading = smooth
+        cameraAngularVelocity = turn.velocity
 
-        let curvature = abs(angleDelta(localDirection, desired))
-        let minimumDistance = 70.0 + min(45.0, curvature * 0.5)
-        let requestedDistance = max(minimumDistance, chaseDistance * 4)
+        // No zoom pumping in bends. Only the user's zoom controls set distance.
+        let requestedDistance = max(60, chaseDistance * 4)
         smoothedZoom += (requestedDistance - smoothedZoom) * (1 - exp(-dt / 0.85))
 
         // Smooth a camera rail independently of the actual rider. A small
         // forward lead compensates for the translation filter's delay.
-        let lead = min(18, velocity * 0.55)
-        let span = max(9, min(26, velocity * 0.8 + 8))
+        let lead = min(30, velocity * 0.85)
+        let span = max(16, min(45, velocity * 1.2 + 15))
         let sampleOffsets = [-span, -span * 0.5, 0, span * 0.5, span]
         let weights = [1.0, 2.0, 3.0, 2.0, 1.0]
         var east = 0.0, north = 0.0, weightSum = 0.0
@@ -1258,7 +1257,7 @@ struct IndoorWorldView: View {
         let target = CLLocationCoordinate2D(latitude: p.latitude + north / 111_320,
             longitude: (p.longitude + east / longitudeScale + 540).truncatingRemainder(dividingBy: 360) - 180)
         let oldCenter = smoothedCameraCenter ?? target
-        let positionAlpha = 1 - exp(-dt / 0.65)
+        let positionAlpha = 1 - exp(-dt / 0.95)
         let longitudeDelta = (target.longitude - oldCenter.longitude + 540).truncatingRemainder(dividingBy: 360) - 180
         var center = CLLocationCoordinate2D(
             latitude: oldCenter.latitude + (target.latitude - oldCenter.latitude) * positionAlpha,
@@ -1267,7 +1266,7 @@ struct IndoorWorldView: View {
         // Soft geographic guard. The native map additionally measures the
         // actual projected screen position against the 25%/75% boundaries.
         let offset = meterDistance(p, center)
-        let maxOffset = max(5, smoothedZoom * 0.16)
+        let maxOffset = max(5, smoothedZoom * 0.34)
         if offset > maxOffset {
             center = projected(p, meters: maxOffset, bearing: bearing(p, center))
         }
@@ -1348,7 +1347,7 @@ struct IndoorWorldView: View {
             if !guided {
                 points = []; routeDistances = []; index = 0; carry = 0; accumulated = 0
                 riddenHUD = []; traveledLine = []; freeCoordinate = p; riderPosition = p
-                cameraHeading = nil; cameraLastUpdate = nil; smoothedCameraCenter = nil; flightCamera = nil
+                cameraHeading = nil; cameraAngularVelocity = 0; cameraLastUpdate = nil; smoothedCameraCenter = nil; flightCamera = nil
                 pendingTurn = nil; guidedDestination = nil; routeReady = true
                 previewCamera = .region(MKCoordinateRegion(center: p, latitudinalMeters: 250, longitudinalMeters: 250))
                 updateCamera(p)
@@ -1362,7 +1361,7 @@ struct IndoorWorldView: View {
             message = "Fahrradroute wird berechnet …"
             let route = try await cyclingPath(from: p, to: target)
             originalGuidedPath = route; originalProgressIndex = 0; detourHistory = []
-            points = route; index = 0; carry = 0; riddenHUD = []; accumulated = 0; cameraHeading = nil; cameraLastUpdate = nil; smoothedCameraCenter = nil; flightCamera = nil; resetRoutePanoramas(base: 0)
+            points = route; index = 0; carry = 0; riddenHUD = []; accumulated = 0; cameraHeading = nil; cameraAngularVelocity = 0; cameraLastUpdate = nil; smoothedCameraCenter = nil; flightCamera = nil; resetRoutePanoramas(base: 0)
             freeCoordinate = route.first; pendingTurn = nil; blinkDirection = 0
             lastPanoramaIndex = -100
             heading = bearing(route[0], route[1])
