@@ -203,7 +203,7 @@ struct IndoorWorldView: View {
         VStack(alignment: .leading, spacing: 12) {
             addressEntry(.start)
             Toggle("Zielfahrt", isOn: $guided)
-                .onChange(of: guided) { _, _ in invalidateRoute() }
+                .onChange(of: guided) { _, _ in if !routing { invalidateRoute() } }
             if guided { addressEntry(.end) }
             Button {
                 routeQueryDebounce?.cancel()
@@ -242,7 +242,7 @@ struct IndoorWorldView: View {
                 onSubmit: {
                     if start {
                         routeQueryDebounce?.cancel()
-                        if splitRouteQuery(query) { return }
+                        if splitRouteQuery(query) { Task { await findStart() }; return }
                     }
                     if start && guided { addressFocus = .end }
                     else { addressFocus = nil; Task { await findStart() } }
@@ -252,6 +252,7 @@ struct IndoorWorldView: View {
                 .padding(.horizontal, 10)
                 .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 8))
                 .onChange(of: text.wrappedValue) { _, value in
+                    guard !routing else { return }
                     let chosen = start ? selectedStart : selectedEnd
                     if let chosen, value == IndoorAddressSearch.label(chosen) { return }
                     if start {
@@ -264,7 +265,7 @@ struct IndoorWorldView: View {
                                 do { try await Task.sleep(nanoseconds: 1_000_000_000) }
                                 catch { return }
                                 guard !Task.isCancelled, query == value, addressFocus == .start else { return }
-                                _ = splitRouteQuery(value)
+                                if splitRouteQuery(value) { await findStart() }
                             }
                             return
                         }
