@@ -7,8 +7,45 @@ import UniformTypeIdentifiers
 import UIKit
 
 @main
+@MainActor
 struct StreckenschmiedeApp: App {
-    var body: some Scene { WindowGroup { MainView().buttonStyle(RideGlassButtonStyle()).toggleStyle(RideGlassToggleStyle()) } }
+    @Environment(\.scenePhase) private var scenePhase
+    @AppStorage("bikeXerciseWelcomeEnabled") private var welcomeEnabled = true
+    @StateObject private var welcome = BikeXerciseWelcome()
+    @State private var showsLaunchMark = true
+
+    var body: some Scene {
+        WindowGroup {
+            MainView()
+                .buttonStyle(RideGlassButtonStyle())
+                .toggleStyle(RideGlassToggleStyle())
+                .overlay {
+                    if showsLaunchMark {
+                        ZStack {
+                            Color.white.ignoresSafeArea()
+                            Image("LaunchMark")
+                                .resizable()
+                                .scaledToFit()
+                                .frame(width: 180, height: 180)
+                                .accessibilityLabel("BikeXercise")
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .accessibilityAddTraits(.isImage)
+                        .allowsHitTesting(false)
+                    }
+                }
+                .task {
+                    if scenePhase == .active { welcome.playOnce(enabled: welcomeEnabled) }
+                    guard showsLaunchMark else { return }
+                    try? await Task.sleep(nanoseconds: 300_000_000)
+                    showsLaunchMark = false
+                }
+                .onChange(of: scenePhase) { _, phase in
+                    if phase == .active { welcome.playOnce(enabled: welcomeEnabled) }
+                    else if phase == .background { welcome.stop() }
+                }
+        }
+    }
 }
 final class RideTracker: NSObject, ObservableObject, CLLocationManagerDelegate {
     @Published private(set) var sessionPhase: RideSessionPhase = .idle
@@ -551,11 +588,11 @@ final class RideTracker: NSObject, ObservableObject, CLLocationManagerDelegate {
         }
         let gpxDocument = GPXDocument(
             version: "1.1",
-            creator: "Streckenschmiede",
+            creator: "BikeXercise",
             waypoints: [],
             routes: [],
             tracks: [GPXTrack(
-                name: "Streckenschmiede Fahrt",
+                name: "BikeXercise Fahrt",
                 detail: nil,
                 segments: [GPXTrackSegment(points: sessionEngine.samples.map(
                     RideSampleGPXMapper.point(from:)
@@ -2565,6 +2602,7 @@ private func formatDuration(_ seconds: Int) -> String {
 }
 
 struct SettingsView: View {
+    @AppStorage("bikeXerciseWelcomeEnabled") private var welcomeGreetingEnabled = true
     @ObservedObject var ride: RideTracker
     @ObservedObject var bikeProfiles: BikeProfileManager
     @ObservedObject var sensors: SensorHub
@@ -2649,7 +2687,7 @@ struct SettingsView: View {
 
             Section("App") {
                 settingsLink(
-                    title: "Über Streckenschmiede",
+                    title: "Über BikeXercise",
                     subtitle: "Version und ausführliches Changelog",
                     systemImage: "info.circle"
                 ) { aboutSettings }
@@ -2787,7 +2825,7 @@ struct SettingsView: View {
                     "Während einer aktiven Fahrt wachhalten",
                     isOn: $rideKeepDisplayAwake
                 )
-                Text("Nur bei einer laufenden oder pausierten Fahrt und solange Streckenschmiede im Vordergrund ist. Nach Stopp oder im Hintergrund gilt wieder die iPhone-Auto-Sperre.")
+                Text("Nur bei einer laufenden oder pausierten Fahrt und solange BikeXercise im Vordergrund ist. Nach Stopp oder im Hintergrund gilt wieder die iPhone-Auto-Sperre.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -3054,16 +3092,28 @@ struct SettingsView: View {
 
     private var aboutSettings: some View {
         Form {
-            Section("Streckenschmiede") {
+            Section("BikeXercise") {
+                HStack {
+                    Spacer()
+                    Image("CorporateLogo")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 108, height: 108)
+                        .clipShape(RoundedRectangle(cornerRadius: 18))
+                        .accessibilityLabel("BikeXercise Logo")
+                    Spacer()
+                }
+                .listRowBackground(Color.clear)
                 NavigationLink {
                     ChangelogView()
                 } label: {
                     Label("Ausführliches Changelog", systemImage: "list.bullet.rectangle")
                 }
                 LabeledContent("Version", value: appVersionDisplay)
+                Toggle("Startbegrüßung mit Haptik", isOn: $welcomeGreetingEnabled)
             }
         }
-        .navigationTitle("Über Streckenschmiede")
+        .navigationTitle("Über BikeXercise")
     }
 
     private var appVersionDisplay: String {

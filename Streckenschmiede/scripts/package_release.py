@@ -92,7 +92,7 @@ def build_release(ipa: Path, store_html: Path, output: Path, base_url: str) -> N
         fail("Public base URL must end with /")
     version, build = verify_ipa(ipa)
     output.mkdir(parents=True, exist_ok=True)
-    ipa_name = f"Streckenschmiede-{version}-{build}.ipa"
+    ipa_name = f"BikeXercise-{version}-{build}.ipa"
     shutil.copyfile(ipa, output / ipa_name)
     shutil.copyfile(store_html, output / "index.html")
     icon = store_html.parent.parent / "Sources" / "Assets.xcassets" / "AppIcon.appiconset" / "app-icon-1024.png"
@@ -107,7 +107,7 @@ def build_release(ipa: Path, store_html: Path, output: Path, base_url: str) -> N
                 "bundle-identifier": EXPECTED_BUNDLE_ID,
                 "bundle-version": version,
                 "kind": "software",
-                "title": "Streckenschmiede",
+                "title": "BikeXercise",
             },
         }],
     }

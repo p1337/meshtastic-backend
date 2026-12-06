@@ -1,4 +1,11 @@
-# Streckenschmiede – Changelog
+# BikeXercise – Changelog
+
+## Neues Design und Standortwahl
+
+- Neuer sichtbarer App-Name BikeXercise, blau-graues Routen-X mit vier Pins als App-Icon, Startmotiv, Info-Logo und Installationsseiten-Logo. Bundle-ID und vorhandene Datenspeicher bleiben unverändert.
+- Startmotiv wird im SwiftUI-Startfenster für 300 ms angezeigt; die englische Begrüßung "Let's BikeXercise!" startet einmal pro Kaltstart mit wortgebundenen haptischen Akzenten und geschätzten Silbenabständen. Stummschaltung für Audio über die Ambient-Audiositzung, bei Medienlautstärke null keine Begrüßung. Begrüßung unter Über BikeXercise abschaltbar.
+- GPS-Fadenkreuze an den Start- und Zielfeldern der freien Indoor-Fahrt sowie in der Outdoor-Zielplanung. Auswahl übernimmt die tatsächlichen Koordinaten und verändert keine laufende Aufzeichnung. Standortfreigabe und ausreichend genaue Messung werden geprüft.
+- Prüfung von Aussprache, Haptik, Stummschalter, Startdauer und Standortwahl auf physischem iPhone noch offen.
 
 ## 2.49.0 – Messquelle je Wert wählen
 

@@ -19,6 +19,9 @@ struct RoutePlannerView: View {
     @AppStorage("rideRoutingProfile") private var routingProfileRaw = BicycleRoutingProfile.preferCycleways.rawValue
     @AppStorage("rideMapLayer") private var rideMapLayerRaw = RideMapLayer.appleStandard.rawValue
     @AppStorage("valhallaEndpoint") private var valhallaEndpoint = ValhallaEndpointPolicy.publicTestEndpoint
+    @StateObject private var positionPicker = CurrentPositionPicker()
+    @State private var pickedOrigin: CLLocationCoordinate2D?
+    private var effectiveOrigin: CLLocationCoordinate2D? { pickedOrigin ?? origin }
     @State private var query = ""
     @State private var queryFocused = false
     @State private var searchResults: [MKMapItem] = []
@@ -64,7 +67,7 @@ struct RoutePlannerView: View {
                             Label(layer.title, systemImage: layer.systemImage).tag(layer.rawValue)
                         }
                     }
-                    Text("Beim Übernehmen fragt Streckenschmiede die sichtbare Karte ab und verlangt danach eine letzte Startbestätigung. Kartenansicht und Routingmotor bleiben getrennt.")
+                    Text("Beim Übernehmen fragt BikeXercise die sichtbare Karte ab und verlangt danach eine letzte Startbestätigung. Kartenansicht und Routingmotor bleiben getrennt.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -90,17 +93,38 @@ struct RoutePlannerView: View {
                         }
                         .buttonStyle(RideGlassButtonStyle())
                         .tint(.orange)
-                        .disabled(searchText.isEmpty || isSearching)
+                        .disabled(searchText.isEmpty || isSearching || isRouting || positionPicker.isLocating)
                         .accessibilityLabel("Ziel suchen")
+                        Button {
+                            pickCurrentPosition(asStart: false)
+                        } label: {
+                            Image(systemName: "scope")
+                                .font(.system(size: 21, weight: .semibold))
+                                .foregroundStyle(.blue)
+                                .frame(width: 44, height: 44)
+                        }
+                        .buttonStyle(RideHapticPlainButtonStyle())
+                        .disabled(isSearching || isRouting || positionPicker.isLocating)
+                        .accessibilityLabel("Aktuelle GPS-Position als Ziel übernehmen")
                     }
 
-                    if origin == nil {
-                        Label("GPS-Startposition wird gesucht", systemImage: "location.slash")
-                            .foregroundStyle(.orange)
-                    } else {
-                        Label("Start: aktuelle GPS-Position", systemImage: "location.fill")
-                            .foregroundStyle(.secondary)
+                    Button {
+                        pickCurrentPosition(asStart: true)
+                    } label: {
+                        HStack {
+                            Label(effectiveOrigin == nil ? "GPS-Startposition wird gesucht" : "Start: aktuelle GPS-Position",
+                                  systemImage: effectiveOrigin == nil ? "location.slash" : "location.fill")
+                                .foregroundStyle(effectiveOrigin == nil ? Color.orange : Color.secondary)
+                            Spacer()
+                            if positionPicker.isLocating { ProgressView() }
+                            else { Image(systemName: "scope").font(.system(size: 21, weight: .semibold)).foregroundStyle(.blue) }
+                        }
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                     }
+                    .buttonStyle(RideHapticPlainButtonStyle())
+                    .disabled(isSearching || isRouting || positionPicker.isLocating)
+                    .accessibilityLabel("Aktuelle GPS-Position als Start übernehmen")
                 }
 
                 if let errorMessage {
@@ -129,7 +153,7 @@ struct RoutePlannerView: View {
                                 }
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             }
-                            .disabled(origin == nil || isRouting)
+                            .disabled(effectiveOrigin == nil || isRouting || positionPicker.isLocating)
                         }
                     }
                 }
@@ -148,7 +172,7 @@ struct RoutePlannerView: View {
                 if !routes.isEmpty, let destination {
                     Section("Routen auf der Karte auswählen") {
                         RoutePlannerPreview(
-                            origin: origin,
+                            origin: effectiveOrigin,
                             destination: destination.placemark.coordinate,
                             routes: routes.indices.map { index in
                                 RoutePreviewLine(
@@ -244,6 +268,7 @@ struct RoutePlannerView: View {
         }
         .preferredColorScheme(.dark)
         .onAppear { loadInitialDestinationIfNeeded() }
+        .onDisappear { positionPicker.cancel() }
         .onChange(of: routingProviderRaw) { _, _ in recalculateCurrentDestination() }
         .onChange(of: routingProfileRaw) { _, _ in
             if routingProvider == .osmValhalla { recalculateCurrentDestination() }
@@ -283,8 +308,31 @@ struct RoutePlannerView: View {
         query.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    private func pickCurrentPosition(asStart: Bool) {
+        queryFocused = false
+        positionPicker.request { result in
+            switch result {
+            case .success(let coordinate):
+                errorMessage = nil
+                if asStart {
+                    pickedOrigin = coordinate
+                    if let destination { calculateRoutes(to: destination) }
+                } else {
+                    let item = MKMapItem(placemark: MKPlacemark(coordinate: coordinate))
+                    item.name = "Aktuelle Position"
+                    query = "Aktuelle Position"
+                    searchResults = []
+                    if effectiveOrigin == nil { pickedOrigin = coordinate }
+                    calculateRoutes(to: item)
+                }
+            case .failure(let error):
+                errorMessage = error.localizedDescription
+            }
+        }
+    }
+
     private func startSearch() {
-        guard !searchText.isEmpty else { return }
+        guard !searchText.isEmpty, !isSearching, !isRouting, !positionPicker.isLocating else { return }
         Task { await search() }
     }
 
@@ -312,7 +360,7 @@ struct RoutePlannerView: View {
             let request = MKLocalSearch.Request()
             request.naturalLanguageQuery = searchText
             request.resultTypes = [.address, .pointOfInterest]
-            if let origin {
+            if let origin = effectiveOrigin {
                 request.region = MKCoordinateRegion(
                     center: origin,
                     latitudinalMeters: 100_000,
@@ -333,7 +381,7 @@ struct RoutePlannerView: View {
 
     @MainActor
     private func calculateRoutesAsync(to item: MKMapItem) async {
-        guard let origin else {
+        guard let origin = effectiveOrigin else {
             errorMessage = "GPS-Startposition fehlt"
             return
         }
@@ -343,6 +391,12 @@ struct RoutePlannerView: View {
         selectedRouteIndex = 0
         destination = item
         defer { isRouting = false }
+        let target = item.placemark.coordinate
+        if CLLocation(latitude: origin.latitude, longitude: origin.longitude).distance(
+            from: CLLocation(latitude: target.latitude, longitude: target.longitude)) < 5 {
+            errorMessage = "Start und Ziel liegen am selben Ort. Bitte wähle ein anderes Ziel."
+            return
+        }
         do {
             switch routingProvider {
             case .appleCycling:

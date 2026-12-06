@@ -15,7 +15,7 @@ targets:
     info:
       path: Info.plist
       properties:
-        CFBundleDisplayName: Streckenschmiede
+        CFBundleDisplayName: BikeXercise
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         NSLocationWhenInUseUsageDescription: "GPS-Fahrten aufzeichnen und auf der Fahrradkarte navigieren"
@@ -28,7 +28,10 @@ targets:
           - location
           - bluetooth-central
           - audio
-        UILaunchScreen: {}
+        UILaunchScreen:
+          UIImageName: LaunchMark
+          UIColorName: BrandLaunchBackground
+          UIImageRespectsSafeAreaInsets: false
         LSSupportsOpeningDocumentsInPlace: true
         CFBundleDocumentTypes:
           - CFBundleTypeName: GPX-Fahrradroute

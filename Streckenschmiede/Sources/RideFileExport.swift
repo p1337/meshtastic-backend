@@ -149,12 +149,12 @@ enum RideFileExporter {
         xml += "<Calories>0</Calories><Intensity>Active</Intensity>"
         xml += "<TriggerMethod>Manual</TriggerMethod>\(trackXML)"
         xml += "<Notes>Kalorien nicht aufgezeichnet</Notes>"
-        xml += "</Lap><Creator xsi:type=\"Device_t\"><Name>Streckenschmiede</Name>"
+        xml += "</Lap><Creator xsi:type=\"Device_t\"><Name>BikeXercise</Name>"
         xml += "<UnitId>0</UnitId><ProductID>0</ProductID><Version>"
         xml += "<VersionMajor>1</VersionMajor><VersionMinor>0</VersionMinor>"
         xml += "<BuildMajor>0</BuildMajor><BuildMinor>0</BuildMinor>"
         xml += "</Version></Creator></Activity></Activities>"
-        xml += "<Author xsi:type=\"Application_t\"><Name>Streckenschmiede</Name>"
+        xml += "<Author xsi:type=\"Application_t\"><Name>BikeXercise</Name>"
         xml += "<Build><Version><VersionMajor>1</VersionMajor><VersionMinor>0</VersionMinor>"
         xml += "<BuildMajor>0</BuildMajor><BuildMinor>0</BuildMinor></Version></Build>"
         xml += "<LangID>DE</LangID><PartNumber>000-00000-00</PartNumber></Author>"
@@ -226,7 +226,7 @@ enum RideFileExporter {
         let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_"))
         let normalized = base.unicodeScalars.map { allowed.contains($0) ? String($0) : "-" }.joined()
         let result = normalized.trimmingCharacters(in: CharacterSet(charactersIn: "-"))
-        return result.isEmpty ? "Streckenschmiede-Fahrt" : String(result.prefix(100))
+        return result.isEmpty ? "BikeXercise-Fahrt" : String(result.prefix(100))
     }
 
     private static func csvField(_ value: String) -> String {

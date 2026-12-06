@@ -33,6 +33,10 @@ struct IndoorWorldView: View {
     private enum AddressField: Hashable { case start, end }
     @State private var selectedStart: MKLocalSearchCompletion?
     @State private var selectedEnd: MKLocalSearchCompletion?
+    @StateObject private var positionPicker = CurrentPositionPicker()
+    @State private var selectedStartCoordinate: CLLocationCoordinate2D?
+    @State private var selectedEndCoordinate: CLLocationCoordinate2D?
+    private let currentPositionLabel = "Aktuelle Position"
     @State private var previewCamera: MapCameraPosition = .automatic
     @State private var routeReady = false
     @State private var routeError = false
@@ -230,7 +234,7 @@ struct IndoorWorldView: View {
             resetPanoramaBuffer()
             if let p = riderPosition ?? current { updateCamera(p); requestPanorama(p) }
         }
-        .onDisappear { routeQueryDebounce?.cancel(); if !fullscreen { stopLocalRoadTasks(); running = false; player?.pause(); resetPanoramaBuffer(); videoURL?.stopAccessingSecurityScopedResource() } }
+        .onDisappear { positionPicker.cancel(); routeQueryDebounce?.cancel(); if !fullscreen { stopLocalRoadTasks(); running = false; player?.pause(); resetPanoramaBuffer(); videoURL?.stopAccessingSecurityScopedResource() } }
     }
     private func loadIndoorRoute(_ url: URL) throws {
         let doc = try RideRouteFileLoader.loadDocument(url)
@@ -261,7 +265,7 @@ struct IndoorWorldView: View {
                     Text(routing ? "Wird berechnet …" : (guided ? "Route berechnen" : "Startpunkt suchen"))
                 }.font(.headline).frame(maxWidth: .infinity, minHeight: 46)
             }.buttonStyle(RideGlassButtonStyle())
-                .disabled(routing || query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+                .disabled(routing || positionPicker.isLocating || query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
                           (guided && destinationQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
         }.disabled(routing)
     }
@@ -272,7 +276,8 @@ struct IndoorWorldView: View {
         return VStack(alignment: .leading, spacing: 6) {
             Label(start ? "Start" : "Ziel", systemImage: start ? "circle.fill" : "flag.checkered")
                 .font(.caption.bold()).foregroundStyle(start ? Color.green : Color.orange)
-            SelectAllAddressField(
+            HStack(spacing: 8) {
+                SelectAllAddressField(
                 text: text,
                 placeholder: start ? "Ort, Straße, Hausnummer" : "Zieladresse",
                 focused: Binding(
@@ -295,8 +300,27 @@ struct IndoorWorldView: View {
                 .frame(minHeight: 40)
                 .padding(.horizontal, 10)
                 .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 8))
+                Button {
+                    pickCurrentPosition(for: field)
+                } label: {
+                    if positionPicker.isLocating {
+                        ProgressView().frame(width: 44, height: 44)
+                    } else {
+                        Image(systemName: "scope")
+                            .font(.system(size: 21, weight: .semibold))
+                            .foregroundStyle(.blue)
+                            .frame(width: 44, height: 44)
+                    }
+                }
+                .buttonStyle(RideHapticPlainButtonStyle())
+                .disabled(positionPicker.isLocating || routing)
+                .accessibilityLabel(start ? "Aktuelle GPS-Position als Start übernehmen" : "Aktuelle GPS-Position als Ziel übernehmen")
+            }
                 .onChange(of: text.wrappedValue) { _, value in
                     guard !routing else { return }
+                    let coordinate = start ? selectedStartCoordinate : selectedEndCoordinate
+                    if coordinate != nil && value == currentPositionLabel { return }
+                    if start { selectedStartCoordinate = nil } else { selectedEndCoordinate = nil }
                     let chosen = start ? selectedStart : selectedEnd
                     if let chosen, value == IndoorAddressSearch.label(chosen) { return }
                     if start {
@@ -332,7 +356,13 @@ struct IndoorWorldView: View {
                 ForEach(Array(search.results.prefix(5).enumerated()), id: \.offset) { _, suggestion in
                     Button {
                         invalidateRoute()
-                        if start { selectedStart = suggestion } else { selectedEnd = suggestion }
+                        if start {
+                            selectedStartCoordinate = nil
+                            selectedStart = suggestion
+                        } else {
+                            selectedEndCoordinate = nil
+                            selectedEnd = suggestion
+                        }
                         text.wrappedValue = IndoorAddressSearch.label(suggestion)
                         search.clear()
                         addressFocus = start && guided ? .end : nil
@@ -354,6 +384,31 @@ struct IndoorWorldView: View {
             }
         }
     }
+    private func pickCurrentPosition(for field: AddressField) {
+        routeQueryDebounce?.cancel()
+        addressFocus = nil
+        positionPicker.request { result in
+            switch result {
+            case .success(let coordinate):
+                invalidateRoute()
+                if field == .start {
+                    selectedStart = nil
+                    selectedStartCoordinate = coordinate
+                    query = currentPositionLabel
+                    startSearch.clear()
+                } else {
+                    selectedEnd = nil
+                    selectedEndCoordinate = coordinate
+                    destinationQuery = currentPositionLabel
+                    endSearch.clear()
+                }
+            case .failure(let error):
+                routeError = true
+                message = error.localizedDescription
+            }
+        }
+    }
+
     private func routeQueryParts(_ value: String) -> (origin: String, destination: String)? {
         guard let separator = value.range(of: #"\s+nach\s+"#, options: [.regularExpression, .caseInsensitive]) else { return nil }
         let origin = String(value[..<separator.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
@@ -371,6 +426,8 @@ struct IndoorWorldView: View {
         addressFocus = nil
         selectedStart = nil
         selectedEnd = nil
+        selectedStartCoordinate = nil
+        selectedEndCoordinate = nil
         invalidateRoute()
         guided = true
         query = parts.origin
@@ -1596,7 +1653,9 @@ struct IndoorWorldView: View {
         message = "Startadresse wird gesucht …"
         defer { routing = false }
         do {
-            let p = try await searchCoordinate(query, completion: selectedStart)
+            let p: CLLocationCoordinate2D
+            if let selectedStartCoordinate { p = selectedStartCoordinate }
+            else { p = try await searchCoordinate(query, completion: selectedStart) }
             if !guided {
                 points = []; routeDistances = []; index = 0; carry = 0; accumulated = 0
                 riddenHUD = []; traveledLine = []; freeCoordinate = p; riderPosition = p
@@ -1609,7 +1668,15 @@ struct IndoorWorldView: View {
                 return
             }
             message = "Zieladresse wird gesucht …"
-            let target = try await searchCoordinate(destinationQuery, completion: selectedEnd)
+            let target: CLLocationCoordinate2D
+            if let selectedEndCoordinate { target = selectedEndCoordinate }
+            else { target = try await searchCoordinate(destinationQuery, completion: selectedEnd) }
+            guard CLLocation(latitude: p.latitude, longitude: p.longitude).distance(
+                from: CLLocation(latitude: target.latitude, longitude: target.longitude)) >= 5 else {
+                throw NSError(domain: "BikeXercise.Route", code: 1, userInfo: [
+                    NSLocalizedDescriptionKey: "Start und Ziel liegen am selben Ort."
+                ])
+            }
             guidedDestination = target
             message = "Fahrradroute wird berechnet …"
             let route = try await cyclingPath(from: p, to: target)

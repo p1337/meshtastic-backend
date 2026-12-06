@@ -235,7 +235,7 @@ jobs:
         run: |
           xcrun swiftc Streckenschmiede/Sources/GPXCodec.swift Streckenschmiede/Sources/RideVideoPlaybackCore.swift Streckenschmiede/Tests/RideVideoPlaybackCoreSelfTest.swift -o "$RUNNER_TEMP/ride-video-playback-tests"
           "$RUNNER_TEMP/ride-video-playback-tests"
-      - name: Generate centered black-orange bicycle app icon
+      - name: Validate BikeXercise app icon
         run: python3 Streckenschmiede/scripts/generate_app_icon.py
       - name: Generate project
         working-directory: Streckenschmiede

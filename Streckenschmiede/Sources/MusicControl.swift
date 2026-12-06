@@ -450,7 +450,7 @@ struct LocalAudioSettingsView: View {
             }
             Button("Abbrechen", role: .cancel) {}
         } message: {
-            Text("Die Musikdateien bleiben unverändert. Streckenschmiede löscht nur die gespeicherte Ordnerfreigabe.")
+            Text("Die Musikdateien bleiben unverändert. BikeXercise löscht nur die gespeicherte Ordnerfreigabe.")
         }
     }
 
