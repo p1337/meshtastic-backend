@@ -23,6 +23,24 @@ final class BikeProfileManager: ObservableObject {
 
     var activeProfile: BikeProfile? { library.activeProfile }
 
+    func initializeSensorConfigurations(legacy: BikeSensorConfiguration) {
+        var candidate = library
+        candidate.initializeSensorConfigurations(legacy: legacy)
+        guard candidate != library else { return }
+        do {
+            try BikeProfileStore.save(candidate, to: storeURL)
+            library = candidate
+            lastError = nil
+        } catch { lastError = "Sensorzuordnung konnte nicht gespeichert werden: \(error.localizedDescription)" }
+    }
+
+    func updateSensorConfiguration(for id: UUID, configuration: BikeSensorConfiguration) {
+        guard var profile = library.profiles.first(where: { $0.id == id }),
+              profile.sensorConfiguration != configuration else { return }
+        profile.sensorConfiguration = configuration
+        upsert(profile)
+    }
+
     @discardableResult
     func upsert(_ profile: BikeProfile, makeActive: Bool = false) -> Bool {
         var candidate = library
@@ -65,47 +83,50 @@ final class BikeProfileManager: ObservableObject {
 
 struct BikeProfilesView: View {
     @ObservedObject var manager: BikeProfileManager
+    @ObservedObject var sensors: SensorHub
     @State private var pendingDeletion: BikeProfile?
+    @State private var selectionError: String?
 
     var body: some View {
         List {
-            if let active = manager.activeProfile {
-                Section("Aktives Fahrrad") {
-                    BikeProfileCard(profile: active, isActive: true)
-                }
-            } else {
+            if manager.library.profiles.isEmpty {
                 Section {
                     ContentUnavailableView(
                         "Noch kein Fahrrad",
                         systemImage: "bicycle",
-                        description: Text("Lege dein erstes Rad mit Typ und Abroll-Durchmesser an.")
+                        description: Text("Lege dein erstes Fahrrad an.")
                     )
                 }
             }
 
-            Section("Alle Fahrräder") {
+            Section {
                 ForEach(manager.library.profiles) { profile in
-                    VStack(alignment: .leading, spacing: 10) {
-                        BikeProfileCard(
-                            profile: profile,
-                            isActive: manager.library.activeProfileID == profile.id
-                        )
+                    let active = manager.library.activeProfileID == profile.id
+                    VStack(alignment: .leading, spacing: 12) {
+                        Button {
+                            activate(profile.id)
+                        } label: {
+                            BikeProfileCard(profile: profile)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(RideHapticPlainButtonStyle())
+                        .accessibilityValue(active ? "Aktives Fahrrad" : "Nicht aktiv")
+
                         HStack(spacing: 10) {
-                            if manager.library.activeProfileID != profile.id {
-                                Button {
-                                    manager.activate(profile.id)
-                                } label: {
-                                    Label("Aktiv wählen", systemImage: "checkmark.circle")
-                                }
-                                .buttonStyle(RideGlassButtonStyle())
-                                .tint(.orange)
-                            }
                             NavigationLink {
                                 BikeProfileEditorView(manager: manager, profile: profile)
                             } label: {
                                 Label("Bearbeiten", systemImage: "slider.horizontal.3")
                             }
-                            .buttonStyle(RideGlassButtonStyle())
+                            .buttonStyle(RideHapticPlainButtonStyle())
+                            Spacer(minLength: 0)
+                            NavigationLink {
+                                BikeProfileSensorsView(manager: manager, sensors: sensors, profileID: profile.id)
+                            } label: {
+                                Label("Sensoren", systemImage: "dot.radiowaves.left.and.right")
+                            }
+                            .buttonStyle(RideHapticPlainButtonStyle())
                             Spacer(minLength: 0)
                             Button(role: .destructive) {
                                 pendingDeletion = profile
@@ -113,11 +134,23 @@ struct BikeProfilesView: View {
                                 Image(systemName: "trash")
                                     .frame(width: 34, height: 34)
                             }
-                            .buttonStyle(RideGlassButtonStyle())
+                            .buttonStyle(RideHapticPlainButtonStyle())
                             .accessibilityLabel("\(profile.name) löschen")
                         }
+                        .font(.subheadline)
                     }
-                    .padding(.vertical, 5)
+                    .padding(12)
+                    .background(Color(uiColor: .secondarySystemGroupedBackground),
+                                in: RoundedRectangle(cornerRadius: 16))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 16)
+                            .strokeBorder(active ? Color.green : Color.white.opacity(0.10),
+                                          lineWidth: active ? 2 : 1)
+                            .allowsHitTesting(false)
+                    }
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                    .listRowInsets(EdgeInsets(top: 5, leading: 0, bottom: 5, trailing: 0))
                 }
 
                 NavigationLink {
@@ -145,19 +178,38 @@ struct BikeProfilesView: View {
             presenting: pendingDeletion
         ) { profile in
             Button("\(profile.name) löschen", role: .destructive) {
-                manager.delete(profile.id)
+                if manager.activeProfile?.id == profile.id && !sensors.canSwitchBikeProfile {
+                    selectionError = "Bitte den Trainer zuerst anhalten."
+                } else {
+                    manager.delete(profile.id)
+                }
                 pendingDeletion = nil
             }
             Button("Abbrechen", role: .cancel) { pendingDeletion = nil }
         } message: { profile in
             Text("Das Profil \(profile.name) wird lokal gelöscht. Bereits gespeicherte Fahrten bleiben erhalten.")
         }
+        .alert("Fahrradwechsel", isPresented: Binding(
+            get: { selectionError != nil },
+            set: { if !$0 { selectionError = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: { Text(selectionError ?? "") }
+    }
+
+    private func activate(_ id: UUID) {
+        guard manager.activeProfile?.id != id else { return }
+        guard sensors.canSwitchBikeProfile else {
+            selectionError = "Bitte den Trainer zuerst anhalten."
+            return
+        }
+        manager.activate(id)
+        sensors.applyBikeProfile(manager.activeProfile)
     }
 }
 
 private struct BikeProfileCard: View {
     let profile: BikeProfile
-    let isActive: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
@@ -172,11 +224,6 @@ private struct BikeProfileCard: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
-                if isActive {
-                    Label("Aktiv", systemImage: "checkmark.circle.fill")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(.orange)
-                }
             }
             HStack(spacing: 12) {
                 Label(
@@ -190,8 +237,100 @@ private struct BikeProfileCard: View {
             }
             .font(.caption.monospacedDigit())
             .foregroundStyle(.secondary)
+            if let configuration = profile.sensorConfiguration, !configuration.devices.isEmpty {
+                Text(configuration.devices.map(\.name).joined(separator: " · "))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
         }
         .accessibilityElement(children: .combine)
+    }
+}
+
+private struct BikeProfileSensorsView: View {
+    @ObservedObject var manager: BikeProfileManager
+    @ObservedObject var sensors: SensorHub
+    let profileID: UUID
+
+    private var profile: BikeProfile? { manager.library.profiles.first { $0.id == profileID } }
+    private var assigned: [BikeSensorBinding] { profile?.sensorConfiguration?.devices ?? [] }
+    private var active: Bool { manager.activeProfile?.id == profileID }
+
+    var body: some View {
+        List {
+            if !active {
+                Section {
+                    Button("Fahrrad aktivieren") {
+                        guard sensors.canSwitchBikeProfile else { return }
+                        manager.activate(profileID)
+                        sensors.applyBikeProfile(manager.activeProfile)
+                    }
+                    .disabled(!sensors.canSwitchBikeProfile)
+                }
+            }
+            Section("Zugeordnete Sensoren") {
+                if assigned.isEmpty { Text("Keine Sensoren zugeordnet").foregroundStyle(.secondary) }
+                ForEach(assigned) { binding in
+                    if active, let device = sensors.devices.first(where: { $0.id == binding.id }) {
+                        deviceRow(device)
+                    } else {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(binding.name)
+                                Text(active ? "Wartet auf Verbindung" : binding.services.joined(separator: " · "))
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Button(role: .destructive) { remove(binding.id) } label: {
+                                Image(systemName: "trash")
+                            }
+                            .buttonStyle(RideHapticPlainButtonStyle())
+                            .accessibilityLabel("\(binding.name) entfernen")
+                        }
+                    }
+                }
+            }
+            if active {
+                Section("Verfügbare Sensoren") {
+                    Button {
+                        sensors.scan()
+                    } label: {
+                        Label("Sensoren suchen", systemImage: "dot.radiowaves.left.and.right")
+                    }
+                    Text(sensors.status).font(.caption).foregroundStyle(.secondary)
+                    ForEach(sensors.devices.filter { device in
+                        !assigned.contains(where: { $0.id == device.id })
+                    }) { device in
+                        deviceRow(device)
+                    }
+                }
+                Section {
+                    NavigationLink {
+                        SensorSourceSelectionView(sensors: sensors)
+                    } label: { Label("Messquellen", systemImage: "switch.2") }
+                }
+            }
+        }
+        .navigationTitle(profile?.name ?? "Sensoren")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func deviceRow(_ device: SensorDeviceSnapshot) -> some View {
+        SensorDeviceRow(device: device, isSelectedTrainer: sensors.trainerDeviceID == device.id,
+            toggleConnection: { sensors.toggleConnection(device.id) },
+            selectTrainer: { sensors.selectTrainer(device.id) },
+            assignClick: { sensors.assignClick(device.id, to: $0) },
+            isConnectionRequested: sensors.isConnectionRequested(device.id))
+    }
+
+    private func remove(_ id: UUID) {
+        if active {
+            sensors.removeSensorAssignment(id)
+        } else if var config = profile?.sensorConfiguration {
+            config.remove(id)
+            manager.updateSensorConfiguration(for: profileID, configuration: config)
+        }
     }
 }
 
@@ -425,6 +564,8 @@ private struct BikeProfileEditorView: View {
             kind: kind,
             wheelDiameterMillimeters: wheelDiameterMillimeters,
             photoJPEG: photoJPEG,
+            sensorConfiguration: manager.library.profiles.first(where: { $0.id == existingProfile?.id })?.sensorConfiguration
+                ?? (manager.library.profiles.isEmpty ? nil : BikeSensorConfiguration()),
             createdAt: existingProfile?.createdAt ?? now,
             updatedAt: now
         )

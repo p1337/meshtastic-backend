@@ -116,6 +116,39 @@ enum BikeProfileSelfTest {
             bikeExpect(true, "corrupt profile data rejected")
         }
 
+        let heart = UUID(), gravelCadence = UUID(), roadPower = UUID()
+        let strap = BikeSensorBinding(id: heart, name: "Brustgurt", services: ["Puls"])
+        let cadence = BikeSensorBinding(id: gravelCadence, name: "Gravel-Kadenz", services: ["Tempo/Kadenz"])
+        let power = BikeSensorBinding(id: roadPower, name: "Rennrad-Powermeter", services: ["Leistung"])
+        let oldGlobal = BikeSensorConfiguration(devices: [strap, cadence],
+            preferredSources: ["heartRate": heart, "cadence": gravelCadence]).normalized()
+        var migrated = restored
+        migrated.initializeSensorConfigurations(legacy: oldGlobal)
+        bikeExpect(migrated.activeProfile?.sensorConfiguration == oldGlobal,
+                   "only the active legacy profile inherits existing sensor associations")
+        bikeExpect(migrated.profiles.first(where: { $0.id == firstID })?.sensorConfiguration?.devices.isEmpty == true,
+                   "other existing bikes must not inherit unrelated sensors")
+        var newGravel = migrated.profiles.first(where: { $0.id == firstID })!
+        newGravel.sensorConfiguration = BikeSensorConfiguration(devices: [strap, cadence],
+            preferredSources: ["cadence": gravelCadence]).normalized()
+        var newRoad = migrated.profiles.first(where: { $0.id == roadID })!
+        newRoad.sensorConfiguration = BikeSensorConfiguration(devices: [strap, power],
+            preferredSources: ["power": roadPower]).normalized()
+        try migrated.upsert(newGravel)
+        try migrated.upsert(newRoad)
+        try migrated.activate(firstID)
+        try BikeProfileStore.save(migrated, to: storeURL)
+        let sensorRoundtrip = try BikeProfileStore.load(from: storeURL)
+        bikeExpect(sensorRoundtrip.activeProfile?.sensorConfiguration == newGravel.sensorConfiguration,
+                   "saved sensor associations must survive restart")
+        let gravelIDs = newGravel.sensorConfiguration!.deviceIDs
+        let roadConfig = newRoad.sensorConfiguration!
+        bikeExpect(roadConfig.connectionsToRemove(from: gravelIDs) == [gravelCadence],
+                   "switching keeps the shared chest strap and disconnects only the old bike's sensor")
+        var removed = roadConfig
+        removed.remove(roadPower)
+        bikeExpect(removed.deviceIDs == [heart] && removed.preferredSources["power"] == nil,
+                   "removing a sensor clears its measurement-source preference")
         print("Bike profile self-test passed")
     }
 }

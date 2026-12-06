@@ -65,6 +65,130 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
     private var peripherals: [UUID: CBPeripheral] = [:]
     private var records: [UUID: SensorDeviceSnapshot] = [:]
     private var desiredConnections: Set<UUID> = []
+    private var activeBikeProfileID: UUID?
+    private var bikeBindings: [UUID: BikeSensorBinding]?
+    private var appliedBikeConfiguration: BikeSensorConfiguration?
+    private var applyingBikeConfiguration = false
+    var onBikeConfigurationChanged: ((UUID, BikeSensorConfiguration) -> Void)?
+
+    var canSwitchBikeProfile: Bool { !trainerIsRunning && !trainerCommandInFlight }
+
+    func isConnectionRequested(_ id: UUID) -> Bool {
+        desiredConnections.contains(id)
+    }
+
+    private func connectionAllowed(_ id: UUID) -> Bool {
+        bikeBindings != nil ? desiredConnections.contains(id) : !manuallyExcluded.contains(id)
+    }
+
+    private func reconnectIDs() -> Set<UUID> {
+        if bikeBindings != nil { return desiredConnections }
+        return Set(rememberedIDs.filter { !manuallyExcluded.contains($0) })
+    }
+
+    func currentBikeSensorConfiguration() -> BikeSensorConfiguration {
+        let ids = bikeBindings.map { Set($0.keys) } ?? reconnectIDs().union(desiredConnections)
+        let bindings = ids.map { id -> BikeSensorBinding in
+            let saved = bikeBindings?[id]
+            let record = records[id]
+            let name = record?.name
+            let validName = name != nil && name != "Unbekanntes Gerät" && name != "Sensor"
+            return BikeSensorBinding(id: id,
+                name: validName ? (name ?? "Sensor") : (saved?.name ?? peripherals[id]?.name ?? "Sensor"),
+                services: record?.services.isEmpty == false ? (record?.services ?? []) : (saved?.services ?? []))
+        }
+        var config = BikeSensorConfiguration(devices: bindings)
+        for metric in SensorMetricKind.allCases {
+            config.preferredSources[metric.rawValue] = sourcePreferences.preferredDeviceID(for: metric)
+        }
+        config.preferredTrainerID = preferredTrainerID
+        config.clickLeftID = clickRegistry.id(for: .left)
+        config.clickRightID = clickRegistry.id(for: .right)
+        return config.normalized()
+    }
+
+    private func persistBikeConfiguration() {
+        guard !applyingBikeConfiguration, let id = activeBikeProfileID else { return }
+        let config = currentBikeSensorConfiguration()
+        guard config.isValid, config != appliedBikeConfiguration else { return }
+        appliedBikeConfiguration = config
+        onBikeConfigurationChanged?(id, config)
+    }
+
+    /// Install the complete profile before reconnecting. This is also used
+    /// at initialization, before CoreBluetooth delivers restoration callbacks.
+    func applyBikeProfile(_ profile: BikeProfile?) {
+        if let profile { useWheelCircumference(meters: profile.wheelCircumferenceMeters) }
+        let nextID = profile?.id
+        if nextID == nil && activeBikeProfileID == nil { return }
+        let config = (profile?.sensorConfiguration ?? (nextID == nil
+            ? BikeSensorConfiguration() : currentBikeSensorConfiguration())).normalized()
+        guard nextID != activeBikeProfileID || config != appliedBikeConfiguration else { return }
+        guard nextID == activeBikeProfileID || canSwitchBikeProfile else { return }
+
+        applyingBikeConfiguration = true
+        defer { applyingBikeConfiguration = false }
+        let previous = desiredConnections.union(reconnectIDs())
+        activeBikeProfileID = nextID
+        bikeBindings = Dictionary(uniqueKeysWithValues: config.devices.map { ($0.id, $0) })
+        appliedBikeConfiguration = config
+        desiredConnections = config.deviceIDs
+        var preferences = SensorSourcePreferences()
+        for metric in SensorMetricKind.allCases {
+            preferences.setPreferredDeviceID(config.preferredSources[metric.rawValue], for: metric)
+        }
+        sourcePreferences = preferences
+        preferredTrainerID = config.preferredTrainerID
+        clickRegistry = ClickControllerRegistry()
+        if let id = config.clickLeftID { try? clickRegistry.assign(id, to: .left) }
+        if let id = config.clickRightID { try? clickRegistry.assign(id, to: .right) }
+        for id in Array(records.keys) {
+            records[id]?.clickSide = clickRegistry.side(for: id)?.label
+        }
+
+        if let trainer = trainerDeviceID, trainer != preferredTrainerID {
+            clearTrainerSelection(deviceID: trainer)
+        }
+        for id in config.connectionsToRemove(from: previous) {
+            clickReconnectTasks.removeValue(forKey: id)?.cancel()
+            cancelClickDeadline(id)
+            nextAutoAttempt.removeValue(forKey: id)
+            revolutionStates.removeValue(forKey: id)
+            if let peripheral = peripherals[id], manager?.state == .poweredOn,
+               peripheral.state == .connected || peripheral.state == .connecting {
+                manager.cancelPeripheralConnection(peripheral)
+            }
+        }
+        // Filter sources immediately, not only after asynchronous disconnect.
+        for metric in SensorMetricKind.allCases { recalculate(metric) }
+        if let source = resistanceSource, !desiredConnections.contains(source) {
+            resistanceLevel = nil; resistanceSource = nil
+        }
+        if let trainer = preferredTrainerID, trainerDeviceID != trainer,
+           peripherals[trainer]?.state == .connected, records[trainer]?.canControlFTMS == true {
+            selectTrainer(trainer)
+        }
+        if manager?.state == .poweredOn { maintainKnownConnections() }
+        publishDevices()
+    }
+
+    private func rememberBikeBinding(_ id: UUID) {
+        guard bikeBindings != nil, desiredConnections.contains(id) else { return }
+        if bikeBindings?[id] == nil, (bikeBindings?.count ?? 0) >= 64 {
+            desiredConnections.remove(id)
+            if let peripheral = peripherals[id] { manager.cancelPeripheralConnection(peripheral) }
+            status = "Maximal 64 Sensoren pro Fahrrad"
+            return
+        }
+        let saved = bikeBindings?[id]
+        let record = records[id]
+        let name = record?.name
+        bikeBindings?[id] = BikeSensorBinding(id: id,
+            name: String(((name != nil && name != "Unbekanntes Gerät") ? name : saved?.name) ?? "Sensor").prefix(160).description,
+            services: Array((record?.services ?? saved?.services ?? []).prefix(32)))
+        persistBikeConfiguration()
+    }
+
     private var manuallyExcluded = Set((UserDefaults.standard.stringArray(forKey: "sensorAutoConnectExcluded") ?? []).compactMap(UUID.init(uuidString:)))
     private var preferredTrainerID = UserDefaults.standard.string(forKey: "sensorPreferredTrainerID").flatMap(UUID.init(uuidString:))
     private var reconnectTimer: DispatchSourceTimer?
@@ -101,11 +225,11 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
 
     private func maintainKnownConnections() {
         guard foregroundActive, manager.state == .poweredOn else { return }
-        let eligible = rememberedIDs.filter { !manuallyExcluded.contains($0) }
-        desiredConnections.formUnion(eligible)
+        let eligible = reconnectIDs()
+        if bikeBindings == nil { desiredConnections.formUnion(eligible) }
         let missing = eligible.filter { peripherals[$0] == nil }
         if !missing.isEmpty {
-            for p in manager.retrievePeripherals(withIdentifiers: missing) {
+            for p in manager.retrievePeripherals(withIdentifiers: Array(missing)) {
                 peripherals[p.identifier] = p
                 p.delegate = self
                 ensureRecord(for: p, name: p.name, rssi: 0)
@@ -131,7 +255,7 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
     private var manualScanActive = false
     private func attemptKnownConnection(_ peripheral: CBPeripheral) {
         let id = peripheral.identifier
-        guard foregroundActive, desiredConnections.contains(id), !manuallyExcluded.contains(id),
+        guard foregroundActive, desiredConnections.contains(id), connectionAllowed(id),
               manager.state == .poweredOn, peripheral.state == .disconnected,
               clickReconnectTasks[id] == nil,
               Date() >= (nextAutoAttempt[id] ?? .distantPast) else { return }
@@ -166,7 +290,7 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
     private func retrySensor(_ peripheral: CBPeripheral) {
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self, weak peripheral] in
             guard let self, let peripheral, self.desiredConnections.contains(peripheral.identifier),
-                  self.foregroundActive, !self.manuallyExcluded.contains(peripheral.identifier),
+                  self.foregroundActive, self.connectionAllowed(peripheral.identifier),
                   self.manager.state == .poweredOn, peripheral.state == .disconnected else { return }
             self.manager.connect(peripheral)
         }
@@ -222,6 +346,9 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
         sourcePreferences = SensorSourcePreferenceStore.load()
         super.init()
         restoreClickRegistry()
+        if let library = try? BikeProfileStore.load(), let profile = library.activeProfile {
+            applyBikeProfile(profile)
+        }
         manager = CBCentralManager(
             delegate: self,
             queue: .main,
@@ -237,7 +364,8 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
         var updated = sourcePreferences
         updated.setPreferredDeviceID(deviceID, for: metric)
         sourcePreferences = updated
-        SensorSourcePreferenceStore.save(updated)
+        if bikeBindings == nil { SensorSourcePreferenceStore.save(updated) }
+        else { persistBikeConfiguration() }
         recalculate(metric)
     }
 
@@ -247,6 +375,7 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
 
     func devicesSupporting(_ metric: SensorMetricKind) -> [SensorDeviceSnapshot] {
         devices.filter { device in
+            if let bikeBindings, bikeBindings[device.id] == nil { return false }
             switch metric {
             case .heartRate: return device.services.contains("Puls") || device.services.contains("FTMS")
             case .cadence: return device.services.contains("Tempo/Kadenz") || device.services.contains("Leistung") || device.services.contains("FTMS")
@@ -283,9 +412,17 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
     }
 
     func useWheelCircumference(meters: Double) {
-        guard meters.isFinite, (0.5...4).contains(meters) else { return }
+        guard meters.isFinite, (0.5...4).contains(meters),
+              abs(wheelCircumferenceMeters - meters) > 0.000001 else { return }
         wheelCircumferenceMeters = meters
         revolutionStates.removeAll()
+        for id in Array(records.keys) where records[id]?.services.contains("Tempo/Kadenz") == true ||
+                records[id]?.services.contains("Leistung") == true {
+            records[id]?.speedKmh = nil
+            metricUpdateTimes[.speed]?.removeValue(forKey: id)
+        }
+        recalculate(.speed)
+        publishDevices()
     }
 
     func recordingSnapshot(at timestamp: Date) -> RideSensorSnapshot {
@@ -303,7 +440,7 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
     }
 
     func assignClick(_ id: UUID, to side: ClickControllerSide) {
-        guard records[id]?.isClick == true else { return }
+        guard records[id]?.isClick == true, connectionAllowed(id) else { return }
         if let current = clickRegistry.side(for: id), current != side {
             clickRegistry.remove(current)
         }
@@ -353,7 +490,7 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
         for peripheral in restored {
             peripheral.delegate = self
             peripherals[peripheral.identifier] = peripheral
-            guard !manuallyExcluded.contains(peripheral.identifier) else {
+            guard connectionAllowed(peripheral.identifier) else {
                 central.cancelPeripheralConnection(peripheral); continue
             }
             desiredConnections.insert(peripheral.identifier)
@@ -393,35 +530,66 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
         }
     }
 
-    func toggleConnection(_ id: UUID) {
-        guard let peripheral = peripherals[id] else { return }
-        if peripheral.state == .connected || peripheral.state == .connecting || desiredConnections.contains(id) {
-            if trainerDeviceID == id, trainerIsRunning {
-                trainerControlStatus = "Zuerst den Trainer mit Not-Stopp anhalten"
-                return
+    func removeSensorAssignment(_ id: UUID) {
+        if trainerDeviceID == id, trainerIsRunning || trainerCommandInFlight {
+            trainerControlStatus = "Zuerst den Trainer anhalten und laufende Befehle abwarten"
+            return
+        }
+        desiredConnections.remove(id)
+        if bikeBindings != nil {
+            bikeBindings?.removeValue(forKey: id)
+            var preferences = sourcePreferences
+            for metric in SensorMetricKind.allCases where preferences.preferredDeviceID(for: metric) == id {
+                preferences.setPreferredDeviceID(nil, for: metric)
             }
-            desiredConnections.remove(id)
-            manuallyExcluded.insert(id); persistExclusions()
-            clickReconnectTasks.removeValue(forKey: id)?.cancel()
-            manager.cancelPeripheralConnection(peripheral)
+            sourcePreferences = preferences
+            if preferredTrainerID == id { preferredTrainerID = nil }
+            if let side = clickRegistry.side(for: id) { clickRegistry.remove(side) }
+            records[id]?.clickSide = nil
+            persistBikeConfiguration()
         } else {
+            manuallyExcluded.insert(id)
+            persistExclusions()
+        }
+        clickReconnectTasks.removeValue(forKey: id)?.cancel()
+        cancelClickDeadline(id)
+        if let peripheral = peripherals[id], manager.state == .poweredOn {
+            manager.cancelPeripheralConnection(peripheral)
+        }
+        if trainerDeviceID == id { clearTrainerSelection(deviceID: id) }
+        for metric in SensorMetricKind.allCases { recalculate(metric) }
+        publishDevices()
+    }
+
+    func toggleConnection(_ id: UUID) {
+        let alreadyRequested = desiredConnections.contains(id)
+        if alreadyRequested || (bikeBindings == nil && peripherals[id]?.state == .connected) {
+            removeSensorAssignment(id)
+            return
+        }
+        guard let peripheral = peripherals[id], manager.state == .poweredOn else { return }
+        if bikeBindings == nil {
             manuallyExcluded.remove(id); persistExclusions()
-            desiredConnections.insert(id)
-            records[id]?.connectionState = "Verbindet"
-            if records[id]?.isClick == true {
-                clickReconnectPolicies[id] = ClickReconnectPolicy()
-                var session = clickSessions[id] ?? ClickSessionMachine()
-                _ = session.advance(to: .connecting)
-                clickSessions[id] = session
-                updateClickSnapshot(id)
-            }
-            publishDevices()
+        }
+        desiredConnections.insert(id)
+        records[id]?.connectionState = peripheral.state == .connected ? "Verbunden" : "Verbindet"
+        if records[id]?.isClick == true {
+            clickReconnectPolicies[id] = ClickReconnectPolicy()
+            var session = clickSessions[id] ?? ClickSessionMachine()
+            _ = session.advance(to: .connecting)
+            clickSessions[id] = session
+            updateClickSnapshot(id)
+        }
+        publishDevices()
+        if peripheral.state == .connected {
+            peripheral.discoverServices(Self.supportedServices + Self.clickServices)
+        } else if peripheral.state == .disconnected {
             manager.connect(peripheral)
         }
     }
 
     func selectTrainer(_ id: UUID) {
-        guard let peripheral = peripherals[id], peripheral.state == .connected,
+        guard connectionAllowed(id), let peripheral = peripherals[id], peripheral.state == .connected,
               records[id]?.canControlFTMS == true,
               ftmsControlPoints[id] != nil else {
             trainerControlStatus = "FTMS-Steuerung dieses Geräts ist noch nicht bereit"
@@ -439,7 +607,8 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
         trainerPendingCommand = nil
         trainerDeviceID = id
         preferredTrainerID = id
-        UserDefaults.standard.set(id.uuidString, forKey: "sensorPreferredTrainerID")
+        if bikeBindings == nil { UserDefaults.standard.set(id.uuidString, forKey: "sensorPreferredTrainerID") }
+        else { persistBikeConfiguration() }
         trainerName = displayName(for: peripheral)
         trainerHasControl = false
         trainerIsRunning = false
@@ -497,7 +666,7 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
         }
         peripherals[peripheral.identifier] = peripheral
         peripheral.delegate = self
-        if rememberedIDs.contains(peripheral.identifier), !manuallyExcluded.contains(peripheral.identifier) {
+        if reconnectIDs().contains(peripheral.identifier) {
             desiredConnections.insert(peripheral.identifier)
             attemptKnownConnection(peripheral)
         }
@@ -505,7 +674,7 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
     }
 
     func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
-        if manuallyExcluded.contains(peripheral.identifier) { central.cancelPeripheralConnection(peripheral); return }
+        if !connectionAllowed(peripheral.identifier) { central.cancelPeripheralConnection(peripheral); return }
         nextAutoAttempt.removeValue(forKey: peripheral.identifier)
         clickReconnectTasks.removeValue(forKey: peripheral.identifier)?.cancel()
         updateConnectionState(for: peripheral)
@@ -597,6 +766,7 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
     }
 
     func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
+        guard connectionAllowed(peripheral.identifier) else { return }
         if let error {
             status = "Dienste nicht lesbar: \(error.localizedDescription)"
             return
@@ -613,7 +783,10 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
             publishDevices()
             return
         }
-        if hasSensorService || discoveredClickService { remember(peripheral.identifier) }
+        if hasSensorService || discoveredClickService {
+            remember(peripheral.identifier)
+            rememberBikeBinding(peripheral.identifier)
+        }
         let wasKnownClick = records[peripheral.identifier]?.isClick == true
         if services.contains(where: { $0.uuid == CBUUID(string: "1826") }) || isTrainer(peripheral.identifier) {
             removeClickClassification(peripheral.identifier)
@@ -649,6 +822,7 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
             return
         }
         let id = peripheral.identifier
+        guard connectionAllowed(id) else { return }
         let isClickService = Self.clickServices.contains(service.uuid)
         if isClickService && isTrainer(id) { return }
         if isClickService {
@@ -724,6 +898,7 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
     ) {
         guard error == nil, let data = characteristic.value else { return }
         let id = peripheral.identifier
+        guard connectionAllowed(id) else { return }
         let receivedAt = Date()
         do {
             switch characteristic.uuid.uuidString.uppercased() {
@@ -859,7 +1034,7 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
         }
         if let assigned = clickRegistry.side(for: id) {
             records[id]?.clickSide = assigned.label
-        } else if let suggestedSide {
+        } else if let suggestedSide, bikeBindings == nil || desiredConnections.contains(id) {
             if clickRegistry.id(for: suggestedSide) == nil {
                 try? clickRegistry.assign(id, to: suggestedSide)
                 records[id]?.clickSide = suggestedSide.label
@@ -1021,7 +1196,7 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
             self.clickReconnectTasks.removeValue(forKey: id)
             guard let peripheral,
                   self.desiredConnections.contains(id),
-                  !self.manuallyExcluded.contains(id),
+                  self.connectionAllowed(id),
                   self.manager.state == .poweredOn,
                   peripheral.state == .disconnected else { return }
             var session = self.clickSessions[id] ?? ClickSessionMachine()
@@ -1068,6 +1243,7 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
     }
 
     private func persistClickRegistry() {
+        if bikeBindings != nil { persistBikeConfiguration(); return }
         guard let data = try? JSONEncoder().encode(clickRegistry) else { return }
         UserDefaults.standard.set(data, forKey: Self.clickRegistryDefaultsKey)
     }
@@ -1385,7 +1561,7 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
         let candidates = records.values.map {
             SensorSourceCandidate(
                 deviceID: $0.id,
-                isConnected: $0.isConnected,
+                isConnected: $0.isConnected && connectionAllowed($0.id),
                 hasValue: hasValue($0, for: metric),
                 updatedAt: times[$0.id] ?? .distantPast
             )

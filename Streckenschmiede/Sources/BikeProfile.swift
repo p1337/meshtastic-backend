@@ -90,6 +90,63 @@ enum BikeKind: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+struct BikeSensorBinding: Codable, Equatable, Identifiable {
+    let id: UUID
+    var name: String
+    var services: [String]
+}
+
+struct BikeSensorConfiguration: Codable, Equatable {
+    var devices: [BikeSensorBinding] = []
+    var preferredSources: [String: UUID] = [:]
+    var preferredTrainerID: UUID?
+    var clickLeftID: UUID?
+    var clickRightID: UUID?
+
+    var deviceIDs: Set<UUID> { Set(devices.map(\.id)) }
+
+    func normalized() -> Self {
+        var result = self
+        var unique: [UUID: BikeSensorBinding] = [:]
+        for device in devices {
+            let name = String(device.name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(160))
+            unique[device.id] = BikeSensorBinding(
+                id: device.id, name: name.isEmpty ? "Sensor" : name,
+                services: Array(Set(device.services.map { String($0.prefix(80)) })).sorted())
+        }
+        result.devices = unique.values.sorted { $0.id.uuidString < $1.id.uuidString }
+        let ids = result.deviceIDs
+        result.preferredSources = preferredSources.filter { ids.contains($0.value) }
+        result.preferredTrainerID = preferredTrainerID.flatMap { ids.contains($0) ? $0 : nil }
+        result.clickLeftID = clickLeftID.flatMap { ids.contains($0) ? $0 : nil }
+        result.clickRightID = clickRightID.flatMap { ids.contains($0) ? $0 : nil }
+        if result.clickLeftID == result.clickRightID { result.clickRightID = nil }
+        return result
+    }
+
+    var isValid: Bool {
+        devices.count <= 64 && deviceIDs.count == devices.count &&
+            devices.allSatisfy { !$0.name.isEmpty && $0.name.count <= 160 &&
+                $0.services.count <= 32 && $0.services.allSatisfy { $0.count <= 80 } } &&
+            preferredSources.count <= 16 &&
+            preferredSources.values.allSatisfy { deviceIDs.contains($0) } &&
+            (preferredTrainerID.map { deviceIDs.contains($0) } ?? true) &&
+            (clickLeftID.map { deviceIDs.contains($0) } ?? true) &&
+            (clickRightID.map { deviceIDs.contains($0) } ?? true) &&
+            (clickLeftID == nil || clickLeftID != clickRightID)
+    }
+
+    mutating func remove(_ id: UUID) {
+        devices.removeAll { $0.id == id }
+        self = normalized()
+    }
+
+    /// Keep a shared chest strap or trainer connected when switching bicycles.
+    func connectionsToRemove(from previous: Set<UUID>) -> Set<UUID> {
+        previous.subtracting(deviceIDs)
+    }
+}
+
 struct BikeProfile: Codable, Equatable, Identifiable {
     static let minimumWheelDiameterMillimeters = 250.0
     static let maximumWheelDiameterMillimeters = 900.0
@@ -102,6 +159,8 @@ struct BikeProfile: Codable, Equatable, Identifiable {
     var wheelDiameterMillimeters: Double
     // Optional for backwards-compatible decoding of existing v1 profiles.
     var photoJPEG: Data?
+    // nil means a pre-profile-sensor installation that still needs migration.
+    var sensorConfiguration: BikeSensorConfiguration?
     let createdAt: Date
     var updatedAt: Date
 
@@ -111,6 +170,7 @@ struct BikeProfile: Codable, Equatable, Identifiable {
         kind: BikeKind,
         wheelDiameterMillimeters: Double,
         photoJPEG: Data? = nil,
+        sensorConfiguration: BikeSensorConfiguration? = nil,
         createdAt: Date = Date(),
         updatedAt: Date = Date()
     ) {
@@ -119,6 +179,7 @@ struct BikeProfile: Codable, Equatable, Identifiable {
         self.kind = kind
         self.wheelDiameterMillimeters = wheelDiameterMillimeters
         self.photoJPEG = photoJPEG
+        self.sensorConfiguration = sensorConfiguration
         self.createdAt = createdAt
         self.updatedAt = updatedAt
     }
@@ -143,6 +204,7 @@ struct BikeProfile: Codable, Equatable, Identifiable {
             && (Self.minimumWheelDiameterMillimeters...Self.maximumWheelDiameterMillimeters)
                 .contains(wheelDiameterMillimeters)
             && (photoJPEG.map { !$0.isEmpty && $0.count <= Self.maximumPhotoBytes } ?? true)
+            && (sensorConfiguration?.isValid ?? true)
             && createdAt.timeIntervalSince1970.isFinite
             && updatedAt.timeIntervalSince1970.isFinite
     }
@@ -183,6 +245,14 @@ struct BikeProfileLibrary: Codable, Equatable {
         profiles.sort { $0.updatedAt > $1.updatedAt }
         if activeProfileID == nil || makeActive {
             activeProfileID = profile.id
+        }
+    }
+
+    mutating func initializeSensorConfigurations(legacy: BikeSensorConfiguration) {
+        let migrateLegacy = !profiles.contains { $0.sensorConfiguration != nil }
+        for i in profiles.indices where profiles[i].sensorConfiguration == nil {
+            profiles[i].sensorConfiguration = migrateLegacy && profiles[i].id == activeProfileID
+                ? legacy.normalized() : BikeSensorConfiguration()
         }
     }
 

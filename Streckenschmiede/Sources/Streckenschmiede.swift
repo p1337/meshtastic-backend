@@ -662,6 +662,7 @@ struct MainView: View {
     @State private var importing = false
     @State private var showingRoutePlanner = false
     @State private var showingCameraSync = false
+    @State private var showingBikeProfiles = false
     @State private var routePlan: RideRoutePlan?
     @State private var routeMessage: String
     @State private var mapMarkers: [SavedMapMarker]
@@ -706,6 +707,8 @@ struct MainView: View {
                 RideDashboard(
                     ride: ride,
                     sensors: sensors,
+                    activeBikeName: bikeProfiles.activeProfile?.name,
+                    openBikeProfiles: { showingBikeProfiles = true },
                     routePlan: routePlan,
                     mapMarkers: visibleMapMarkers,
                     clearRoute: requestRouteClear,
@@ -759,6 +762,16 @@ struct MainView: View {
         .sheet(isPresented: $showingCameraSync) {
             CameraSyncView(ride: ride)
         }
+        .sheet(isPresented: $showingBikeProfiles) {
+            NavigationStack {
+                BikeProfilesView(manager: bikeProfiles, sensors: sensors)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Fertig") { showingBikeProfiles = false }
+                        }
+                    }
+            }
+        }
         .onOpenURL { url in
             importRouteFile(from: url, source: "Geteilt")
         }
@@ -791,7 +804,12 @@ struct MainView: View {
             }
             ride.activateDailyTracking()
         }
-        .onAppear { applyActiveBikeProfile() }
+        .onAppear {
+            sensors.onBikeConfigurationChanged = { [weak manager = bikeProfiles] id, configuration in
+                manager?.updateSensorConfiguration(for: id, configuration: configuration)
+            }
+            applyActiveBikeProfile()
+        }
         .onAppear { removeOrphanedRouteMarkers() }
         .onChange(of: bikeProfiles.activeProfile) { _, _ in
             applyActiveBikeProfile()
@@ -848,6 +866,7 @@ struct MainView: View {
                 SettingsView(
                     ride: ride,
                     bikeProfiles: bikeProfiles,
+                    sensors: sensors,
                     mapMarkers: $mapMarkers,
                     activeRoute: $routePlan,
                     hasActiveRoute: routePlan != nil,
@@ -964,7 +983,8 @@ struct MainView: View {
                         isSelectedTrainer: sensors.trainerDeviceID == device.id,
                         toggleConnection: { sensors.toggleConnection(device.id) },
                         selectTrainer: { sensors.selectTrainer(device.id) },
-                        assignClick: { sensors.assignClick(device.id, to: $0) }
+                        assignClick: { sensors.assignClick(device.id, to: $0) },
+                        isConnectionRequested: sensors.isConnectionRequested(device.id)
                     )
                 }
             }
@@ -1023,8 +1043,8 @@ struct MainView: View {
     }
 
     private func applyActiveBikeProfile() {
-        guard let profile = bikeProfiles.activeProfile else { return }
-        sensors.useWheelCircumference(meters: profile.wheelCircumferenceMeters)
+        bikeProfiles.initializeSensorConfigurations(legacy: sensors.currentBikeSensorConfiguration())
+        sensors.applyBikeProfile(bikeProfiles.activeProfile)
     }
 
     private func activateRoute(_ plan: RideRoutePlan) {
@@ -1606,6 +1626,8 @@ struct MainView: View {
 private struct RideDashboard: View {
     @ObservedObject var ride: RideTracker
     @ObservedObject var sensors: SensorHub
+    let activeBikeName: String?
+    let openBikeProfiles: () -> Void
     let routePlan: RideRoutePlan?
     let mapMarkers: [SavedMapMarker]
     let clearRoute: () -> Void
@@ -1661,6 +1683,8 @@ private struct RideDashboard: View {
                 distanceToNextManeuverMeters: navigationProgress?.distanceToNextManeuverMeters,
                 courseDegrees: ride.courseDegrees,
                 bottomOverlayHeight: navigationProgress == nil ? 0 : 82,
+                activeBikeName: activeBikeName,
+                openBikeProfiles: openBikeProfiles,
                 onLongPress: presentMapActions,
                 onRouteLineMove: insertIntermediateMapPoint,
                 onRouteMarkerMove: moveRouteMarker
@@ -1672,7 +1696,7 @@ private struct RideDashboard: View {
                 Spacer(minLength: 0)
                 if let navigationProgress {
                     navigationBanner(navigationProgress)
-                        .padding(.bottom, 92)
+                        .padding(.bottom, 132)
                 }
             }
             .padding(.horizontal, 10)
@@ -2453,12 +2477,13 @@ private struct TrainerControlPanel: View {
     }
 }
 
-private struct SensorDeviceRow: View {
+struct SensorDeviceRow: View {
     let device: SensorDeviceSnapshot
     let isSelectedTrainer: Bool
     let toggleConnection: () -> Void
     let selectTrainer: () -> Void
     let assignClick: (ClickControllerSide) -> Void
+    var isConnectionRequested: Bool? = nil
 
     private var values: String {
         var parts: [String] = []
@@ -2486,9 +2511,9 @@ private struct SensorDeviceRow: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
-                Button(device.isConnected ? "Trennen" : "Verbinden", action: toggleConnection)
+                Button((isConnectionRequested ?? device.isConnected) ? "Trennen" : "Verbinden", action: toggleConnection)
                     .buttonStyle(RideGlassButtonStyle())
-                    .tint(device.isConnected ? .red : .orange)
+                    .tint((isConnectionRequested ?? device.isConnected) ? .red : .orange)
             }
             Text(values)
                 .font(.caption.monospacedDigit())
@@ -2542,6 +2567,7 @@ private func formatDuration(_ seconds: Int) -> String {
 struct SettingsView: View {
     @ObservedObject var ride: RideTracker
     @ObservedObject var bikeProfiles: BikeProfileManager
+    @ObservedObject var sensors: SensorHub
     @Binding var mapMarkers: [SavedMapMarker]
     @Binding var activeRoute: RideRoutePlan?
     let hasActiveRoute: Bool
@@ -2679,15 +2705,10 @@ struct SettingsView: View {
         Form {
             Section("Fahrräder") {
                 NavigationLink {
-                    BikeProfilesView(manager: bikeProfiles)
+                    BikeProfilesView(manager: bikeProfiles, sensors: sensors)
                 } label: {
                     HStack(spacing: 12) {
                         if let active = bikeProfiles.activeProfile {
-                            if active.photoJPEG != nil {
-                                BikeProfilePhoto(data: active.photoJPEG, maxHeight: 58)
-                                    .frame(width: 94, height: 58)
-                                    .accessibilityHidden(true)
-                            }
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(active.name).font(.headline)
                                 Text(active.kind.title)

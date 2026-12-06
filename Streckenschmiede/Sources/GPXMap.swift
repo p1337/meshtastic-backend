@@ -38,6 +38,8 @@ struct LiveRideMap: View {
     let distanceToNextManeuverMeters: Double?
     let courseDegrees: Double?
     let bottomOverlayHeight: CGFloat
+    let activeBikeName: String?
+    let openBikeProfiles: () -> Void
     let onLongPress: (CLLocationCoordinate2D) -> Void
     let onRouteLineMove: (CLLocationCoordinate2D, Int) -> Void
     let onRouteMarkerMove: (UUID, CLLocationCoordinate2D) -> Void
@@ -179,21 +181,41 @@ struct LiveRideMap: View {
     }
 
     private var bottomMapControls: some View {
-        HStack(spacing: 4) {
-            mapButton(systemImage: "minus", accessibilityLabel: "Karte verkleinern") {
-                rideMapZoomMeters = min(10_000, rideMapZoomMeters * 1.5)
-                if followsPosition { recenter() }
-                else { requestManualZoom() }
+        VStack(spacing: 4) {
+            HStack(spacing: 4) {
+                mapButton(systemImage: "minus", accessibilityLabel: "Karte verkleinern") {
+                    rideMapZoomMeters = min(10_000, rideMapZoomMeters * 1.5)
+                    if followsPosition { recenter() }
+                    else { requestManualZoom() }
+                }
+                mapButton(systemImage: "scope", accessibilityLabel: "Fahrrad auf der Karte zentrieren", foreground: followsPosition ? .orange : .white) {
+                    followsPosition = true
+                    recenter()
+                }
+                mapButton(systemImage: "plus", accessibilityLabel: "Karte vergrößern") {
+                    rideMapZoomMeters = max(250, rideMapZoomMeters / 1.5)
+                    if followsPosition { recenter() }
+                    else { requestManualZoom() }
+                }
             }
-            mapButton(systemImage: "scope", accessibilityLabel: "Fahrrad auf der Karte zentrieren", foreground: followsPosition ? .orange : .white) {
-                followsPosition = true
-                recenter()
+            Button(action: openBikeProfiles) {
+                VStack(spacing: 1) {
+                    Text("Aktives Profil")
+                        .font(.system(size: 9, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.85))
+                    Text(activeBikeName ?? "Fahrrad wählen")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                }
+                .modifier(RideGlyphContrast())
+                .padding(.horizontal, 12)
+                .frame(minHeight: 32)
+                .contentShape(Rectangle())
             }
-            mapButton(systemImage: "plus", accessibilityLabel: "Karte vergrößern") {
-                rideMapZoomMeters = max(250, rideMapZoomMeters / 1.5)
-                if followsPosition { recenter() }
-                else { requestManualZoom() }
-            }
+            .buttonStyle(RideHapticPlainButtonStyle())
+            .accessibilityLabel("Aktives Fahrradprofil")
+            .accessibilityValue(activeBikeName ?? "Keines")
         }
         .padding(.horizontal, 4)
         .background {
