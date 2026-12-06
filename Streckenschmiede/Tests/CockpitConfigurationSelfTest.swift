@@ -96,6 +96,20 @@ enum CockpitConfigurationSelfTest {
         cockpitExpect(RideDataField.cameraFeed.sourceKind == .wifi &&
             CockpitConfiguration.field(rawValue: "cameraFeed", slot: 2) == .cameraFeed,
             "camera feed persists as its own selectable WLAN cockpit field")
-        print("Cockpit configuration self-test passed")
+        for count in CockpitConfiguration.allowedFieldCounts {
+            for slot in 0..<count {
+                for span in [1,2,4] {
+                    guard let block = CameraCockpitGridPolicy.block(slot: slot, fieldCount: count, requestedSpan: span) else {
+                        fatalError("missing camera block")
+                    }
+                    cockpitExpect(block.slots.contains(slot), "camera span includes selected slot")
+                    cockpitExpect(Set(block.slots).count == block.slots.count &&
+                        block.slots.allSatisfy { (0..<count).contains($0) }, "no overlapping or out-of-range slots")
+                }
+            }
+        }
+        cockpitExpect(CameraCockpitGridPolicy.block(slot: 3, fieldCount: 4, requestedSpan: 4)?.slots == [0,1,2,3], "four-field camera is a true two-by-two tile")
+        cockpitExpect(CameraCockpitGridPolicy.block(slot: 2, fieldCount: 6, requestedSpan: 2)?.slots == [1,2], "two-field camera stays on one row")
+        print("Cockpit configuration and camera span self-test passed")
     }
 }

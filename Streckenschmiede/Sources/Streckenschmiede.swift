@@ -713,6 +713,10 @@ struct MainView: View {
     @State private var showingCameraFeed = false
     @State private var showingSettings = false
     @AppStorage("rideCameraPresentationV1") private var cameraPresentation: CameraCockpitPresentation = .compact
+    @State private var cameraDrag = CameraPlacementDrag()
+    @State private var cameraFrames = CameraCockpitFrames()
+    @State private var pendingCameraSlot: Int?
+    @State private var pendingFloatingDrop: CGPoint?
     @Environment(\.scenePhase) private var scenePhase
     @State private var selectedMode: AppMode = .outdoor
     @State private var importing = false
@@ -772,6 +776,14 @@ struct MainView: View {
                         .frame(width: geometry.size.width,
                                height: min(geometry.size.width * 9 / 16, geometry.size.height * 0.36))
                         .clipped()
+                        .background {
+                            GeometryReader { proxy in
+                                Color.clear.preference(key: CameraCockpitFramesKey.self,
+                                    value: CameraCockpitFrames(dock: proxy.frame(in: .global)))
+                            }
+                        }
+                        .modifier(CameraPlacementGesture(drag: cameraDrag,
+                            onDrop: { placeCamera(at: $0, in: geometry.frame(in: .global)) }))
                     }
                     ZStack(alignment: .topTrailing) {
                 if selectedMode == .outdoor {
@@ -780,6 +792,10 @@ struct MainView: View {
                     sensors: sensors,
                     camera: camera,
                     cameraPresentation: $cameraPresentation,
+                    pendingCameraSlot: $pendingCameraSlot,
+                    pendingFloatingDrop: $pendingFloatingDrop,
+                    cameraDrag: cameraDrag,
+                    onCameraDrop: { placeCamera(at: $0, in: geometry.frame(in: .global)) },
                     openCameraFeed: { showingCameraFeed = true },
                     activeBikeName: bikeProfiles.activeProfile?.name,
                     openBikeProfiles: { showingBikeProfiles = true },
@@ -806,6 +822,14 @@ struct MainView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .overlay {
+                    CameraPlacementGhost(drag: cameraDrag, frames: cameraFrames,
+                                         root: geometry.frame(in: .global))
+                        .allowsHitTesting(false)
+                }
+                .onPreferenceChange(CameraCockpitFramesKey.self) { frames in
+                    if cameraFrames != frames { cameraFrames = frames }
+                }
             }
             .background(.black)
             .onAppear {
@@ -999,6 +1023,21 @@ struct MainView: View {
                 outdoorOSMFailures += 1
             }
         }
+    }
+
+    private func placeCamera(at point: CGPoint, in root: CGRect) {
+        guard root.width > 0, root.height > 0 else { return }
+        switch cameraFrames.destination(at: point, root: root) {
+        case .dock:
+            cameraPresentation = .docked
+        case .slot(let slot):
+            pendingCameraSlot = slot
+            cameraPresentation = .compact
+        case .floating:
+            pendingFloatingDrop = point
+            cameraPresentation = .floating
+        }
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
     }
 
     private func applyDisplayAwakePolicy(
@@ -1780,9 +1819,31 @@ struct MainView: View {
     }
 }
 
+private enum CameraDropDestination: Equatable {
+    case dock, slot(Int), floating
+}
+
 private struct CameraCockpitFrames: Equatable {
     var cockpit: CGRect?
     var floating: CGRect?
+    var dock: CGRect?
+    var slots: [Int: CGRect] = [:]
+
+    func destination(at point: CGPoint, root: CGRect) -> CameraDropDestination {
+        if let dock, dock.contains(point) { return .dock }
+        // The narrow strip above the data fields is the docking zone.
+        if point.y <= root.minY + 27 { return .dock }
+        if let cockpit, cockpit.insetBy(dx: -10, dy: -10).contains(point),
+           let nearest = slots.min(by: { a, b in
+               let ax = a.value.midX - point.x, ay = a.value.midY - point.y
+               let bx = b.value.midX - point.x, by = b.value.midY - point.y
+               return ax * ax + ay * ay < bx * bx + by * by
+           }) {
+            return .slot(nearest.key)
+        }
+        if point.y <= root.minY + 65 { return .dock }
+        return .floating
+    }
 }
 
 private struct CameraCockpitFramesKey: PreferenceKey {
@@ -1791,6 +1852,75 @@ private struct CameraCockpitFramesKey: PreferenceKey {
         let next = nextValue()
         if let cockpit = next.cockpit { value.cockpit = cockpit }
         if let floating = next.floating { value.floating = floating }
+        if let dock = next.dock { value.dock = dock }
+        value.slots.merge(next.slots) { _, newest in newest }
+    }
+}
+
+/// Keep drag-only updates out of the expensive navigation view's body.
+private final class CameraPlacementDrag: ObservableObject {
+    @Published var location: CGPoint?
+}
+
+private struct CameraPlacementGesture: ViewModifier {
+    let drag: CameraPlacementDrag
+    let onDrop: (CGPoint) -> Void
+    @GestureState private var moving = false
+
+    func body(content: Content) -> some View {
+        content.simultaneousGesture(
+            DragGesture(minimumDistance: 12, coordinateSpace: .global)
+                .updating($moving) { _, state, _ in state = true }
+                .onChanged { drag.location = $0.location }
+                .onEnded { value in
+                    drag.location = nil
+                    onDrop(value.location)
+                }
+        )
+        .onChange(of: moving) { _, active in
+            if !active { drag.location = nil }
+        }
+    }
+}
+
+private struct CameraPlacementGhost: View {
+    @ObservedObject var drag: CameraPlacementDrag
+    let frames: CameraCockpitFrames
+    let root: CGRect
+
+    var body: some View {
+        if let point = drag.location {
+            let destination = frames.destination(at: point, root: root)
+            ZStack(alignment: .topLeading) {
+                if case .slot(let slot) = destination, let frame = frames.slots[slot] {
+                    RoundedRectangle(cornerRadius: 9)
+                        .strokeBorder(.orange, lineWidth: 3)
+                        .frame(width: frame.width, height: frame.height)
+                        .position(x: frame.midX - root.minX, y: frame.midY - root.minY)
+                }
+                if destination == .dock {
+                    Rectangle().fill(.orange.opacity(0.18))
+                        .overlay(alignment: .bottom) {
+                            Rectangle().fill(.orange).frame(height: 3)
+                        }
+                        .frame(height: min(root.width * 9 / 16, root.height * 0.36))
+                }
+                VStack(spacing: 5) {
+                    Image(systemName: "video.fill").font(.title2)
+                    Text(destination == .dock ? "Oben andocken" :
+                         destination == .floating ? "Frei platzieren" : "Ins Datenfeld")
+                        .font(.caption.bold())
+                }
+                .foregroundStyle(.white)
+                .frame(width: 132, height: 74)
+                .background(.black.opacity(0.88), in: RoundedRectangle(cornerRadius: 8))
+                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.orange, lineWidth: 2))
+                .position(x: min(max(66, point.x-root.minX), max(66, root.width-66)),
+                          y: min(max(37, point.y-root.minY-25), max(37, root.height-37)))
+            }
+            .frame(width: root.width, height: root.height)
+            .accessibilityHidden(true)
+        }
     }
 }
 
@@ -1799,6 +1929,10 @@ private struct RideDashboard: View {
     @ObservedObject var sensors: SensorHub
     @ObservedObject var camera: CameraLiveModel
     @Binding var cameraPresentation: CameraCockpitPresentation
+    @Binding var pendingCameraSlot: Int?
+    @Binding var pendingFloatingDrop: CGPoint?
+    let cameraDrag: CameraPlacementDrag
+    let onCameraDrop: (CGPoint) -> Void
     let openCameraFeed: () -> Void
     let activeBikeName: String?
     let openBikeProfiles: () -> Void
@@ -1816,7 +1950,8 @@ private struct RideDashboard: View {
     @State private var showingMusicLibrary = false
     @State private var cockpitFrame: CGRect?
     @State private var floatingFrame: CGRect?
-    @GestureState private var floatingDrag: CGSize = .zero
+    @AppStorage("rideCameraSpanV1") private var cameraSpan = 1
+    @AppStorage("rideCameraFallbackFieldV1") private var cameraFallbackRaw = ""
     @AppStorage("rideCameraFloatingX") private var floatingX = 0.0
     @AppStorage("rideCameraFloatingY") private var floatingY = 0.35
     @State private var cachedRouteCoordinates: [CLLocationCoordinate2D] = []
@@ -1932,6 +2067,17 @@ private struct RideDashboard: View {
             if cockpitFrame != frames.cockpit { cockpitFrame = frames.cockpit }
             if floatingFrame != frames.floating { floatingFrame = frames.floating }
         }
+        .onChange(of: pendingCameraSlot) { _, slot in
+            if let slot {
+                moveCamera(to: slot)
+                pendingCameraSlot = nil
+            }
+        }
+        .onChange(of: cameraPresentation) { old, new in
+            if old != .compact && new == .compact && cameraSlot == nil && pendingCameraSlot == nil {
+                moveCamera(to: visibleFieldCount - 1)
+            }
+        }
         .background(Color.black)
         .sensoryFeedback(.warning, trigger: routeWarningHapticTrigger)
         .sheet(isPresented: $showingMusicLibrary) {
@@ -2008,8 +2154,8 @@ private struct RideDashboard: View {
             let maxX = max(minX, usableWidth - 6 - width / 2)
             let minY = top + height / 2
             let maxY = max(minY, bottom - height / 2)
-            let x = min(maxX, max(minX, minX + CGFloat(floatingX) * (maxX - minX) + floatingDrag.width))
-            let y = min(maxY, max(minY, minY + CGFloat(floatingY) * (maxY - minY) + floatingDrag.height))
+            let x = min(maxX, max(minX, minX + CGFloat(floatingX) * (maxX - minX)))
+            let y = min(maxY, max(minY, minY + CGFloat(floatingY) * (maxY - minY)))
             CameraDashboardPreview(
                 model: camera,
                 remote: camera.remote,
@@ -2027,16 +2173,13 @@ private struct RideDashboard: View {
                     )
                 }
             }
-            .simultaneousGesture(
-                DragGesture(minimumDistance: 8, coordinateSpace: .global)
-                    .updating($floatingDrag) { value, state, _ in state = value.translation }
-                    .onEnded { value in
-                        let finalX = min(maxX, max(minX, minX + CGFloat(floatingX) * (maxX - minX) + value.translation.width))
-                        let finalY = min(maxY, max(minY, minY + CGFloat(floatingY) * (maxY - minY) + value.translation.height))
-                        if maxX > minX { floatingX = Double((finalX - minX) / (maxX - minX)) }
-                        if maxY > minY { floatingY = Double((finalY - minY) / (maxY - minY)) }
-                    }
-            )
+            .modifier(CameraPlacementGesture(drag: cameraDrag, onDrop: onCameraDrop))
+            .onAppear {
+                applyFloatingDrop(bounds: bounds, minX: minX, maxX: maxX, minY: minY, maxY: maxY)
+            }
+            .onChange(of: pendingFloatingDrop) { _, _ in
+                applyFloatingDrop(bounds: bounds, minX: minX, maxX: maxX, minY: minY, maxY: maxY)
+            }
             .accessibilityHint("Ziehen zum Verschieben. Antippen zum Andocken.")
             .position(x: x, y: y)
         } else {
@@ -2045,6 +2188,16 @@ private struct RideDashboard: View {
                 .allowsHitTesting(false)
                 .task { if cameraPresentation == .floating { cameraPresentation = .docked } }
         }
+    }
+
+    private func applyFloatingDrop(bounds: CGRect, minX: CGFloat, maxX: CGFloat,
+                                   minY: CGFloat, maxY: CGFloat) {
+        guard let point = pendingFloatingDrop else { return }
+        let x = min(maxX, max(minX, point.x - bounds.minX))
+        let y = min(maxY, max(minY, point.y - bounds.minY))
+        if maxX > minX { floatingX = Double((x - minX) / (maxX - minX)) }
+        if maxY > minY { floatingY = Double((y - minY) / (maxY - minY)) }
+        pendingFloatingDrop = nil
     }
 
     private var routePlannerLauncher: some View {
@@ -2167,57 +2320,131 @@ private struct RideDashboard: View {
         action(pendingMapCoordinate)
     }
 
+    private var visibleFieldCount: Int {
+        CockpitConfiguration.normalizedFieldCount(rideCockpitFieldCount)
+    }
+
+    private var cameraSlot: Int? {
+        (0..<visibleFieldCount).first { fieldBinding(for: $0).wrappedValue == RideDataField.cameraFeed.rawValue }
+    }
+
+    private var cockpitSlots: [Int] { Array(0..<visibleFieldCount) }
+
+    private var cameraBlock: CameraCockpitBlock? {
+        guard cameraPresentation == .compact, let slot = cameraSlot else { return nil }
+        return CameraCockpitGridPolicy.block(slot: slot, fieldCount: visibleFieldCount, requestedSpan: cameraSpan)
+    }
+
+    private var cellHeight: CGFloat {
+        switch cockpitTextSize {
+        case .compact: return 46
+        case .medium: return 62
+        case .large: return 112
+        }
+    }
+
     private var cockpitOverlay: some View {
-        VStack(spacing: 4) {
-            LazyVGrid(columns: cockpitColumns, spacing: 4) {
+        let columns = CameraCockpitGridPolicy.columns(for: visibleFieldCount)
+        let rows = visibleFieldCount / columns
+        let gap: CGFloat = 4
+        let block = cameraBlock
+        let height = CGFloat(rows) * cellHeight + CGFloat(rows - 1) * gap
+        return GeometryReader { geometry in
+            let cellWidth = max(1, (geometry.size.width - CGFloat(columns - 1) * gap) / CGFloat(columns))
+            ZStack(alignment: .topLeading) {
+                // All original slot drop zones remain addressable, including
+                // slots temporarily covered by a larger camera tile.
                 ForEach(cockpitSlots, id: \.self) { slot in
-                    cockpitFieldMenu(slot: slot)
+                    Color.clear
+                        .frame(width: cellWidth, height: cellHeight)
+                        .background {
+                            GeometryReader { proxy in
+                                Color.clear.preference(key: CameraCockpitFramesKey.self,
+                                    value: CameraCockpitFrames(slots: [slot: proxy.frame(in: .global)]))
+                            }
+                        }
+                        .offset(x: CGFloat(slot % columns) * (cellWidth + gap),
+                                y: CGFloat(slot / columns) * (cellHeight + gap))
+                        .allowsHitTesting(false)
+                }
+                ForEach(cockpitSlots, id: \.self) { slot in
+                    if let block, let cameraSlot, slot == block.anchor {
+                        let width = CGFloat(block.width) * cellWidth + CGFloat(block.width - 1) * gap
+                        let tileHeight = CGFloat(block.height) * cellHeight + CGFloat(block.height - 1) * gap
+                        cockpitFieldMenu(slot: cameraSlot, expandedHeight: tileHeight)
+                            .frame(width: width, height: tileHeight)
+                            .offset(x: CGFloat(slot % columns) * (cellWidth + gap),
+                                    y: CGFloat(slot / columns) * (cellHeight + gap))
+                    } else if block?.slots.contains(slot) != true {
+                        cockpitFieldMenu(slot: slot)
+                            .frame(width: cellWidth, height: cellHeight)
+                            .offset(x: CGFloat(slot % columns) * (cellWidth + gap),
+                                    y: CGFloat(slot / columns) * (cellHeight + gap))
+                    }
                 }
             }
         }
+        .frame(height: height)
         .padding(.horizontal, 7)
         .padding(.vertical, 8)
         .background(Color.black.opacity(0.30), in: RoundedRectangle(cornerRadius: 16))
         .modifier(RideClearGlass(shape: RoundedRectangle(cornerRadius: 16)))
     }
 
-    private var visibleFieldCount: Int {
-        CockpitConfiguration.normalizedFieldCount(rideCockpitFieldCount)
+    private func fallbackField(at slot: Int) -> String {
+        if let f = RideDataField(rawValue: cameraFallbackRaw), f != .cameraFeed { return f.rawValue }
+        return CockpitConfiguration.defaultFields[slot].rawValue
     }
 
-    private var cockpitSlots: [Int] {
-        Array(0..<visibleFieldCount).filter { slot in
-            cameraPresentation == .compact ||
-            CockpitConfiguration.field(rawValue: fieldBinding(for: slot).wrappedValue, slot: slot) != .cameraFeed
+    private func moveCamera(to slot: Int) {
+        guard (0..<visibleFieldCount).contains(slot) else { return }
+        if let previous = cameraSlot, previous == slot {
+            cameraPresentation = .compact
+            return
+        }
+        let target = fieldBinding(for: slot).wrappedValue
+        if let previous = cameraSlot {
+            fieldBinding(for: previous).wrappedValue = fallbackField(at: previous)
+        }
+        cameraFallbackRaw = target == RideDataField.cameraFeed.rawValue ?
+            CockpitConfiguration.defaultFields[slot].rawValue : target
+        fieldBinding(for: slot).wrappedValue = RideDataField.cameraFeed.rawValue
+        cameraPresentation = .compact
+    }
+
+    private func resizeCamera(to span: Int) {
+        cameraSpan = span
+        if visibleFieldCount < span {
+            rideCockpitFieldCount = span
         }
     }
 
-    private var cockpitColumns: [GridItem] {
-        let columnCount: Int
-        switch visibleFieldCount {
-        case 1: columnCount = 1
-        case 2, 4: columnCount = 2
-        case 6: columnCount = 3
-        default: columnCount = 4
-        }
-        return Array(
-            repeating: GridItem(.flexible(minimum: 0), spacing: 3),
-            count: max(1, min(columnCount, cockpitSlots.count))
-        )
-    }
-
-    @ViewBuilder private func cockpitFieldMenu(slot: Int) -> some View {
+    @ViewBuilder private func cockpitFieldMenu(slot: Int, expandedHeight: CGFloat? = nil) -> some View {
         let binding = fieldBinding(for: slot)
-        let field = CockpitConfiguration.field(rawValue: binding.wrappedValue, slot: slot)
+        let configured = CockpitConfiguration.field(rawValue: binding.wrappedValue, slot: slot)
+        let detached = configured == .cameraFeed && cameraPresentation != .compact
+        let field = detached ? CockpitConfiguration.field(rawValue: fallbackField(at: slot), slot: slot) : configured
         if field == .cameraFeed {
             Button {
                 if camera.isLive { cameraPresentation = .docked }
                 else { openCameraFeed() }
             } label: {
-                CameraCockpitCell(model: camera, remote: camera.remote, textSize: cockpitTextSize)
+                CameraCockpitCell(model: camera, remote: camera.remote, textSize: cockpitTextSize,
+                                  expandedHeight: expandedHeight)
             }
             .buttonStyle(RideHapticPlainButtonStyle())
+            .modifier(CameraPlacementGesture(drag: cameraDrag, onDrop: onCameraDrop))
             .contextMenu {
+                Menu("Größe im Cockpit") {
+                    ForEach([1, 2, 4], id: \.self) { span in
+                        Button {
+                            resizeCamera(to: span)
+                        } label: {
+                            Label(span == 1 ? "1 Datenfeld" : "\(span) Datenfelder",
+                                  systemImage: cameraSpan == span ? "checkmark" : "rectangle")
+                        }
+                    }
+                }
                 if camera.isLive {
                     Button { cameraPresentation = .docked } label: {
                         Label("Oben andocken", systemImage: "rectangle.topthird.inset.filled")
@@ -2238,6 +2465,7 @@ private struct RideDashboard: View {
                     ForEach(RideDataField.allCases.filter { $0 != .cameraFeed }) { candidate in
                         Button {
                             binding.wrappedValue = candidate.rawValue
+                            cameraFallbackRaw = ""
                         } label: { Label(candidate.title, systemImage: fieldSystemImage(candidate)) }
                     }
                 }
@@ -2248,7 +2476,13 @@ private struct RideDashboard: View {
             Menu {
             ForEach(RideDataField.allCases) { candidate in
                 Button {
-                    binding.wrappedValue = candidate.rawValue
+                    if candidate == .cameraFeed {
+                        moveCamera(to: slot)
+                    } else if detached {
+                        cameraFallbackRaw = candidate.rawValue
+                    } else {
+                        binding.wrappedValue = candidate.rawValue
+                    }
                 } label: {
                     Label(candidate.title, systemImage: fieldSystemImage(candidate))
                 }

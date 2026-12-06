@@ -160,8 +160,10 @@ struct CameraCockpitCell: View {
     @ObservedObject var model: CameraLiveModel
     @ObservedObject var remote: OsmoCameraRemote
     let textSize: CockpitTextSize
+    var expandedHeight: CGFloat? = nil
 
     private var height: CGFloat {
+        if let expandedHeight { return expandedHeight }
         switch textSize {
         case .compact: return 46
         case .medium: return 62
@@ -213,7 +215,7 @@ struct CameraCockpitCell: View {
         .overlay(RoundedRectangle(cornerRadius: 9).stroke(.white.opacity(0.24), lineWidth: 0.75))
         .contentShape(RoundedRectangle(cornerRadius: 9))
         .accessibilityLabel(model.isLive ? "Kamera Livebild" : "Kamera verbinden")
-        .accessibilityHint(model.isLive ? "Antippen zum Vergrößern auf der Karte. Gedrückt halten für Kameraeinstellungen." : "Antippen zum Verbinden")
+        .accessibilityHint(model.isLive ? "Antippen zum Andocken, ziehen zum Platzieren, gedrückt halten für Größe und Einstellungen." : "Antippen zum Verbinden")
     }
 }
 

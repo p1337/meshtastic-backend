@@ -187,3 +187,42 @@ enum CockpitConfiguration {
         CockpitTextSize(rawValue: rawValue) ?? suggestedTextSize(fieldCount: fieldCount)
     }
 }
+
+
+/// A rectangular camera tile uses actual cockpit slots. Values of covered
+/// fields stay configured and reappear when the camera is shrunk or detached.
+struct CameraCockpitBlock: Equatable {
+    let anchor: Int
+    let width: Int
+    let height: Int
+    let columns: Int
+    var slots: [Int] {
+        (0..<height).flatMap { row in
+            (0..<width).map { col in anchor + row * columns + col }
+        }
+    }
+}
+
+enum CameraCockpitGridPolicy {
+    static func columns(for count: Int) -> Int {
+        switch CockpitConfiguration.normalizedFieldCount(count) {
+        case 1: return 1
+        case 2, 4: return 2
+        case 6: return 3
+        default: return 4
+        }
+    }
+
+    static func block(slot: Int, fieldCount: Int, requestedSpan: Int) -> CameraCockpitBlock? {
+        let count = CockpitConfiguration.normalizedFieldCount(fieldCount)
+        guard (0..<count).contains(slot) else { return nil }
+        let columns = columns(for: count)
+        let rows = count / columns
+        let width = requestedSpan >= 2 ? min(2, columns) : 1
+        let height = requestedSpan >= 4 && width == 2 ? min(2, rows) : 1
+        let row = min(slot / columns, rows - height)
+        let col = min(slot % columns, columns - width)
+        return CameraCockpitBlock(anchor: row * columns + col, width: width,
+                                  height: height, columns: columns)
+    }
+}

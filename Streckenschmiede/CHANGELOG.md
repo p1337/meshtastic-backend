@@ -1,5 +1,13 @@
 # BikeXercise – Changelog
 
+## Actioncam: Ziehen, Andocken und vergrößerte Datenfelder
+
+- Kameraminiatur, angedocktes Bild und frei platzierte Vorschau lassen sich innerhalb des bestehenden Outdoor-Cockpits per Ziehgeste zwischen der oberen Docking-Zone, den Datenfeldern und dem Kartenbereich bewegen. Ein verschiebbarer Platzierungsindikator und markierte Schnappzonen geben Rückmeldung vor dem Loslassen. Kein separates Vollbildfenster.
+- Kamerafeld kann ein, zwei oder vier (2 × 2) echte Datenfeldplätze belegen. Verdeckte Messwertkonfigurationen bleiben gespeichert; beim Verkleinern oder Herausziehen erscheinen sie wieder. Beim Verschieben in einen anderen Slot wird der vorherige Messwert wiederhergestellt und der Zielwert gemerkt. Größe im Kontextmenü wählbar.
+- Obere und freie Vorschau behalten 16:9 als Standardfläche; gesamtes Quellbild proportional einpassen, ohne verzerren oder erzwungenen Kameramodus. Position, Feldgröße, Ausrichtung und Spiegelung bleiben gespeichert. Karte und GPS-Aufnahme bleiben unabhängig.
+- Schnappzonen- und Gestentest am iPhone ausstehend; Grid-Block-Selbsttests decken sämtliche Feldzahlen und Slotpositionen ab.
+
+
 ## Actioncam: dauerhafte Verbindung und gekoppelte Fahrtaufnahme
 
 - Ein bestätigtes direktes Kamerasystem bleibt als gewünschte Verbindung gespeichert. Bereits vorhandenes Kamera-WLAN wird bevorzugt; nach einem fehlgeschlagenen Videohandshake alternierend erneute gezielte Bluetooth-Suche nach der zuletzt gekoppelten Kamera. Begrenztes Retry-Intervall, keine neue Kamera willkürlich auswählen.
