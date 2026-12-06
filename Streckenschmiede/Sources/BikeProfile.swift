@@ -93,11 +93,15 @@ enum BikeKind: String, Codable, CaseIterable, Identifiable {
 struct BikeProfile: Codable, Equatable, Identifiable {
     static let minimumWheelDiameterMillimeters = 250.0
     static let maximumWheelDiameterMillimeters = 900.0
+    // Photos are resized and re-encoded before they enter the local profile.
+    static let maximumPhotoBytes = 384 * 1024
 
     let id: UUID
     var name: String
     var kind: BikeKind
     var wheelDiameterMillimeters: Double
+    // Optional for backwards-compatible decoding of existing v1 profiles.
+    var photoJPEG: Data?
     let createdAt: Date
     var updatedAt: Date
 
@@ -106,6 +110,7 @@ struct BikeProfile: Codable, Equatable, Identifiable {
         name: String,
         kind: BikeKind,
         wheelDiameterMillimeters: Double,
+        photoJPEG: Data? = nil,
         createdAt: Date = Date(),
         updatedAt: Date = Date()
     ) {
@@ -113,6 +118,7 @@ struct BikeProfile: Codable, Equatable, Identifiable {
         self.name = name
         self.kind = kind
         self.wheelDiameterMillimeters = wheelDiameterMillimeters
+        self.photoJPEG = photoJPEG
         self.createdAt = createdAt
         self.updatedAt = updatedAt
     }
@@ -136,6 +142,7 @@ struct BikeProfile: Codable, Equatable, Identifiable {
             && wheelDiameterMillimeters.isFinite
             && (Self.minimumWheelDiameterMillimeters...Self.maximumWheelDiameterMillimeters)
                 .contains(wheelDiameterMillimeters)
+            && (photoJPEG.map { !$0.isEmpty && $0.count <= Self.maximumPhotoBytes } ?? true)
             && createdAt.timeIntervalSince1970.isFinite
             && updatedAt.timeIntervalSince1970.isFinite
     }
@@ -202,7 +209,9 @@ private struct StoredBikeProfileEnvelope: Codable {
 enum BikeProfileStore {
     static let maximumProfiles = 50
     private static let schemaVersion = 1
-    private static let maximumFileBytes = 1_024 * 1_024
+    // Account for bounded JPEG payloads and base64/JSON encoding. Keep
+    // the profile and its photo in the same atomic transaction.
+    private static let maximumFileBytes = 1_024 * 1_024 + maximumProfiles * BikeProfile.maximumPhotoBytes * 2
 
     static func load(from url: URL = defaultURL()) throws -> BikeProfileLibrary {
         guard FileManager.default.fileExists(atPath: url.path) else {

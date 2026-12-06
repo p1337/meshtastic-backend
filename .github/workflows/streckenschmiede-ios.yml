@@ -124,7 +124,6 @@ jobs:
           xcrun swiftc Streckenschmiede/Sources/RideArchive.swift Streckenschmiede/Sources/RideStatisticsCore.swift Streckenschmiede/Tests/RideStatisticsCoreSelfTest.swift -o "$RUNNER_TEMP/ride-statistics-tests"
           "$RUNNER_TEMP/ride-statistics-tests"
       - name: Test persistent bike profiles and wheel sizing
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_validation }}
         run: |
           xcrun swiftc Streckenschmiede/Sources/BikeProfile.swift Streckenschmiede/Tests/BikeProfileSelfTest.swift -o "$RUNNER_TEMP/bike-profile-tests"
           "$RUNNER_TEMP/bike-profile-tests"

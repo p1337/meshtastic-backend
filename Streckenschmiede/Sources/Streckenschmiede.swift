@@ -2683,9 +2683,11 @@ struct SettingsView: View {
                 } label: {
                     HStack(spacing: 12) {
                         if let active = bikeProfiles.activeProfile {
-                            BikeSilhouetteView(kind: active.kind)
-                                .frame(width: 94, height: 58)
-                                .accessibilityHidden(true)
+                            if active.photoJPEG != nil {
+                                BikeProfilePhoto(data: active.photoJPEG, maxHeight: 58)
+                                    .frame(width: 94, height: 58)
+                                    .accessibilityHidden(true)
+                            }
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(active.name).font(.headline)
                                 Text(active.kind.title)

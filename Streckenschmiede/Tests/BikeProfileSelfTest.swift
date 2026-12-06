@@ -62,6 +62,31 @@ enum BikeProfileSelfTest {
         let restored = try BikeProfileStore.load(from: storeURL)
         bikeExpect(restored == library, "atomic roundtrip must preserve profiles and active bike")
         bikeExpect(restored.activeProfile?.name == "Rennrad", "active profile must survive relaunch")
+        bikeExpect(restored.profiles.allSatisfy { $0.photoJPEG == nil },
+                   "existing profiles without photos must continue to load")
+
+        var photographedGravel = gravel
+        photographedGravel.photoJPEG = Data(repeating: 0x11, count: BikeProfile.maximumPhotoBytes)
+        var photographedRoad = road
+        photographedRoad.photoJPEG = Data(repeating: 0x22, count: BikeProfile.maximumPhotoBytes)
+        var photoLibrary = restored
+        try photoLibrary.upsert(photographedGravel)
+        try photoLibrary.upsert(photographedRoad)
+        try BikeProfileStore.save(photoLibrary, to: storeURL)
+        let restoredPhotos = try BikeProfileStore.load(from: storeURL)
+        bikeExpect(restoredPhotos == photoLibrary, "both separate photos survive atomic roundtrip")
+        bikeExpect(restoredPhotos.activeProfile?.photoJPEG == photographedRoad.photoJPEG,
+                   "the active bike must retain its own photograph")
+        var removal = restoredPhotos
+        photographedRoad.photoJPEG = nil
+        try removal.upsert(photographedRoad)
+        try BikeProfileStore.save(removal, to: storeURL)
+        let afterRemoval = try BikeProfileStore.load(from: storeURL)
+        bikeExpect(afterRemoval.activeProfile?.photoJPEG == nil &&
+                   afterRemoval.profiles.first(where: { $0.id == firstID })?.photoJPEG == photographedGravel.photoJPEG,
+                   "removing one photo must not remove another bike's photo")
+        photographedRoad.photoJPEG = Data(repeating: 1, count: BikeProfile.maximumPhotoBytes + 1)
+        bikeExpect(!photographedRoad.isValid, "oversized photos must be rejected before persistence")
 
         var edited = road
         edited.name = "Aero-Rennrad"

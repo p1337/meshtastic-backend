@@ -1,4 +1,8 @@
 import SwiftUI
+import PhotosUI
+import UIKit
+import ImageIO
+import AVFoundation
 
 @MainActor
 final class BikeProfileManager: ObservableObject {
@@ -157,8 +161,7 @@ private struct BikeProfileCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
-            BikeSilhouetteView(kind: profile.kind)
-                .frame(height: 104)
+            BikeProfilePhoto(data: profile.photoJPEG, maxHeight: 160)
                 .accessibilityHidden(true)
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -200,6 +203,11 @@ private struct BikeProfileEditorView: View {
     @State private var name: String
     @State private var kind: BikeKind
     @State private var wheelDiameterMillimeters: Double
+    @State private var photoJPEG: Data?
+    @State private var photoSelection: PhotosPickerItem?
+    @State private var showingCamera = false
+    @State private var isLoadingPhoto = false
+    @State private var photoMessage: String?
     @State private var validationMessage: String?
 
     init(manager: BikeProfileManager, profile: BikeProfile?) {
@@ -208,6 +216,7 @@ private struct BikeProfileEditorView: View {
         let initialKind = profile?.kind ?? .gravel
         _name = State(initialValue: profile?.name ?? "")
         _kind = State(initialValue: initialKind)
+        _photoJPEG = State(initialValue: profile?.photoJPEG)
         _wheelDiameterMillimeters = State(
             initialValue: profile?.wheelDiameterMillimeters
                 ?? initialKind.suggestedWheelDiameterMillimeters
@@ -216,13 +225,6 @@ private struct BikeProfileEditorView: View {
 
     var body: some View {
         Form {
-            Section {
-                BikeSilhouetteView(kind: kind)
-                    .frame(height: 156)
-                    .listRowInsets(EdgeInsets())
-                    .accessibilityLabel("Schattenbild für \(kind.title)")
-            }
-
             Section("Fahrrad") {
                 TextField("Name, zum Beispiel Mein Gravelbike", text: $name)
                     .textInputAutocapitalization(.words)
@@ -235,6 +237,48 @@ private struct BikeProfileEditorView: View {
                     wheelDiameterMillimeters = kind.suggestedWheelDiameterMillimeters
                 }
                 .font(.caption)
+            }
+
+            Section("Foto") {
+                if photoJPEG != nil {
+                    BikeProfilePhoto(data: photoJPEG, maxHeight: 220)
+                        .accessibilityLabel("Foto des Fahrrads")
+                }
+                HStack(spacing: 12) {
+                    if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                        Button {
+                            openCamera()
+                        } label: {
+                            Label("Aufnehmen", systemImage: "camera")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(RideGlassButtonStyle())
+                    }
+                    PhotosPicker(selection: $photoSelection, matching: .images) {
+                        Label("Mediathek", systemImage: "photo.on.rectangle")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(RideGlassButtonStyle())
+                }
+                .font(.subheadline)
+                if isLoadingPhoto {
+                    ProgressView("Foto wird geladen")
+                }
+                if photoJPEG != nil {
+                    Button(role: .destructive) {
+                        photoSelection = nil
+                        photoJPEG = nil
+                        photoMessage = nil
+                    } label: {
+                        Label("Foto entfernen", systemImage: "trash")
+                    }
+                    .buttonStyle(RideGlassButtonStyle())
+                }
+                if let photoMessage {
+                    Text(photoMessage)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
 
             Section("Radgröße") {
@@ -294,10 +338,76 @@ private struct BikeProfileEditorView: View {
                 .frame(maxWidth: .infinity)
                 .buttonStyle(RideGlassButtonStyle())
                 .tint(.orange)
+                .disabled(isLoadingPhoto)
             }
         }
         .navigationTitle(existingProfile == nil ? "Neues Fahrrad" : "Fahrrad bearbeiten")
         .navigationBarTitleDisplayMode(.inline)
+        .task(id: photoSelection) {
+            guard let item = photoSelection else {
+                isLoadingPhoto = false
+                return
+            }
+            isLoadingPhoto = true
+            photoMessage = nil
+            defer {
+                if photoSelection == item {
+                    isLoadingPhoto = false
+                    photoSelection = nil
+                }
+            }
+            do {
+                let data = try await item.loadTransferable(type: Data.self)
+                guard !Task.isCancelled, photoSelection == item else { return }
+                if let data, let jpeg = BikePhotoEncoder.jpeg(from: data) {
+                    photoJPEG = jpeg
+                } else {
+                    photoMessage = "Das Foto konnte nicht gelesen werden."
+                }
+            } catch {
+                if !Task.isCancelled, photoSelection == item {
+                    photoMessage = "Das Foto konnte nicht geladen werden."
+                }
+            }
+        }
+        .fullScreenCover(isPresented: $showingCamera) {
+            BikeCameraCapture { image in
+                showingCamera = false
+                guard let image else { return }
+                if let jpeg = BikePhotoEncoder.jpeg(from: image) {
+                    photoJPEG = jpeg
+                    photoMessage = nil
+                } else {
+                    photoMessage = "Das Foto konnte nicht gespeichert werden."
+                }
+            }
+            .ignoresSafeArea()
+        }
+    }
+
+    private func openCamera() {
+        guard UIImagePickerController.isSourceTypeAvailable(.camera) else {
+            photoMessage = "Auf diesem Gerät ist keine Kamera verfügbar."
+            return
+        }
+        photoSelection = nil
+        photoMessage = nil
+        switch AVCaptureDevice.authorizationStatus(for: .video) {
+        case .authorized:
+            showingCamera = true
+        case .notDetermined:
+            Task { @MainActor in
+                if await AVCaptureDevice.requestAccess(for: .video) {
+                    showingCamera = true
+                } else {
+                    photoMessage = "Bitte erlaube den Kamerazugriff in den iPhone-Einstellungen."
+                }
+            }
+        case .denied, .restricted:
+            photoMessage = "Bitte erlaube den Kamerazugriff in den iPhone-Einstellungen."
+        @unknown default:
+            photoMessage = "Kamerazugriff nicht verfügbar."
+        }
     }
 
     private func diameterPreset(_ title: String, _ value: Double) -> some View {
@@ -314,6 +424,7 @@ private struct BikeProfileEditorView: View {
             name: cleanName,
             kind: kind,
             wheelDiameterMillimeters: wheelDiameterMillimeters,
+            photoJPEG: photoJPEG,
             createdAt: existingProfile?.createdAt ?? now,
             updatedAt: now
         )
@@ -330,255 +441,95 @@ private struct BikeProfileEditorView: View {
     }
 }
 
-struct BikeSilhouetteView: View {
-    let kind: BikeKind
+
+/// No decorative substitute when a profile has no photograph.
+struct BikeProfilePhoto: View {
+    let data: Data?
+    let maxHeight: CGFloat
 
     var body: some View {
-        Canvas { context, size in
-            drawBike(context: &context, size: size)
+        if let data, let image = UIImage(data: data) {
+            Image(uiImage: image)
+                .resizable()
+                .scaledToFit()
+                .frame(maxWidth: .infinity, maxHeight: maxHeight)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
-        .background(
-            LinearGradient(
-                colors: [Color(red: 1, green: 0.62, blue: 0.08), .orange],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-        )
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(.white.opacity(0.18), lineWidth: 1)
-        )
+    }
+}
+
+/// Generate a small upright JPEG with a fresh pixel buffer. This also strips
+/// EXIF location and other metadata from the stored copy. No network upload.
+private enum BikePhotoEncoder {
+    static func jpeg(from data: Data) -> Data? {
+        let options: [CFString: Any] = [kCGImageSourceShouldCache: false]
+        guard let source = CGImageSourceCreateWithData(data as CFData, options as CFDictionary),
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: 1280,
+                kCGImageSourceShouldCacheImmediately: true
+              ] as CFDictionary) else { return nil }
+        return jpeg(from: UIImage(cgImage: image))
     }
 
-    private func drawBike(context: inout GraphicsContext, size: CGSize) {
-        let ink = GraphicsContext.Shading.color(.black.opacity(0.92))
-        let groundY = size.height * 0.71
-        let smallWheel = [.folding, .bmx, .handcycle, .kids].contains(kind)
-        let tandem = kind == .tandem
-        let cargo = kind == .cargo || kind == .electricCargo
-        let recumbent = kind == .recumbent || kind == .handcycle
-        let rearX = size.width * (tandem ? 0.13 : 0.22)
-        let frontX = size.width * (cargo || tandem ? 0.86 : 0.78)
-        let wheelRadius = min(
-            size.height * (smallWheel ? 0.20 : 0.255),
-            (frontX - rearX) * 0.28
-        )
-        let wheelLine = kind == .fatBike ? max(8, size.height * 0.065) : max(4, size.height * 0.034)
-        let stroke = StrokeStyle(lineWidth: max(5, size.height * 0.043), lineCap: .round, lineJoin: .round)
-        let detailStroke = StrokeStyle(lineWidth: max(3, size.height * 0.026), lineCap: .round, lineJoin: .round)
-
-        context.stroke(circle(center: CGPoint(x: rearX, y: groundY), radius: wheelRadius), with: ink,
-                       style: StrokeStyle(lineWidth: wheelLine))
-        context.stroke(circle(center: CGPoint(x: frontX, y: groundY), radius: wheelRadius), with: ink,
-                       style: StrokeStyle(lineWidth: wheelLine))
-
-        let crank = CGPoint(x: size.width * (tandem ? 0.48 : 0.49), y: size.height * 0.66)
-        let seatTop = CGPoint(x: size.width * (recumbent ? 0.39 : 0.40), y: size.height * (recumbent ? 0.58 : 0.31))
-        let headTop = CGPoint(x: size.width * (cargo ? 0.70 : 0.66), y: size.height * (recumbent ? 0.50 : 0.34))
-        let headBottom = CGPoint(x: size.width * (cargo ? 0.68 : 0.64), y: size.height * 0.53)
-
-        var frame = Path()
-        frame.move(to: CGPoint(x: rearX, y: groundY))
-        frame.addLine(to: crank)
-        frame.addLine(to: seatTop)
-        frame.addLine(to: headTop)
-        frame.addLine(to: headBottom)
-        frame.addLine(to: crank)
-        frame.addLine(to: CGPoint(x: rearX, y: groundY))
-        context.stroke(frame, with: ink, style: stroke)
-
-        context.stroke(
-            line([headTop, CGPoint(x: frontX, y: groundY)]),
-            with: ink,
-            style: stroke
-        )
-        context.stroke(
-            line([
-                seatTop,
-                CGPoint(x: seatTop.x - size.width * 0.018, y: seatTop.y - size.height * 0.10)
-            ]),
-            with: ink,
-            style: detailStroke
-        )
-        let saddleY = seatTop.y - size.height * 0.105
-        context.stroke(
-            line([
-                CGPoint(x: seatTop.x - size.width * 0.075, y: saddleY),
-                CGPoint(x: seatTop.x + size.width * 0.035, y: saddleY)
-            ]),
-            with: ink,
-            style: StrokeStyle(lineWidth: max(5, size.height * 0.04), lineCap: .round)
-        )
-
-        drawHandlebar(context: &context, size: size, headTop: headTop, ink: ink, detailStroke: detailStroke)
-        drawKindDetails(
-            context: &context,
-            size: size,
-            rearX: rearX,
-            frontX: frontX,
-            groundY: groundY,
-            wheelRadius: wheelRadius,
-            crank: crank,
-            seatTop: seatTop,
-            headTop: headTop,
-            ink: ink,
-            detailStroke: detailStroke
-        )
-
-        context.stroke(circle(center: crank, radius: max(5, size.height * 0.045)), with: ink,
-                       style: detailStroke)
-    }
-
-    private func drawHandlebar(
-        context: inout GraphicsContext,
-        size: CGSize,
-        headTop: CGPoint,
-        ink: GraphicsContext.Shading,
-        detailStroke: StrokeStyle
-    ) {
-        let dropBarKinds: Set<BikeKind> = [
-            .road, .gravel, .cyclocross, .triathlon, .trackFixed,
-            .electricRoad, .electricGravel
-        ]
-        if dropBarKinds.contains(kind) {
-            var bar = Path()
-            bar.move(to: headTop)
-            bar.addLine(to: CGPoint(x: headTop.x + size.width * 0.035, y: headTop.y - size.height * 0.10))
-            bar.addCurve(
-                to: CGPoint(x: headTop.x + size.width * 0.14, y: headTop.y - size.height * 0.025),
-                control1: CGPoint(x: headTop.x + size.width * 0.11, y: headTop.y - size.height * 0.12),
-                control2: CGPoint(x: headTop.x + size.width * 0.16, y: headTop.y - size.height * 0.08)
-            )
-            bar.addLine(to: CGPoint(x: headTop.x + size.width * 0.10, y: headTop.y + size.height * 0.025))
-            context.stroke(bar, with: ink, style: detailStroke)
-            if kind == .triathlon {
-                context.stroke(
-                    line([
-                        CGPoint(x: headTop.x + size.width * 0.03, y: headTop.y - size.height * 0.10),
-                        CGPoint(x: headTop.x + size.width * 0.18, y: headTop.y - size.height * 0.10)
-                    ]),
-                    with: ink,
-                    style: detailStroke
-                )
+    static func jpeg(from image: UIImage) -> Data? {
+        guard image.size.width.isFinite, image.size.height.isFinite,
+              image.size.width > 0, image.size.height > 0 else { return nil }
+        let longest = max(image.size.width, image.size.height)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        for maximum in [1280.0, 960.0, 720.0, 480.0, 320.0] {
+            let ratio = min(1, CGFloat(maximum) / longest)
+            let size = CGSize(width: max(1, floor(image.size.width * ratio)),
+                              height: max(1, floor(image.size.height * ratio)))
+            let rendered = UIGraphicsImageRenderer(size: size, format: format).image { context in
+                let rect = CGRect(origin: .zero, size: size)
+                context.cgContext.setFillColor(UIColor.white.cgColor)
+                context.cgContext.fill(rect)
+                image.draw(in: rect)
             }
-        } else {
-            let stemTop = CGPoint(x: headTop.x + size.width * 0.025, y: headTop.y - size.height * 0.09)
-            context.stroke(line([headTop, stemTop]), with: ink, style: detailStroke)
-            context.stroke(
-                line([
-                    CGPoint(x: stemTop.x - size.width * 0.055, y: stemTop.y),
-                    CGPoint(x: stemTop.x + size.width * 0.085, y: stemTop.y)
-                ]),
-                with: ink,
-                style: detailStroke
-            )
+            for quality in [0.85, 0.72, 0.58, 0.45, 0.30] {
+                if let jpeg = rendered.jpegData(compressionQuality: CGFloat(quality)),
+                   !jpeg.isEmpty, jpeg.count <= BikeProfile.maximumPhotoBytes {
+                    return jpeg
+                }
+            }
         }
+        return nil
+    }
+}
+
+private struct BikeCameraCapture: UIViewControllerRepresentable {
+    let onFinish: (UIImage?) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(onFinish: onFinish) }
+
+    func makeUIViewController(context: Context) -> UIImagePickerController {
+        let picker = UIImagePickerController()
+        picker.sourceType = .camera
+        picker.cameraCaptureMode = .photo
+        picker.allowsEditing = false
+        picker.delegate = context.coordinator
+        return picker
     }
 
-    private func drawKindDetails(
-        context: inout GraphicsContext,
-        size: CGSize,
-        rearX: CGFloat,
-        frontX: CGFloat,
-        groundY: CGFloat,
-        wheelRadius: CGFloat,
-        crank: CGPoint,
-        seatTop: CGPoint,
-        headTop: CGPoint,
-        ink: GraphicsContext.Shading,
-        detailStroke: StrokeStyle
-    ) {
-        if kind.isElectric {
-            let battery = CGRect(
-                x: crank.x - size.width * 0.035,
-                y: crank.y - size.height * 0.17,
-                width: size.width * 0.07,
-                height: size.height * 0.17
-            )
-            context.fill(Path(roundedRect: battery, cornerRadius: 5), with: ink)
-        }
-        if [.trekking, .touring, .city, .electricCityTrekking].contains(kind) {
-            let rackY = groundY - wheelRadius - size.height * 0.035
-            context.stroke(
-                line([
-                    CGPoint(x: rearX - size.width * 0.06, y: rackY),
-                    CGPoint(x: rearX + size.width * 0.14, y: rackY)
-                ]),
-                with: ink,
-                style: detailStroke
-            )
-        }
-        if kind == .city || kind == .electricCityTrekking {
-            let basket = CGRect(
-                x: headTop.x + size.width * 0.05,
-                y: headTop.y - size.height * 0.035,
-                width: size.width * 0.12,
-                height: size.height * 0.10
-            )
-            context.fill(Path(basket), with: ink)
-        }
-        if kind == .cargo || kind == .electricCargo {
-            let box = CGRect(
-                x: size.width * 0.53,
-                y: size.height * 0.39,
-                width: size.width * 0.23,
-                height: size.height * 0.18
-            )
-            context.fill(Path(roundedRect: box, cornerRadius: 5), with: ink)
-        }
-        if kind == .tandem {
-            let secondSeat = CGPoint(x: size.width * 0.57, y: size.height * 0.29)
-            context.stroke(line([crank, secondSeat]), with: ink, style: detailStroke)
-            context.stroke(
-                line([
-                    CGPoint(x: secondSeat.x - size.width * 0.06, y: secondSeat.y),
-                    CGPoint(x: secondSeat.x + size.width * 0.04, y: secondSeat.y)
-                ]),
-                with: ink,
-                style: StrokeStyle(lineWidth: detailStroke.lineWidth + 2, lineCap: .round)
-            )
-        }
-        if kind == .folding {
-            context.stroke(circle(center: CGPoint(x: size.width * 0.54, y: size.height * 0.48), radius: 5),
-                           with: ink, style: detailStroke)
-        }
-        if [.mountainFullSuspension, .enduroDownhill, .electricMountain].contains(kind) {
-            context.stroke(
-                line([
-                    CGPoint(x: size.width * 0.40, y: size.height * 0.46),
-                    CGPoint(x: size.width * 0.52, y: size.height * 0.54)
-                ]),
-                with: ink,
-                style: StrokeStyle(lineWidth: detailStroke.lineWidth + 2, lineCap: .round, dash: [5, 4])
-            )
-        }
-        if kind == .recumbent || kind == .handcycle {
-            context.stroke(
-                line([
-                    CGPoint(x: seatTop.x - size.width * 0.12, y: seatTop.y),
-                    CGPoint(x: seatTop.x + size.width * 0.08, y: seatTop.y + size.height * 0.03)
-                ]),
-                with: ink,
-                style: StrokeStyle(lineWidth: detailStroke.lineWidth + 4, lineCap: .round)
-            )
-        }
+    func updateUIViewController(_ controller: UIImagePickerController, context: Context) {
+        context.coordinator.onFinish = onFinish
     }
 
-    private func circle(center: CGPoint, radius: CGFloat) -> Path {
-        Path(ellipseIn: CGRect(
-            x: center.x - radius,
-            y: center.y - radius,
-            width: radius * 2,
-            height: radius * 2
-        ))
-    }
+    final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+        var onFinish: (UIImage?) -> Void
+        init(onFinish: @escaping (UIImage?) -> Void) { self.onFinish = onFinish }
 
-    private func line(_ points: [CGPoint]) -> Path {
-        var path = Path()
-        guard let first = points.first else { return path }
-        path.move(to: first)
-        for point in points.dropFirst() { path.addLine(to: point) }
-        return path
+        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
+            onFinish(nil)
+        }
+
+        func imagePickerController(_ picker: UIImagePickerController,
+                                   didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
+            onFinish(info[.originalImage] as? UIImage)
+        }
     }
 }
