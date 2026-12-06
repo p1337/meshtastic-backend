@@ -368,6 +368,7 @@ private struct CameraConnectionAssistant: View {
     @Environment(\.dismiss) private var dismiss
     @State private var step: CameraConnectionStep
     @State private var ownsDirect = false
+    @State private var copiedCameraPassword = false
     @State private var ownsReceiver = false
     @State private var ownsBluetoothAttempt = false
     @State private var didStart = false
@@ -420,6 +421,9 @@ private struct CameraConnectionAssistant: View {
         }
         .onDisappear { abandonIncompleteAttempts() }
         .onReceive(refresh) { _ in
+            if step == .automatic && direct.phase == .manualWiFi && direct.hasCameraSubnet {
+                direct.continueAfterManualWiFi()
+            }
             if step == .wifi && (model.listening || model.starting) && !model.isLive {
                 model.refreshAddresses()
             }
@@ -576,8 +580,18 @@ private struct CameraConnectionAssistant: View {
                     if let name = direct.networkName {
                         LabeledContent("Kamera-WLAN", value: name)
                     }
-                    Text("Öffne iPhone-Einstellungen → WLAN und wähle das Kameranetz. Komm anschließend hierher zurück. Du brauchst keine RTMP-Adresse und kein zweites Gerät.")
+                    Text("Öffne iPhone-Einstellungen → WLAN und wähle das Kameranetz. Komm anschließend hierher zurück. BikeXercise prüft die Verbindung automatisch. Keine RTMP-Adresse und kein zweites Gerät nötig.")
                         .font(.subheadline).foregroundStyle(.secondary)
+                    if let password = direct.manualPassword {
+                        Button {
+                            UIPasteboard.general.setItems([[UTType.utf8PlainText.identifier: password]],
+                                options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(90)])
+                            copiedCameraPassword = true
+                        } label: {
+                            Label(copiedCameraPassword ? "Passwort kopiert" : "Kamera-Passwort kopieren",
+                                  systemImage: copiedCameraPassword ? "checkmark" : "doc.on.doc")
+                        }.font(.subheadline)
+                    }
                     Button {
                         direct.continueAfterManualWiFi()
                     } label: {
@@ -616,7 +630,7 @@ private struct CameraConnectionAssistant: View {
                     .clipShape(RoundedRectangle(cornerRadius: 12))
                 Button("Fertig") { dismiss() }
                     .buttonStyle(RideGlassButtonStyle()).frame(maxWidth: .infinity)
-                if !remote.paired {
+                if !remote.paired && (direct.phase == .idle || direct.phase == .failed) {
                     Button {
                         changeStep(.bluetooth)
                     } label: {

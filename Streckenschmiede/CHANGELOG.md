@@ -1,5 +1,11 @@
 # BikeXercise – Changelog
 
+## Actioncam: iOS-WLAN-Rückkehr und Kopplungsstabilität
+
+- Bei fehlender Hotspot-Konfiguration im Apple-Signaturprofil bleibt die ausgelesene Kamera-SSID im Assistenten sichtbar. Das Kamerapasswort kann ausdrücklich in die lokale, nach 90 Sekunden ablaufende Zwischenablage übernommen werden; es wird nicht gespeichert. Sobald der Kameranetzzugang nach Rückkehr erkannt wird, startet die Vorschauprüfung automatisch. Bereits verbundenes Kameranetz benötigt keine weitere Systemabfrage.
+- BLE wird bei bestehender WLAN-Verbindung sofort und sonst nach der iOS-WLAN-Anforderung freigegeben, spätestens vor dem Datalink. Normaler Bluetooth-Verbindungsabbau während der WLAN-Phase wird nicht als fehlgeschlagene Kopplung interpretiert. Ein tatsächlich empfangenes H.264-Bild bleibt das einzige Erfolgskriterium.
+- Apple-HotspotConfiguration fehlt im derzeitigen Ad-Hoc-Profil; diese Capability muss vor einer vollständig automatischen WLAN-Ersteinrichtung am App-ID-Profil ergänzt werden. Hardwaretest erforderlich.
+
 ## Actioncam: direkte Ein-Klick-Verbindung zur Action 5 Pro (experimentell)
 
 - Standardbutton startet Bluetooth-Medienkopplung, automatisch bekannte oder einzige Kamera auswählen; erstmalige Freigabe am Gerät bestätigen.

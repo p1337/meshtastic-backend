@@ -134,6 +134,10 @@ final class OsmoDirectLive: NSObject, ObservableObject, CBCentralManagerDelegate
     }
     func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?) {
         guard self.peripheral === peripheral else { return }
+        if phase == .joiningWiFi || phase == .manualWiFi {
+            releaseBluetooth()
+            return
+        }
         fail("Bluetooth getrennt, bevor WLAN-Daten empfangen wurden. Kamera eingeschaltet lassen und erneut verbinden.")
     }
     func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
@@ -248,29 +252,27 @@ final class OsmoDirectLive: NSObject, ObservableObject, CBCentralManagerDelegate
         deadline?.cancel(); deadline = nil
         phase = .joiningWiFi
         status = "WLAN-Daten automatisch gelesen. iPhone mit Kamera verbinden …"
-        releaseBluetooth()
-        let config = NEHotspotConfiguration(ssid: ssid, passphrase: password, isWEP: false)
-        config.joinOnce = true
-        accessPointPassword = nil
         let token = epoch
-        // An iPhone already joined to the known camera subnet can continue
-        // directly, even when the existing signing profile does not include
-        // Hotspot Configuration. Actual DJI handshake/video still required.
-        if CameraRTMPServer.localAddresses().contains(where: {
-            $0.hasPrefix("192.168.2.") && $0 != "192.168.2.1"
-        }) {
+        // Already joined: no additional system prompt or password entry.
+        if hasCameraSubnet {
+            releaseBluetooth()
+            accessPointPassword = nil
             waitForCameraNetwork(token: token)
             return
         }
+        let config = NEHotspotConfiguration(ssid: ssid, passphrase: password, isWEP: false)
+        config.joinOnce = true
         // Unlike a persistent Bluetooth remote, the native preview needs
         // the BLE session to be fully released before starting UDP.
         NEHotspotConfigurationManager.shared.apply(config) { [weak self] error in
             DispatchQueue.main.async {
                 guard let self, self.epoch == token, self.phase == .joiningWiFi else { return }
+                self.releaseBluetooth()
                 if let error {
                     let ns = error as NSError
                     if ns.domain == NEHotspotConfigurationErrorDomain &&
                        ns.code == NEHotspotConfigurationError.alreadyAssociated.rawValue {
+                        self.accessPointPassword = nil
                         self.waitForCameraNetwork(token: token)
                         return
                     }
@@ -282,19 +284,32 @@ final class OsmoDirectLive: NSObject, ObservableObject, CBCentralManagerDelegate
                     self.deadline?.cancel(); self.deadline = nil
                 } else {
                     self.joinedByApp = ssid
+                    self.accessPointPassword = nil
                     self.waitForCameraNetwork(token: token)
                 }
             }
         }
         timeout(after: 65) { [weak self] in
             guard let self, self.phase == .joiningWiFi else { return }
+            self.releaseBluetooth()
             self.phase = .manualWiFi
             self.status = "WLAN-Bestätigung ausstehend. Bitte das Kameranetz in den iPhone-Einstellungen prüfen."
         }
     }
 
+    var hasCameraSubnet: Bool {
+        CameraRTMPServer.localAddresses().contains {
+            $0.hasPrefix("192.168.2.") && $0 != "192.168.2.1"
+        }
+    }
+
+    /// Never persisted. Explicit user action can copy the camera's password
+    /// into a local, expiring clipboard for the iOS-settings fallback.
+    var manualPassword: String? { phase == .manualWiFi ? accessPointPassword : nil }
+
     func continueAfterManualWiFi() {
         guard phase == .manualWiFi else { return }
+        releaseBluetooth()
         phase = .joiningWiFi
         status = "Kameranetz wird geprüft …"
         waitForCameraNetwork(token: epoch)
@@ -312,8 +327,8 @@ final class OsmoDirectLive: NSObject, ObservableObject, CBCentralManagerDelegate
 
     private func pollCameraNetwork(token: UUID, expires: Date) {
         guard epoch == token, phase == .joiningWiFi else { return }
-        let addresses = CameraRTMPServer.localAddresses()
-        if addresses.contains(where: { $0.hasPrefix("192.168.2.") && $0 != "192.168.2.1" }) {
+        if hasCameraSubnet {
+            accessPointPassword = nil
             startPreview(); return
         }
         if Date() >= expires {
