@@ -204,7 +204,7 @@ struct CameraFeedView: View {
             Text(remote.connectedName ?? "Kamera").font(.title2.bold())
             Label("Bluetooth verbunden", systemImage: "checkmark.circle.fill")
                 .font(.subheadline).foregroundStyle(.green)
-            Text(directWiFi.status)
+            Text(directWiFi.phase == .connected ? model.streamStatus : directWiFi.status)
                 .font(.subheadline).foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
             Button {
@@ -388,7 +388,7 @@ private struct CameraConnectionAssistant: View {
         switch step {
         case .wifi: return model.isLive
         case .bluetooth: return remote.paired
-        case .choose: return model.isLive || (remote.paired && !directWiFi.phase.busy)
+        case .choose: return model.isLive || (remote.paired && !directWiFi.phase.busy && directWiFi.phase != .connected)
         }
     }
 
@@ -421,6 +421,9 @@ private struct CameraConnectionAssistant: View {
             if !didStart { didStart = true; beginStep() }
         }
         .onDisappear { abandonIncompleteAttempts() }
+        .onChange(of: model.isLive) { _, live in
+            if live && step == .choose { dismiss() }
+        }
         .onChange(of: remote.paired) { _, paired in
             if paired && step == .choose { attemptDirectWiFi() }
         }
@@ -439,7 +442,7 @@ private struct CameraConnectionAssistant: View {
             Image(systemName: model.isLive ? "checkmark.circle.fill" : "video.fill")
                 .font(.system(size: 44)).foregroundStyle(model.isLive ? .green : .orange)
                 .frame(maxWidth: .infinity)
-            Text(model.isLive ? "Kamera einsatzbereit" : "Kamera wird verbunden")
+            Text(model.isLive ? "Kamera einsatzbereit" : directWiFi.phase == .failed ? "Bluetooth bereit · WLAN prüfen" : "Kamera wird verbunden")
                 .font(.title2.bold()).frame(maxWidth: .infinity)
             if let name = remote.connectedName {
                 Text(name).font(.headline).frame(maxWidth: .infinity)
@@ -502,12 +505,14 @@ private struct CameraConnectionAssistant: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Livebild").font(.headline)
                     Text(model.isLive ? "Videobild empfangen" :
-                         directWiFi.phase == .connected ? "Direkter Videoempfang noch nicht verfügbar" :
+                         directWiFi.phase == .connected ? model.streamStatus :
                          "Noch kein Videosignal")
                         .font(.subheadline).foregroundStyle(.secondary)
                 }
+                Spacer()
+                if directWiFi.phase == .connected && !model.isLive { ProgressView() }
             }
-            if model.isLive || (remote.paired && !directWiFi.phase.busy) {
+            if model.isLive || (remote.paired && !directWiFi.phase.busy && directWiFi.phase != .connected) {
                 Button(model.isLive ? "Fertig" : "Mit Bluetooth weiter") { dismiss() }
                     .buttonStyle(RideGlassButtonStyle())
                     .frame(maxWidth: .infinity)
@@ -517,7 +522,7 @@ private struct CameraConnectionAssistant: View {
                     remote.requestDirectWiFi()
                 }.buttonStyle(RideGlassButtonStyle())
             }
-            if directWiFi.phase == .failed || directWiFi.phase == .connected {
+            if directWiFi.phase == .failed {
                 Button("Erweiterte Verbindung (RTMP)") { changeStep(.wifi) }
                     .font(.caption).foregroundStyle(.secondary)
             }
@@ -544,8 +549,10 @@ private struct CameraConnectionAssistant: View {
     private func beginStep() {
         switch step {
         case .choose:
-            if remote.paired { attemptDirectWiFi() }
-            else { startBluetooth() }
+            if remote.paired {
+                if directWiFi.phase == .failed && remote.recording == false { remote.requestDirectWiFi() }
+                else { attemptDirectWiFi() }
+            } else { startBluetooth() }
         case .wifi: startWiFi()
         case .bluetooth: startBluetooth()
         }
