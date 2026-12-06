@@ -213,6 +213,52 @@ enum MapCameraPolicySelfTest {
             "terrain samples must stay sorted and bounded at maximum zoom")
         mapCameraExpect(IndoorTerrainSamplingPolicy.lineWidthPoints == 4.5,
             "route stroke must remain a constant screen-space width")
+        // Regressions for the old correction-limit snap on steep terrain.
+        var downhill = IndoorCameraMotionPolicy.FollowController()
+        var uphill = IndoorCameraMotionPolicy.FollowController()
+        let low = downhill.step(requestedDistance: 112, speedMps: 0,
+            railForward: 0, railLateral: 0, markerX: 0.5, markerY: 0.84,
+            cameraBehind: true, dt: dt)
+        let high = uphill.step(requestedDistance: 112, speedMps: 0,
+            railForward: 0, railLateral: 0, markerX: 0.5, markerY: 0.30,
+            cameraBehind: true, dt: dt)
+        mapCameraExpect(low.forward < high.forward,
+            "a descending low marker must move the look-at point backward, not forward")
+
+        var follow = IndoorCameraMotionPolicy.FollowController()
+        var previous = follow.step(requestedDistance: 112, speedMps: 0,
+            railForward: 28, railLateral: 12, markerX: 0.5, markerY: 0.66,
+            cameraBehind: true, dt: dt)
+        var peakDistance = previous.distance
+        for i in 0..<540 {
+            // Simulate ordinary terrain, then a long descent reaching the
+            // correction limit, missing annotation frames, and recovery.
+            let markerY: Double? = i < 60 ? 0.66 :
+                (i < 210 ? 0.96 : (i < 240 ? nil : 0.66))
+            let next = follow.step(requestedDistance: 112, speedMps: 0,
+                railForward: 28, railLateral: 12,
+                markerX: markerY == nil ? nil : 0.5, markerY: markerY,
+                cameraBehind: i < 210 || i >= 240, dt: dt)
+            mapCameraExpect(abs(log(next.distance / previous.distance)) <= 1.25 * dt + 0.000001,
+                "zoom must not jump at saturation, marker loss, or recovery")
+            mapCameraExpect(abs(next.forward - previous.forward) <= max(12, next.distance * 1.5) * dt + 0.01,
+                "longitudinal correction must never snap to zero at its limit")
+            mapCameraExpect(abs(next.lateral - previous.lateral) <= max(12, next.distance * 1.5) * dt + 0.01,
+                "lateral correction must remain continuous")
+            mapCameraExpect(abs(next.forward) <= next.distance * 0.25 + 0.000001 &&
+                abs(next.lateral) <= next.distance * 0.32 + 0.000001,
+                "the focus must stay close to the true rider")
+            peakDistance = max(peakDistance, next.distance)
+            previous = next
+        }
+        mapCameraExpect(peakDistance > 112 * 1.5, "visibility pressure must enable distance assistance")
+        mapCameraExpect(previous.distance < 140, "stable tracking must restore the manual zoom gradually")
+        var sprint = IndoorCameraMotionPolicy.FollowController()
+        let fast = sprint.step(requestedDistance: 60, speedMps: 483 / 3.6,
+            railForward: 0, railLateral: 0, markerX: 0.5, markerY: 0.66,
+            cameraBehind: true, dt: dt)
+        mapCameraExpect(fast.distance >= 483 / 3.6 * 1.25 - 0.000001,
+            "extreme demo speeds require enough room for the camera to follow")
         print("Map camera policy self-test passed")
     }
 }

@@ -572,6 +572,7 @@ struct IndoorWorldView: View {
         IndoorFlightMap(pose: flightCamera,
                         rider: riderPosition ?? current,
                         riderHeading: heading,
+                        riderSpeedMps: running ? max(0, speed / 3.6) : 0,
                         route: flightRoute,
                         routeAlong: flightRouteAlong,
                         freeRide: mode == .free && !guided,
@@ -1492,7 +1493,9 @@ struct IndoorWorldView: View {
         cameraHeading = smooth
         cameraAngularVelocity = turn.velocity
 
-        // No zoom pumping in bends. Only the user's zoom controls set distance.
+        // Keep the user's requested zoom independent of visibility assistance.
+        // IndoorFlightMap can temporarily adjust the effective distance and
+        // returns smoothly to this baseline when the rider is back in view.
         let requestedDistance = max(60, chaseDistance * 4)
         smoothedZoom += (requestedDistance - smoothedZoom) * (1 - exp(-dt / 0.85))
 

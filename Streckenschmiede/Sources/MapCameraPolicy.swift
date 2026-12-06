@@ -150,6 +150,117 @@ enum IndoorCameraMotionPolicy {
                          lateral: min(reach * 0.38, max(-reach * 0.38, l)))
     }
 
+    /// One feedback update per displayed frame. The camera target remains
+    /// close to the actual rider; hitting a correction boundary changes
+    /// the zoom assistance gradually, never resets the accumulated offset.
+    struct FollowController {
+        struct Output {
+            let distance: Double
+            let forward: Double
+            let lateral: Double
+        }
+
+        private(set) var distance: Double?
+        private(set) var forward = 0.0
+        private(set) var lateral = 0.0
+        private(set) var zoomAssist = 1.0
+        private(set) var recovery = 0.0
+        private var forwardTrim = 0.0
+        private var lateralTrim = 0.0
+        private var stableTime = 0.0
+
+        private func clamp(_ value: Double, _ lo: Double, _ hi: Double) -> Double {
+            min(hi, max(lo, value))
+        }
+
+        private func approach(_ value: Double, _ target: Double, dt: Double,
+                              timeConstant: Double, maxRate: Double) -> Double {
+            let step = (target - value) * (1 - exp(-dt / timeConstant))
+            return value + clamp(step, -maxRate * dt, maxRate * dt)
+        }
+
+        mutating func step(requestedDistance: Double, speedMps: Double,
+                           railForward: Double, railLateral: Double,
+                           markerX: Double?, markerY: Double?,
+                           cameraBehind: Bool, dt: Double) -> Output {
+            let time = clamp(dt.isFinite ? dt : 1.0 / 30, 1.0 / 120, 0.10)
+            let speed = max(0, speedMps.isFinite ? speedMps : 0)
+            let manual = clamp(requestedDistance.isFinite ? requestedDistance : 112, 60, 12_000)
+            // Extreme demo speeds need enough distance for several motion
+            // frames. Normal cycling speeds never override the user's zoom.
+            let nominal = clamp(max(manual, speed * 1.25), 60, 12_000)
+            let oldDistance = distance ?? nominal
+            let valid = markerX.map(\.isFinite) == true && markerY.map(\.isFinite) == true
+            let x = valid ? (markerX ?? 0.5) : 0.5
+            let y = valid ? (markerY ?? 0.64) : 0.64
+            let correction = valid ? IndoorCameraMotionPolicy.correctionTarget(x: x, y: y) : nil
+            let severe = !valid || !cameraBehind ||
+                x < 0.10 || x > 0.90 || y < 0.15 || y > 0.86
+
+            let beforeForward = forwardTrim
+            let beforeLateral = lateralTrim
+            if let correction {
+                // In a forward-facing camera, moving the look-at point
+                // forward makes the rider move DOWN in the viewport.
+                // A low marker therefore requires a NEGATIVE forward trim.
+                forwardTrim = clamp(forwardTrim - (y - correction.y) * 1.8 * time, -0.48, 0.48)
+                lateralTrim = clamp(lateralTrim + (x - correction.x) * 1.8 * time, -0.48, 0.48)
+                stableTime = 0
+            } else if valid && !severe {
+                stableTime += time
+                if stableTime > 0.9 && x > 0.34 && x < 0.66 && y > 0.53 && y < 0.72 {
+                    forwardTrim = approach(forwardTrim, 0, dt: time, timeConstant: 3.5, maxRate: 0.12)
+                    lateralTrim = approach(lateralTrim, 0, dt: time, timeConstant: 3.5, maxRate: 0.12)
+                }
+            } else {
+                stableTime = 0
+            }
+
+            // Do not wind up the controller against a saturated offset.
+            let saturated = correction != nil &&
+                (abs(forwardTrim) >= 0.40 || abs(lateralTrim) >= 0.40 ||
+                 (abs(forwardTrim - beforeForward) < 0.000001 && abs(forwardTrim) >= 0.47) ||
+                 (abs(lateralTrim - beforeLateral) < 0.000001 && abs(lateralTrim) >= 0.47))
+            let recoveryTarget = severe ? 1.0 : (saturated ? 0.65 : 0.0)
+            recovery = approach(recovery, recoveryTarget, dt: time,
+                                timeConstant: recoveryTarget > recovery ? 0.25 : 1.4,
+                                maxRate: 2.8)
+            if severe || saturated {
+                let target = severe ? 2.5 : 1.65
+                zoomAssist = approach(zoomAssist, max(zoomAssist, target), dt: time,
+                                      timeConstant: 0.65, maxRate: 1.35)
+            } else if stableTime > 1.25 {
+                zoomAssist = approach(zoomAssist, 1, dt: time, timeConstant: 2.4, maxRate: 0.35)
+            }
+            let desiredDistance = clamp(nominal * zoomAssist, 60, 12_000)
+            // Logarithmic distance limiting avoids a jump at ANY zoom level.
+            let logDistance = approach(log(oldDistance), log(desiredDistance), dt: time,
+                                       timeConstant: 0.42, maxRate: 1.25)
+            let newDistance = exp(logDistance)
+            distance = newDistance
+
+            // Fade the predictive camera rail toward the actual rider as
+            // visibility becomes critical. Never zero either applied offset.
+            let railWeight = 1 - recovery
+            let trimWeight = 1 - recovery * 0.72
+            let lead = newDistance * 0.065
+            let baseF = railForward.isFinite ? railForward : 0
+            let baseL = railLateral.isFinite ? railLateral : 0
+            let desiredF = clamp((baseF + lead) * railWeight +
+                                 forwardTrim * newDistance * trimWeight,
+                                 -newDistance * 0.25, newDistance * 0.25)
+            let desiredL = clamp(baseL * railWeight + lateralTrim * newDistance * trimWeight,
+                                 -newDistance * 0.32, newDistance * 0.32)
+            let offsetRate = max(12, newDistance * (0.85 + recovery * 0.65))
+            let tau = 0.35 - recovery * 0.13
+            forward = clamp(approach(forward, desiredF, dt: time, timeConstant: tau, maxRate: offsetRate),
+                            -newDistance * 0.25, newDistance * 0.25)
+            lateral = clamp(approach(lateral, desiredL, dt: time, timeConstant: tau, maxRate: offsetRate),
+                            -newDistance * 0.32, newDistance * 0.32)
+            return Output(distance: newDistance, forward: forward, lateral: lateral)
+        }
+    }
+
     static func insideViewport(x: Double, y: Double) -> Bool {
         x.isFinite && y.isFinite && x >= minimumX && x <= maximumX && y >= minimumY && y <= maximumY
     }

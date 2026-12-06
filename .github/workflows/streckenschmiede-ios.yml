@@ -149,7 +149,6 @@ jobs:
           xcrun swiftc Streckenschmiede/Sources/LocationModePolicy.swift Streckenschmiede/Tests/LocationModePolicySelfTest.swift -o "$RUNNER_TEMP/location-mode-tests"
           "$RUNNER_TEMP/location-mode-tests"
       - name: Test safe rider camera placement
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_validation }}
         run: |
           xcrun swiftc Streckenschmiede/Sources/MapCameraPolicy.swift Streckenschmiede/Tests/MapCameraPolicySelfTest.swift -o "$RUNNER_TEMP/map-camera-tests"
           "$RUNNER_TEMP/map-camera-tests"
