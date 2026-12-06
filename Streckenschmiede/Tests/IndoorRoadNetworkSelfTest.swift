@@ -106,6 +106,96 @@ enum IndoorRoadNetworkSelfTest {
                IndoorDeadEndRecovery.distance(back[2], junction) < 0.1 &&
                IndoorDeadEndRecovery.distance(back[3], onward) < 0.1,
                "recovery goes back to junction and then toward goal")
-        print("Indoor road network self-test passed")
+        // A 12 m provider-centerline offset must not erase a real junction.
+        // The connected incoming and outgoing OSM edges corroborate the match.
+        let offsetData = Data("""
+        {"elements":[
+          {"id":101,"nodes":[100,200,300],"geometry":[{"lat":47.995,"lon":9.0},{"lat":48.001,"lon":9.0},{"lat":48.020,"lon":9.0}],"tags":{"highway":"residential"}},
+          {"id":102,"nodes":[200,400],"geometry":[{"lat":48.001,"lon":9.0},{"lat":48.001,"lon":8.970}],"tags":{"highway":"cycleway"}},
+          {"id":103,"nodes":[200,500],"geometry":[{"lat":48.001,"lon":9.0},{"lat":48.001,"lon":9.030}],"tags":{"highway":"cycleway"}}
+        ]}
+        """.utf8)
+        let offsetGraph = try IndoorRoadNetwork.decode(offsetData, center: origin)
+        let shifted = [
+            CLLocationCoordinate2D(latitude: 48.0, longitude: 9.00016),
+            CLLocationCoordinate2D(latitude: 48.004, longitude: 9.00016)
+        ]
+        let shiftedJunction = offsetGraph.junctions(on: shifted, approachHeading: 0).first
+        expect(shiftedJunction?.id == 200 && shiftedJunction?.branches[.left] != nil &&
+               shiftedJunction?.branches[.right] != nil, "offset provider route retains real OSM exits")
+        expect(offsetGraph.displayRoads(around: junction).count >= 3,
+               "base map renders neighborhood independently of active route")
+        let far = CLLocationCoordinate2D(latitude: 49, longitude: 10)
+        expect(offsetGraph.displayRoads(around: far).isEmpty,
+               "no unrelated street geometry rendered")
+        // Disconnected crossing ways do not share an OSM node and therefore
+        // must never appear as an available junction.
+        let bridgeData = Data("""
+        {"elements":[
+          {"id":201,"nodes":[10,11,12],"geometry":[{"lat":48.0,"lon":9.0},{"lat":48.001,"lon":9.0},{"lat":48.004,"lon":9.0}],"tags":{"highway":"residential"}},
+          {"id":202,"nodes":[13,14,15],"geometry":[{"lat":48.001,"lon":8.97},{"lat":48.001,"lon":9.0},{"lat":48.001,"lon":9.03}],"tags":{"highway":"cycleway","bridge":"yes"}}
+        ]}
+        """.utf8)
+        let bridge = try IndoorRoadNetwork.decode(bridgeData, center: origin)
+        expect(bridge.junctions(on: [origin, CLLocationCoordinate2D(latitude: 48.004, longitude: 9)], approachHeading: 0).isEmpty,
+               "bridge crossing is not a connected turning option")
+        expect(bridge.displayRoads(around: junction).count == 2,
+               "bridge and road still appear as real neighborhood geometry")
+        // Pedestrian-only ways are cached/displayed, never promoted to
+        // bicycle-routing edges merely because they exist in the database.
+        let pedestrianData = Data("""
+        {"elements":[
+          {"id":401,"nodes":[41,42],"geometry":[{"lat":48.0,"lon":9.0},{"lat":48.001,"lon":9.0}],"tags":{"highway":"track"}},
+          {"id":402,"nodes":[42,43],"geometry":[{"lat":48.001,"lon":9.0},{"lat":48.001,"lon":9.001}],"tags":{"highway":"footway","bicycle":"no"}}
+        ]}
+        """.utf8)
+        let pedestrianGraph = try IndoorRoadNetwork.decode(pedestrianData, center: origin)
+        expect(pedestrianGraph.roadCount == 2 && pedestrianGraph.roads.count == 1,
+               "store and display footway, but do not use prohibited way in bicycle graph")
+        expect(pedestrianGraph.displayRoads(around: junction).count == 2,
+               "both field road and footpath appear in minimap")
+        // Test the durable region store with a tiny limit; no network needed.
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("BikeXercise-OSM-Test-" + UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = OSMRegionDiskStore(directory: directory, limitBytes: 120)
+        let second = CLLocationCoordinate2D(latitude: 48.02, longitude: 9)
+        let third = CLLocationCoordinate2D(latitude: 48.04, longitude: 9)
+        let dataA = Data(repeating: 1, count: 40)
+        let dataB = Data(repeating: 2, count: 40)
+        let dataC = Data(repeating: 3, count: 70)
+        let firstURL = try store.store(dataA, center: origin, radius: 600)
+        let secondURL = try store.store(dataB, center: second, radius: 600)
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 100)], ofItemAtPath: firstURL.path)
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 200)], ofItemAtPath: secondURL.path)
+        let reopened = OSMRegionDiskStore(directory: directory, limitBytes: 120)
+        expect(reopened.statistics() == OSMRegionDiskStore.Statistics(count: 2, bytes: 80),
+               "cache survives a new store instance and reports actual bytes")
+        let nearby = CLLocationCoordinate2D(latitude: 48.001, longitude: 9)
+        expect(reopened.covering(center: nearby, radius: 300).first?.url == firstURL,
+               "reuse nearby area with complete required coverage")
+        let boundary = CLLocationCoordinate2D(latitude: 48.004, longitude: 9)
+        expect(reopened.covering(center: boundary, radius: 300).isEmpty,
+               "partial coverage is not sufficient")
+        reopened.touch(firstURL)
+        _ = try reopened.store(dataC, center: third, radius: 600)
+        expect(reopened.statistics() == OSMRegionDiskStore.Statistics(count: 2, bytes: 110),
+               "LRU eviction stays within byte budget")
+        expect(FileManager.default.fileExists(atPath: firstURL.path) &&
+               !FileManager.default.fileExists(atPath: secondURL.path),
+               "least recently used region removed, recently revisited region retained")
+        let savedData = try Data(contentsOf: firstURL)
+        expect(savedData == dataA, "raw stored payload is unchanged")
+        _ = try reopened.store(Data(repeating: 4, count: 20), center: origin, radius: 600)
+        expect(reopened.statistics() == OSMRegionDiskStore.Statistics(count: 2, bytes: 90),
+               "same query area is replaced, not duplicated")
+        do {
+            _ = try reopened.store(Data(repeating: 9, count: 121), center: origin, radius: 600)
+            expect(false, "oversized region must be refused")
+        } catch { }
+        try reopened.clear()
+        expect(reopened.statistics() == OSMRegionDiskStore.Statistics(count: 0, bytes: 0),
+               "only dedicated region cache can be cleared")
+        print("Indoor road network and persistent OSM cache self-test passed")
     }
 }

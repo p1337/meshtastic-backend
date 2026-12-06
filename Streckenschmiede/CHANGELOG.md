@@ -1,5 +1,15 @@
 # BikeXercise – Changelog
 
+## Indoor-Minimap und dauerhafte lokale OSM-Datenbank
+
+- Eigenständige OSM-Umgebungskarte in der Indoor-Minimap: helle graue Straßen und Wege, tatsächliche Kreuzungspunkte, blaue Route, orange gefahrene Spur, grüne gewählte Abzweigung. Sichtbare Lade-/Fehlerzustände und Anzahl möglicher Links-/Rechtsabbiegungen.
+- Vollständige rohe Overpass-Antworten mit Wegen, OSM-Knoten, Geometrie und Zugangsregeln werden dauerhaft im eigenen lokalen Application-Support-Ordner gespeichert. 500.000.000 Bytes Obergrenze für Kartendokumente; am längsten ungenutzte Gebiete werden zuerst entfernt. Gleiches Abfragegebiet wird ersetzt, vorhandene vollständige Abdeckung wiederverwendet; benachbarte Abfragen können sich überlappen. Fünf dekodierte Graphen im Arbeitsspeicher.
+- Gemeinsamer Cache für realen und virtuellen Standort. App-Start und Bewegung im Vordergrund nutzen vorhandene GPS-Freigabe; reale Umgebung mindestens 300 m, erneute Abdeckungsprüfung nach 250 m und Zeitlimit, 600 m Downloadpuffer. Indoor lädt rollierend größere Bereiche. Fußwege, Radwege und Feldwege bleiben sichtbar, auch wenn sie nicht als Fahrrad-Abzweigung zulässig sind. Keine neue Hintergrund-Ortung.
+- Lokale Datenbank wird zuerst geprüft, danach primärer Overpass-Endpunkt und nur bei Fehler zweiter Endpunkt. Fehler werden nicht als fehlende Straßen interpretiert. Ein lokaler Gebietsabruf zur Zeit; begrenzte Abfragen und Wiederholungsintervalle. Nicht zwangsweise erneuert, offline verfügbar; Kartenalter kann sich unterscheiden.
+- Einstellungen → Kartenspeicher → Lokale OSM-Datenbank: tatsächliche gespeicherte Dokumentgröße, Gebietsanzahl, reales automatisches Speichern abschalten und ausschließlich Kartenspeicher löschen. Kein iCloud-Backup dieser Gebiete. Neue Abfragen übermitteln Kartenkoordinaten an öffentliche OSM-Dienste.
+- Robusterer Abgleich versetzter GPX-/Apple-Geometrie mit gerichteten OSM-Knoten; getrennte Brückenkreuzungen sind keine auswählbaren Abbiegungen. Bekannte Sackgassen bleiben aus der Abbiegeauswahl ausgeschlossen. Selbsttests für Wegfilter, Persistenz, Abdeckung, LRU-Limit, Ersatz, Löschung und versetzte Routen.
+- Offline verfügbar ist das gespeicherte OSM-Straßennetz, nicht automatisch Apple-Luftbilder, Look Around oder sämtliche Routingdienste. Öffentliche Overpass-Server ohne Verfügbarkeitsgarantie; für größeren Produktivbetrieb eigenen oder vertraglich abgesicherten Dienst einplanen. Reale Abnahme der Minimap und Langzeit-Speicherverhalten auf iPhone offen.
+
 ## Direkter Zugang zum Fahrrad-Navi
 
 - Neuer Ziel-Knopf in der rechten Outdoor-Steuerleiste direkt oberhalb der Musiksteuerung. Auch bei deaktiviertem Musikplayer verfügbar. Orange ohne aktive Route, grün bei aktiver Route.

@@ -50,6 +50,11 @@ struct IndoorWorldView: View {
     @State private var roadNetworkTask: Task<Void, Never>?
     @State private var roadNetworkGeneration = UUID()
     @State private var lastRoadNetworkRequest = Date.distantPast
+    @State private var roadNetworkError: String?
+    @State private var roadNetworkFailures = 0
+    @State private var minimapRoads: [[CLLocationCoordinate2D]] = []
+    @State private var minimapLastPosition: CLLocationCoordinate2D?
+    @State private var lastMinimapRefresh = Date.distantPast
     @State private var lastJunctionCheck = Date.distantPast
     @State private var lastPassedJunction: Int64?
     @State private var activeTurnJunction: Int64?
@@ -192,6 +197,9 @@ struct IndoorWorldView: View {
             VStack(alignment: .leading, spacing: 16) {
                 if mode == .free { addressSetup }
                 if points.count > 1 || (mode == .free && freeCoordinate != nil) { routePreview }
+                if mode != .video, let p = riderPosition ?? current {
+                    roadNetworkStatus(at: p, showCounts: false)
+                }
                 if mode != .free {
                     Button { importer = true } label: { Label("GPX auswählen", systemImage: "doc.badge.plus") }
                     if mode == .video { Button { videoImporter = true } label: { Label("Video auswählen", systemImage: "film") } }
@@ -549,8 +557,8 @@ struct IndoorWorldView: View {
                             if let p = riderPosition ?? current {
                                 VStack(alignment: .leading, spacing: 4) {
                                     routeHUD(at: p)
-                                        .frame(width: detourSide == nil ? min(geo.size.width * 0.30, 150) : max(90, geo.size.width - 156),
-                                               height: detourSide == nil ? 112 : 200)
+                                        .frame(width: detourSide == nil ? min(geo.size.width * 0.35, 180) : max(90, geo.size.width - 156),
+                                               height: detourSide == nil ? 136 : 200)
                                     if detourSide != nil {
                                         Text(detourLoading ? "Alternativen werden gesucht …" :
                                              detourChoices.indices.contains(detourSelection) ?
@@ -584,12 +592,13 @@ struct IndoorWorldView: View {
                                         Label("Wende", systemImage: "arrow.uturn.down")
                                             .font(.caption2.bold()).foregroundStyle(.orange)
                                     }
-                                    if localRoadNetwork != nil {
+                                    if mode != .video {
+                                        roadNetworkStatus(at: p, showCounts: true)
                                         Text("© OpenStreetMap")
                                             .font(.system(size: 8, weight: .medium))
                                             .foregroundStyle(.white.opacity(0.8))
                                     }
-                                }.padding(4).background(.black.opacity(0.72), in: RoundedRectangle(cornerRadius: 16))
+                                }.padding(5).background(.black.opacity(0.88), in: RoundedRectangle(cornerRadius: 16))
                             }
                             Spacer(minLength: 0)
                             VStack(spacing: 4) {
@@ -696,12 +705,91 @@ struct IndoorWorldView: View {
     }
 
     @State private var riddenHUD: [CLLocationCoordinate2D] = []
+    private func hasLocalOSMCoverage(at position: CLLocationCoordinate2D) -> Bool {
+        guard let network = localRoadNetwork else { return false }
+        return meterDistance(network.center, position) < network.coverageRadius - 70
+    }
+
+    /// Show loading and failure explicitly; an empty map is never presented
+    /// as proof that no turn exists.
+    @ViewBuilder private func roadNetworkStatus(at position: CLLocationCoordinate2D, showCounts: Bool) -> some View {
+        let covered = hasLocalOSMCoverage(at: position)
+        let loaded = covered
+        let left = nearbyTurns.filter { $0.branch.direction == .left }.count
+        let right = nearbyTurns.filter { $0.branch.direction == .right }.count
+        VStack(alignment: .leading, spacing: 3) {
+            if roadNetworkTask != nil && !loaded {
+                HStack(spacing: 4) {
+                    ProgressView().controlSize(.mini)
+                    Text("OSM lädt …")
+                }
+                .foregroundStyle(.white)
+            } else if loaded {
+                HStack(spacing: 4) {
+                    Circle().fill(roadNetworkError == nil ? Color.green : Color.orange)
+                        .frame(width: 6, height: 6)
+                    Text(roadNetworkError == nil ? "OSM · \(minimapRoads.count) Wege" : "OSM · letzter Abruf")
+                        .foregroundStyle(.white)
+                    if roadNetworkTask != nil { ProgressView().controlSize(.mini) }
+                }
+                if showCounts {
+                    Text("← \(left)   → \(right)")
+                        .font(.caption2.monospacedDigit().weight(.semibold))
+                        .foregroundStyle(.white)
+                        .accessibilityLabel("\(left) mögliche Links- und \(right) Rechtsabbiegungen")
+                    if left + right == 0 {
+                        Text("Keine Abzweige erkannt")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            } else {
+                Text(roadNetworkError == nil ? "OSM-Kartendaten fehlen" : "OSM nicht erreichbar")
+                    .foregroundStyle(.orange)
+            }
+            if roadNetworkError != nil || (!loaded && roadNetworkTask == nil) {
+                Button {
+                    refreshRoadNetwork(at: position, allowBeforeStart: true, retry: true)
+                } label: {
+                    Label("Erneut laden", systemImage: "arrow.clockwise")
+                        .frame(minHeight: 26)
+                }
+                .buttonStyle(RideHapticPlainButtonStyle())
+                .foregroundStyle(.orange)
+                .accessibilityHint(roadNetworkError ?? "OpenStreetMap erneut abrufen")
+            }
+        }
+        .font(.system(size: showCounts ? 10 : 12, weight: .medium))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// Update the independent OSM neighborhood layer only after moving a
+    /// few meters, not for every 30 Hz camera frame.
+    private func refreshMinimapRoads(at position: CLLocationCoordinate2D, force: Bool = false) {
+        guard let network = localRoadNetwork, hasLocalOSMCoverage(at: position) else {
+            if !minimapRoads.isEmpty { minimapRoads = [] }
+            minimapLastPosition = nil
+            return
+        }
+        let now = Date()
+        if !force {
+            guard now.timeIntervalSince(lastMinimapRefresh) >= 0.5 else { return }
+            if let last = minimapLastPosition, meterDistance(last, position) < 8 { return }
+        }
+        lastMinimapRefresh = now
+        minimapLastPosition = position
+        minimapRoads = network.displayRoads(around: position, radius: 650)
+    }
+
     private func routeHUD(at position: CLLocationCoordinate2D) -> some View {
         Canvas { context, size in
             let angle = heading * .pi / 180
             let previewExtent = detourChoices.flatMap { $0.path }.map { meterDistance(position, $0) }.max() ?? 0
             let branchLines = nearbyTurns.map { ($0.id, signalGeometry($0.branch.coordinates)) }
-            var scale = Double(size.height) * 0.60 / (detourSide == nil ? 250 : max(700, previewExtent))
+            var scale = Double(size.height) * 0.70 / (detourSide == nil ? 300 : max(700, previewExtent))
+            // The mini-map is a neighborhood map even when no active-route
+            // intersection has been matched yet.
+            scale = min(scale, Double(size.width) / 280)
             // Fit every displayed branch, not merely the route centerline.
             if detourSide == nil {
                 for p in branchLines.flatMap({ $0.1 }) {
@@ -728,17 +816,20 @@ struct IndoorWorldView: View {
                 for p in coordinates.dropFirst() { path.addLine(to: screen(p)) }
                 context.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round))
             }
-            // Real OSM roads, including neighboring streets; route is drawn on top.
-            for road in localRoadNetwork?.roads ?? [] {
-                draw(road, color: .gray.opacity(0.9), width: 2)
+            // All downloaded bicycle-filtered OSM roads are visible in
+            // light gray. They do not depend on route matching or controller input.
+            for road in minimapRoads {
+                draw(road, color: Color(white: 0.65), width: 2.2)
             }
+            for (id, line) in branchLines where id != selectedTurnID {
+                draw(line, color: Color(white: 0.82), width: 3.5)
+            }
+            // The planned and ridden route must remain legible on top of
+            // the neighborhood layer, not be overpainted by gray branches.
+            draw(futureRoad(from: position, horizon: 750), color: .blue, width: 3.6)
             if mode != .free || guided {
-                draw(Array(points.dropFirst(max(0, index - 30)).prefix(250)), color: .gray, width: 5)
-                draw([position] + Array(points.dropFirst(index + 1).prefix(250)), color: .blue, width: 3)
                 draw(Array(points.prefix(index + 1).suffix(120)) + [position], color: .orange, width: 3)
             } else {
-                for road in roadOptions { draw(road, color: .gray, width: 5) }
-                draw([position] + Array(points.dropFirst(index + 1)), color: .blue, width: 3)
                 draw(riddenHUD + [position], color: .orange, width: 3)
             }
             if detourSide != nil {
@@ -749,8 +840,13 @@ struct IndoorWorldView: View {
                     draw(detourChoices[detourSelection].path, color: .orange, width: 5)
                 }
             }
-            for (id, line) in branchLines where id != selectedTurnID {
-                draw(line, color: .gray.opacity(0.95), width: 3.2)
+            // A dot marks actual connected, selectable intersections, not
+            // every geometric crossing in the background road drawing.
+            var markedJunctions = Set<Int64>()
+            for option in nearbyTurns where markedJunctions.insert(option.junction.id).inserted {
+                let p = screen(option.junction.coordinate)
+                let rect = CGRect(x: p.x-2.5, y: p.y-2.5, width: 5, height: 5)
+                context.fill(Path(ellipseIn: rect), with: .color(Color(white: 0.88)))
             }
             if let selected = branchLines.first(where: { $0.0 == selectedTurnID }) {
                 draw(selected.1, color: .green, width: 4.5)
@@ -772,6 +868,8 @@ struct IndoorWorldView: View {
         roadNetworkGeneration = UUID()
         roadNetworkTask?.cancel(); roadNetworkTask = nil
         localRoadNetwork = nil; lastRoadNetworkRequest = .distantPast
+        roadNetworkError = nil; roadNetworkFailures = 0
+        minimapRoads = []; minimapLastPosition = nil; lastMinimapRefresh = .distantPast
         continuationGeneration = UUID()
         continuationTask?.cancel(); continuationTask = nil
         continuationPending = false; continuationDestination = nil
@@ -790,29 +888,41 @@ struct IndoorWorldView: View {
         blinkDirection = 0; blinkUntil = .distantPast
     }
 
-    private func refreshRoadNetwork(at p: CLLocationCoordinate2D, allowBeforeStart: Bool = false) {
+    private func refreshRoadNetwork(at p: CLLocationCoordinate2D,
+                                    allowBeforeStart: Bool = false,
+                                    retry: Bool = false) {
         guard (fullscreen || allowBeforeStart), mode != .video, roadNetworkTask == nil else { return }
-        // Prefetch a full circular OSM road graph, not just the current heading.
-        // Leave at least 300 m plus a speed-dependent download margin around
-        // the rider; keep the old graph until the next request has succeeded.
-        let margin = 1000 + speed / 3.6 * 20
-        let radius = min(1800, max(1400, margin + 350))
-        if let network = localRoadNetwork {
+        // Fast first load from a smaller bbox, then rolling downloads well
+        // before leaving coverage. Keep the last usable graph while loading.
+        let radius = min(1500, max(950, 850 + speed / 3.6 * 35))
+        if !retry, let network = localRoadNetwork {
             let moved = meterDistance(network.center, p)
-            let refreshAfter = max(80, min(300, network.coverageRadius - margin))
-            if moved < refreshAfter && network.coverageRadius + 100 >= radius { return }
+            let refreshAfter = max(120, min(320, network.coverageRadius - 550 - speed / 3.6 * 15))
+            if moved < refreshAfter && network.coverageRadius + 150 >= radius { return }
         }
-        guard Date().timeIntervalSince(lastRoadNetworkRequest) >= 20 else { return }
+        let cooldown: Double = retry ? 8 : (roadNetworkFailures == 0 ? 20 : min(90, 15 * pow(2, Double(min(roadNetworkFailures-1, 3)))))
+        guard Date().timeIntervalSince(lastRoadNetworkRequest) >= cooldown else { return }
         lastRoadNetworkRequest = Date()
         let generation = UUID()
         roadNetworkGeneration = generation
         roadNetworkTask = Task { @MainActor in
             defer { if roadNetworkGeneration == generation { roadNetworkTask = nil } }
-            let network = try? await IndoorRoadNetwork.fetch(around: p, radius: radius)
-            guard !Task.isCancelled, roadNetworkGeneration == generation else { return }
-            if let network { localRoadNetwork = network }
-            lastJunctionCheck = .distantPast
-            if fullscreen, let live = riderPosition ?? current { tryPendingRoadTurn(at: live) }
+            do {
+                let network = try await IndoorRoadNetwork.fetch(around: p, radius: radius)
+                guard !Task.isCancelled, roadNetworkGeneration == generation else { return }
+                localRoadNetwork = network
+                roadNetworkError = nil
+                roadNetworkFailures = 0
+                let live = riderPosition ?? current ?? p
+                refreshMinimapRoads(at: live, force: true)
+                lastJunctionCheck = .distantPast
+                if fullscreen { tryPendingRoadTurn(at: live) }
+            } catch {
+                guard !Task.isCancelled, roadNetworkGeneration == generation else { return }
+                roadNetworkFailures += 1
+                roadNetworkError = error.localizedDescription
+                refreshMinimapRoads(at: riderPosition ?? current ?? p, force: true)
+            }
         }
     }
 
@@ -1099,12 +1209,11 @@ struct IndoorWorldView: View {
     }
 
     private func tryPendingRoadTurn(at rider: CLLocationCoordinate2D) {
-        guard !routing, recoveryUntil == nil,
-              turnCompletionIndex == nil, turnCompletionDistance == nil else { return }
+        guard !routing else { return }
         let now = Date()
         guard now.timeIntervalSince(lastJunctionCheck) >= 0.30 else { return }
         lastJunctionCheck = now
-        let future = futureRoad(from: rider, horizon: 400)
+        let future = futureRoad(from: rider, horizon: 450)
         let along = flightRouteAlong
         let decisionRange = min(380, max(260, speed / 3.6 * 15))
         let network = localRoadNetwork.flatMap {
@@ -1120,7 +1229,11 @@ struct IndoorWorldView: View {
                 TurnOption(junction: junction, branch: $0)
             }
         }
+        // Update the visible neighborhood and branch list even while a
+        // previously selected turn or a recovery maneuver is being ridden.
         nearbyTurns = choices
+        guard network != nil, recoveryUntil == nil,
+              turnCompletionIndex == nil, turnCompletionDistance == nil else { return }
         if let network, let nextT = upcoming.first(where: { $0.isT }) {
             prepareJunctionBranches(nextT, network: network)
         }
@@ -2336,6 +2449,7 @@ struct IndoorWorldView: View {
         lastTick = now
         if fullscreen, mode != .video, let rider = riderPosition ?? current {
             refreshRoadNetwork(at: rider)
+            refreshMinimapRoads(at: rider)
             if let until = recoveryUntil, flightRouteAlong >= until - 0.5 {
                 recoveryUntil = nil
                 lastPassedJunction = recoveryJunctionID

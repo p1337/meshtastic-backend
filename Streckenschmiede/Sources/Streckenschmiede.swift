@@ -687,6 +687,12 @@ struct MainView: View {
     @StateObject private var sensors = SensorHub()
     @StateObject private var bikeProfiles = BikeProfileManager()
     @StateObject private var camera = CameraLiveModel()
+    @AppStorage("osmAutoCacheOutdoor") private var osmAutoCacheOutdoor = true
+    @State private var outdoorOSMTask: Task<Void, Never>?
+    @State private var lastOutdoorOSMPosition: CLLocationCoordinate2D?
+    @State private var lastOutdoorOSMAttempt = Date.distantPast
+    @State private var outdoorOSMFailures = 0
+    @State private var outdoorOSMGeneration = UUID()
     @State private var showingCameraFeed = false
     @Environment(\.scenePhase) private var scenePhase
     @State private var selectedMode: AppMode = .outdoor
@@ -841,6 +847,19 @@ struct MainView: View {
                 sensors.recordingSnapshot(at: timestamp)
             }
             ride.activateDailyTracking()
+            prefetchOutdoorOSM()
+        }
+        .onChange(of: ride.currentLocationTimestamp) { _, _ in prefetchOutdoorOSM() }
+        .onChange(of: osmAutoCacheOutdoor) { _, enabled in
+            if enabled {
+                lastOutdoorOSMPosition = nil
+                lastOutdoorOSMAttempt = .distantPast
+                prefetchOutdoorOSM()
+            } else {
+                outdoorOSMGeneration = UUID()
+                outdoorOSMTask?.cancel()
+                outdoorOSMTask = nil
+            }
         }
         .onAppear {
             sensors.onBikeConfigurationChanged = { [weak manager = bikeProfiles] id, configuration in
@@ -868,11 +887,56 @@ struct MainView: View {
             if phase == .background || phase == .inactive {
                 ride.persistNow()
             }
-            if phase == .background { camera.applicationBackgrounded() }
-            if phase == .active { camera.refreshAddresses() }
+            if phase == .background {
+                camera.applicationBackgrounded()
+                outdoorOSMGeneration = UUID()
+                outdoorOSMTask?.cancel()
+                outdoorOSMTask = nil
+            }
+            if phase == .active {
+                camera.refreshAddresses()
+                prefetchOutdoorOSM()
+            }
         }
         .tint(Color(red:1,green:0.57,blue:0))
         .preferredColorScheme(.dark)
+    }
+
+    /// Cache real surroundings from the existing authorized location feed.
+    /// No new GPS permission, continuous location manager or background
+    /// location service is created just for OSM prefetching.
+    private func prefetchOutdoorOSM() {
+        guard osmAutoCacheOutdoor, scenePhase == .active, outdoorOSMTask == nil,
+              let position = ride.currentCoordinate,
+              CLLocationCoordinate2DIsValid(position),
+              let timestamp = ride.currentLocationTimestamp,
+              abs(timestamp.timeIntervalSinceNow) <= 60,
+              let accuracy = ride.currentHorizontalAccuracy,
+              accuracy >= 0, accuracy <= 100 else { return }
+        let now = Date()
+        let cooldown: Double = outdoorOSMFailures == 0 ? 45 :
+            min(300, 60 * pow(2, Double(min(outdoorOSMFailures - 1, 3))))
+        guard now.timeIntervalSince(lastOutdoorOSMAttempt) >= cooldown else { return }
+        if let previous = lastOutdoorOSMPosition {
+            let a = CLLocation(latitude: previous.latitude, longitude: previous.longitude)
+            let b = CLLocation(latitude: position.latitude, longitude: position.longitude)
+            guard a.distance(from: b) >= 250 else { return }
+        }
+        lastOutdoorOSMAttempt = now
+        let token = UUID()
+        outdoorOSMGeneration = token
+        outdoorOSMTask = Task { @MainActor in
+            defer { if outdoorOSMGeneration == token { outdoorOSMTask = nil } }
+            do {
+                _ = try await IndoorRoadNetwork.fetch(around: position, radius: 300)
+                guard !Task.isCancelled, outdoorOSMGeneration == token else { return }
+                lastOutdoorOSMPosition = position
+                outdoorOSMFailures = 0
+            } catch {
+                guard !Task.isCancelled, outdoorOSMGeneration == token else { return }
+                outdoorOSMFailures += 1
+            }
+        }
     }
 
     private func applyDisplayAwakePolicy(
@@ -2748,6 +2812,22 @@ struct SettingsView: View {
                     subtitle: "Apple Music und Dateien/iCloud",
                     systemImage: "music.note.list"
                 ) { musicSettings }
+            }
+
+            Section("Kartenspeicher") {
+                NavigationLink {
+                    OSMCacheSettingsView()
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "map.fill")
+                            .foregroundStyle(.orange).frame(width: 28)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Lokale OSM-Datenbank").font(.headline)
+                            Text("Kartendaten behalten · maximal 500 MB")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
             }
 
             Section("App") {

@@ -81,24 +81,116 @@ struct IndoorRoadNetwork {
     let center: CLLocationCoordinate2D
     let coverageRadius: Double
     let roads: [[CLLocationCoordinate2D]]
+    /// Complete mapped highway geometry (including pedestrian-only paths).
+    /// Bicycle permissions are enforced independently by outgoing edges.
+    private let mapRoads: [[CLLocationCoordinate2D]]
     private let nodes: [Int64: CLLocationCoordinate2D]
     private let outgoing: [Int64: [Edge]]
     private let neighbors: [Int64: Set<Int64>]
+    private let exitMemo = ExitMemo()
 
-    static func fetch(around center: CLLocationCoordinate2D, radius: Double = 1200) async throws -> Self {
-        guard CLLocationCoordinate2DIsValid(center) else { throw URLError(.badURL) }
-        var components = URLComponents(string: "https://overpass-api.de/api/interpreter")!
-        let safeRadius = Int(min(1800, max(800, radius)))
-        let q = "[out:json][timeout:12];way(around:\(safeRadius),\(center.latitude),\(center.longitude))[\"highway\"][\"highway\"!~\"^(motorway|motorway_link|construction|proposed|steps|platform|corridor)$\"];out geom;"
-        components.queryItems = [URLQueryItem(name: "data", value: q)]
-        guard let url = components.url else { throw URLError(.badURL) }
-        var request = URLRequest(url: url)
-        request.timeoutInterval = 18
-        request.setValue("Streckenschmiede-iOS/2", forHTTPHeaderField: "User-Agent")
-        let (data, response) = try await URLSession.shared.data(for: request)
-        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode),
-              data.count <= 12_000_000 else { throw URLError(.badServerResponse) }
-        return try decode(data, center: center, radius: Double(safeRadius))
+    private struct ExitKey: Hashable {
+        let junction: Int64
+        let entry: Int64
+    }
+
+    /// The graph is immutable for a download. Memoizing this bounded search
+    /// keeps the 30 Hz renderer independent of repeated dead-end checks.
+    private final class ExitMemo {
+        private let lock = NSLock()
+        private var values: [ExitKey: Bool] = [:]
+        func value(_ key: ExitKey) -> Bool? {
+            lock.lock(); defer { lock.unlock() }
+            return values[key]
+        }
+        func store(_ value: Bool, for key: ExitKey) {
+            lock.lock(); defer { lock.unlock() }
+            if values.count >= 16000 { values.removeAll(keepingCapacity: true) }
+            values[key] = value
+        }
+    }
+
+    var roadCount: Int { mapRoads.count }
+
+    /// A base-map subset for the minimap, NOT a restriction to the active
+    /// route. Preserve connected geometry and retain long edges that cross
+    /// the display extent even if both endpoints lie outside it.
+    func displayRoads(around position: CLLocationCoordinate2D,
+                      radius: Double = 650) -> [[CLLocationCoordinate2D]] {
+        let r = max(100, min(900, radius))
+        var result: [[CLLocationCoordinate2D]] = []
+        for line in mapRoads where line.count > 1 {
+            var visible: [CLLocationCoordinate2D] = []
+            for (a,b) in zip(line, line.dropFirst()) {
+                let x = local(a, relativeTo: position)
+                let y = local(b, relativeTo: position)
+                let intersects = min(x.0,y.0) <= r && max(x.0,y.0) >= -r &&
+                    min(x.1,y.1) <= r && max(x.1,y.1) >= -r
+                if intersects {
+                    if visible.isEmpty { visible.append(a) }
+                    visible.append(b)
+                } else if !visible.isEmpty {
+                    if visible.count > 1 { result.append(visible) }
+                    visible.removeAll(keepingCapacity: true)
+                }
+            }
+            if visible.count > 1 { result.append(visible) }
+        }
+        return result
+    }
+
+    /// First use the shared persistent OSM database. The requested radius
+    /// represents the required coverage, not the size of the network query.
+    static func fetch(around center: CLLocationCoordinate2D, radius: Double = 1000) async throws -> Self {
+        guard CLLocationCoordinate2DIsValid(center), radius.isFinite else { throw URLError(.badURL) }
+        return try await IndoorRoadGraphCache.shared.load(center: center, radius: min(1500, max(300, radius)))
+    }
+
+    /// Cache every highway way (including paths and tracks that are NOT
+    /// legal bicycle roads). Download a margin for the next part of the ride.
+    fileprivate static func download(center: CLLocationCoordinate2D, radius: Double) async throws -> (graph: Self, data: Data) {
+        let safeRadius = Int(min(1850, max(600, radius.rounded(.up))))
+        let dLat = Double(safeRadius) / 111_320
+        let dLon = Double(safeRadius) / (111_320 * max(0.01, cos(center.latitude * .pi / 180)))
+        let south = max(-90, center.latitude - dLat)
+        let north = min(90, center.latitude + dLat)
+        let west = center.longitude - dLon
+        let east = center.longitude + dLon
+        let scope: String
+        if west >= -180, east <= 180 {
+            scope = "(\(south),\(west),\(north),\(east))"
+        } else {
+            scope = "(around:\(safeRadius),\(center.latitude),\(center.longitude))"
+        }
+        let query = "[out:json][timeout:12];way\(scope)[\"highway\"];out body geom qt;"
+        let endpoints = ["https://overpass-api.de/api/interpreter",
+                         "https://overpass.private.coffee/api/interpreter"]
+        var lastError: Error = URLError(.cannotConnectToHost)
+        for endpoint in endpoints {
+            try Task.checkCancellation()
+            do {
+                guard var components = URLComponents(string: endpoint) else { throw URLError(.badURL) }
+                components.queryItems = [URLQueryItem(name: "data", value: query)]
+                guard let url = components.url else { throw URLError(.badURL) }
+                var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 18)
+                request.setValue("BikeXercise-iOS/2 (https://github.com/p1337/meshtastic-backend)", forHTTPHeaderField: "User-Agent")
+                request.setValue("application/json", forHTTPHeaderField: "Accept")
+                let (data, response) = try await URLSession.shared.data(for: request)
+                try Task.checkCancellation()
+                guard let http = response as? HTTPURLResponse,
+                      (200...299).contains(http.statusCode), data.count <= OSMRegionDiskStore.maximumRegionBytes else {
+                    throw URLError(.badServerResponse)
+                }
+                let graph = try decode(data, center: center, radius: Double(safeRadius))
+                // No road geometry is a genuine empty response, not an
+                // invented alternative. Keep valid empty regions in cache too.
+                return (graph, data)
+            } catch {
+                try Task.checkCancellation()
+                lastError = error
+            }
+        }
+        throw lastError
     }
 
     static func decode(_ data: Data, center: CLLocationCoordinate2D, radius: Double = 1200) throws -> Self {
@@ -108,21 +200,29 @@ struct IndoorRoadNetwork {
         var outgoing: [Int64: [Edge]] = [:]
         var neighbors: [Int64: Set<Int64>] = [:]
         var roads: [[CLLocationCoordinate2D]] = []
+        var mapRoads: [[CLLocationCoordinate2D]] = []
         let allowed: Set<String> = ["yes", "designated", "permissive", "official"]
         let excluded: Set<String> = ["motorway", "motorway_link", "trunk", "trunk_link", "steps", "construction", "proposed", "planned", "abandoned", "raceway", "platform", "corridor", "elevator", "bus_guideway"]
         for way in response.elements {
-            guard let tags = way.tags, let highway = tags["highway"], !excluded.contains(highway),
-                  tags["area"] != "yes", tags["motorroad"] != "yes",
+            guard let tags = way.tags, let highway = tags["highway"],
                   let ids = way.nodes, let geometry = way.geometry,
                   ids.count == geometry.count, ids.count > 1 else { continue }
+            let line = geometry.map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) }
+            guard line.allSatisfy({ CLLocationCoordinate2DIsValid($0) }) else { continue }
+            // Keep the entire raw response on disk. Display real pedestrian
+            // and farm paths even when they are not legal bicycle exits.
+            if !["construction", "proposed", "planned", "abandoned"].contains(highway),
+               tags["area"] != "yes" {
+                mapRoads.append(line)
+            }
+            guard !excluded.contains(highway), tags["area"] != "yes",
+                  tags["motorroad"] != "yes" else { continue }
             let bicycle = tags["bicycle"] ?? ""
             let explicitBike = allowed.contains(bicycle)
             if ["no", "private", "dismount", "use_sidepath"].contains(bicycle) { continue }
             if ["no", "private", "customers", "delivery"].contains(tags["access"] ?? "") && !explicitBike { continue }
             if ["footway", "pedestrian", "bridleway"].contains(highway) && !explicitBike { continue }
             if tags["service"] == "driveway" || tags["service"] == "parking_aisle" { continue }
-            let line = geometry.map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) }
-            guard line.allSatisfy({ CLLocationCoordinate2DIsValid($0) }) else { continue }
             roads.append(line)
             let oneWay = tags["oneway:bicycle"] ?? tags["oneway"] ?? (tags["junction"] == "roundabout" ? "yes" : "no")
             let forward = oneWay != "-1"
@@ -137,7 +237,7 @@ struct IndoorRoadNetwork {
                 if reverse { outgoing[b, default: []].append(Edge(to: a, way: way.id)) }
             }
         }
-        return Self(center: center, coverageRadius: radius, roads: roads, nodes: nodes, outgoing: outgoing, neighbors: neighbors)
+        return Self(center: center, coverageRadius: radius, roads: roads, mapRoads: mapRoads, nodes: nodes, outgoing: outgoing, neighbors: neighbors)
     }
 
     private func local(_ p: CLLocationCoordinate2D, relativeTo origin: CLLocationCoordinate2D) -> (Double, Double) {
@@ -148,6 +248,17 @@ struct IndoorRoadNetwork {
         let q = local(b, relativeTo: a)
         return hypot(q.0, q.1)
     }
+    private func distanceToSegment(_ p: CLLocationCoordinate2D,
+                                   _ a: CLLocationCoordinate2D,
+                                   _ b: CLLocationCoordinate2D) -> Double {
+        let q = local(p, relativeTo: a)
+        let v = local(b, relativeTo: a)
+        let sq = v.0 * v.0 + v.1 * v.1
+        guard sq > 0.01 else { return hypot(q.0, q.1) }
+        let t = min(1, max(0, (q.0 * v.0 + q.1 * v.1) / sq))
+        return hypot(q.0 - t * v.0, q.1 - t * v.1)
+    }
+
     private func bearing(_ a: CLLocationCoordinate2D, _ b: CLLocationCoordinate2D) -> Double {
         let q = local(b, relativeTo: a)
         return atan2(q.0, q.1) * 180 / .pi
@@ -160,6 +271,14 @@ struct IndoorRoadNetwork {
     /// edges without revisiting the entrance. Incomplete graph coverage is
     /// treated conservatively; the ride controller has a return fallback.
     private func leadsBeyondEntrance(from junction: Int64, first: Edge) -> Bool {
+        let key = ExitKey(junction: junction, entry: first.to)
+        if let result = exitMemo.value(key) { return result }
+        let result = searchBeyondEntrance(from: junction, first: first)
+        exitMemo.store(result, for: key)
+        return result
+    }
+
+    private func searchBeyondEntrance(from junction: Int64, first: Edge) -> Bool {
         let otherExits = (neighbors[junction] ?? []).subtracting([first.to])
         let boundary = max(100, coverageRadius - 120)
         var visited: Set<Int64> = [junction, first.to]
@@ -265,7 +384,10 @@ struct IndoorRoadNetwork {
                 let t = min(1, max(0, (q.0 * v.0 + q.1 * v.1) / (length * length)))
                 let error = hypot(q.0 - t * v.0, q.1 - t * v.1)
                 let ahead = along + t * length
-                guard error <= 7, ahead <= maximumAhead else { continue }
+                // Providers and GPX tracks need not use the exact OSM
+                // centerline. A relaxed projection requires topological and
+                // directional corroboration below; proximity alone is not enough.
+                guard error <= 18, ahead <= maximumAhead else { continue }
                 if let old = positions[id], old.error < error - 0.05 ||
                     (abs(old.error - error) <= 0.05 && old.ahead <= ahead) { continue }
                 positions[id] = (ahead, error)
@@ -276,20 +398,40 @@ struct IndoorRoadNetwork {
         for (id, position) in positions.sorted(by: { $0.value.ahead < $1.value.ahead }) {
             guard let junction = nodes[id] else { continue }
             let ahead = position.ahead
-            let before = point(at: ahead - 12)
+            let before = point(at: ahead - 15)
+            let matched = point(at: ahead)
             let after = point(at: ahead + 15)
-            let approach = ahead >= 5 && distance(before, junction) >= 3 ?
-                bearing(before, junction) : approachHeading
-            // Check the actual incident edge leading into the junction.
+            // Measure the actual route tangent, not the diagonal from an
+            // offset Apple/GPX point to the OSM intersection.
+            let approach = ahead >= 5 && distance(before, matched) >= 3 ?
+                bearing(before, matched) : approachHeading
+            let hasAfter = (distances.last ?? 0) > ahead + 4 && distance(matched, after) > 3
+            // Require a genuine directed incoming OSM edge. This excludes
+            // most apparent intersections at disconnected bridges.
             let connectedApproach = (neighbors[id] ?? []).contains { neighbor in
-                guard let p = nodes[neighbor], distance(junction, p) > 0.3 else { return false }
+                guard let p = nodes[neighbor], distance(junction, p) > 0.3,
+                      (outgoing[neighbor] ?? []).contains(where: { $0.to == id }) else { return false }
                 let reverse = abs(delta(bearing(junction, p), approach + 180))
-                return reverse <= 55 && (ahead < 5 ||
-                    distance(before, p) <= distance(before, junction) + distance(junction, p))
+                guard reverse <= 65 else { return false }
+                if position.error <= 7 { return true }
+                return ahead >= 5 && distanceToSegment(before, p, junction) <= 23 &&
+                    abs(delta(bearing(p, junction), approach)) <= 40
             }
             guard connectedApproach else { continue }
-            let planned = (distances.last ?? 0) > ahead + 4 && distance(junction, after) > 3 ?
-                IndoorTurnDirection.classify(delta(approach, bearing(junction, after))) : nil
+            if position.error > 7 {
+                // For an offset match also corroborate the route's outgoing
+                // tangent on the same connected junction. No invented turn
+                // when the adjacent street has no mapped connection.
+                guard hasAfter else { continue }
+                let departure = bearing(matched, after)
+                let matchesDeparture = (outgoing[id] ?? []).contains { edge in
+                    guard let p = nodes[edge.to], distance(junction, p) > 0.3 else { return false }
+                    return abs(delta(bearing(junction,p), departure)) <= 45 &&
+                        distanceToSegment(after, junction, p) <= 23
+                }
+                guard matchesDeparture else { continue }
+            }
+            let planned = hasAfter ? IndoorTurnDirection.classify(delta(approach, bearing(matched, after))) : nil
             var candidates: [(edge: Edge, direction: IndoorTurnDirection, error: Double)] = []
             for edge in outgoing[id] ?? [] {
                 guard let endpoint = nodes[edge.to], distance(junction, endpoint) >= 0.3 else { continue }
@@ -365,7 +507,9 @@ struct IndoorRoadNetwork {
     func forwardPath(from start: CLLocationCoordinate2D, heading: Double,
                      length: Double = 1_000) -> [CLLocationCoordinate2D]? {
         var best: (node: Int64, edge: Edge, snap: CLLocationCoordinate2D, score: Double)?
-        for (id, a) in nodes where distance(start, a) < 180 {
+        // A long OSM way can have both vertices far from the virtual
+        // rider. Evaluate its segment instead of requiring a nearby vertex.
+        for (id, a) in nodes {
             for edge in outgoing[id] ?? [] {
                 guard let b = nodes[edge.to] else { continue }
                 let v = local(b, relativeTo: a)
@@ -427,5 +571,236 @@ enum IndoorDeadEndRecovery {
             }
         }
         return result
+    }
+}
+
+
+/// A bounded, durable on-device database of raw OSM region documents.
+/// The filename contains only the indexed query area; last access is the
+/// filesystem modification timestamp. No separate unbounded manifest.
+/// The 500 MB budget uses actual stored document byte sizes, not estimates.
+struct OSMRegionDiskStore {
+    static let maximumBytes = 500_000_000
+    static let maximumRegionBytes = 12_000_000
+
+    struct Entry {
+        let url: URL
+        let center: CLLocationCoordinate2D
+        let radius: Double
+        let bytes: Int
+        let lastUsed: Date
+    }
+
+    struct Statistics: Equatable {
+        let count: Int
+        let bytes: Int
+    }
+
+    let directory: URL
+    var limitBytes: Int = Self.maximumBytes
+
+    static func standard() -> Self {
+        let parent = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? FileManager.default.temporaryDirectory
+        return Self(directory: parent.appendingPathComponent("BikeXercise/OSMRegions-v2", isDirectory: true))
+    }
+
+    private func prepare() throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        var folder = directory
+        var resources = URLResourceValues()
+        resources.isExcludedFromBackup = true
+        // Some simulator/macOS filesystems do not support this resource key.
+        try? folder.setResourceValues(resources)
+    }
+
+    static func covers(center: CLLocationCoordinate2D, radius: Double,
+                       requested: CLLocationCoordinate2D, requiredRadius: Double) -> Bool {
+        let distance = CLLocation(latitude: center.latitude, longitude: center.longitude)
+            .distance(from: CLLocation(latitude: requested.latitude, longitude: requested.longitude))
+        return distance + requiredRadius <= radius - 5
+    }
+
+    private func fileURL(center: CLLocationCoordinate2D, radius: Double) -> URL {
+        let lat = Int((center.latitude * 1_000_000).rounded())
+        let lon = Int((center.longitude * 1_000_000).rounded())
+        return directory.appendingPathComponent("osm-v2_\(lat)_\(lon)_\(Int(radius)).json")
+    }
+
+    func entries() -> [Entry] {
+        let keys: Set<URLResourceKey> = [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey, .contentModificationDateKey]
+        guard let urls = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: Array(keys), options: [.skipsHiddenFiles]) else { return [] }
+        return urls.compactMap { url in
+            guard url.pathExtension == "json",
+                  let values = try? url.resourceValues(forKeys: keys),
+                  values.isRegularFile == true, values.isSymbolicLink != true,
+                  let bytes = values.fileSize, bytes > 0 else { return nil }
+            let parts = url.deletingPathExtension().lastPathComponent.split(separator: "_")
+            guard parts.count == 4, parts[0] == "osm-v2",
+                  let lat = Int(parts[1]), let lon = Int(parts[2]),
+                  let radius = Int(parts[3]), (300...1850).contains(radius) else { return nil }
+            let coordinate = CLLocationCoordinate2D(latitude: Double(lat) / 1_000_000, longitude: Double(lon) / 1_000_000)
+            guard CLLocationCoordinate2DIsValid(coordinate) else { return nil }
+            return Entry(url: url, center: coordinate, radius: Double(radius), bytes: bytes,
+                         lastUsed: values.contentModificationDate ?? .distantPast)
+        }
+    }
+
+    func covering(center: CLLocationCoordinate2D, radius: Double) -> [Entry] {
+        entries().filter {
+            Self.covers(center: $0.center, radius: $0.radius, requested: center, requiredRadius: radius)
+        }.sorted { a, b in
+            if a.lastUsed != b.lastUsed { return a.lastUsed > b.lastUsed }
+            return a.bytes < b.bytes
+        }
+    }
+
+    func touch(_ url: URL) {
+        try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: url.path)
+    }
+
+    func statistics() -> Statistics {
+        let all = entries()
+        return Statistics(count: all.count, bytes: all.reduce(0) { $0 + $1.bytes })
+    }
+
+    @discardableResult
+    func store(_ data: Data, center: CLLocationCoordinate2D, radius: Double) throws -> URL {
+        guard !data.isEmpty, data.count <= min(limitBytes, Self.maximumRegionBytes),
+              CLLocationCoordinate2DIsValid(center), radius.isFinite, (300...1850).contains(radius) else {
+            throw URLError(.dataLengthExceedsMaximum)
+        }
+        try prepare()
+        let url = fileURL(center: center, radius: radius)
+        let existing = entries().filter { $0.url != url }
+        var used = existing.reduce(0) { $0 + $1.bytes }
+        // Least-recently-used eviction: preserve regularly visited areas.
+        for entry in existing.sorted(by: { $0.lastUsed < $1.lastUsed }) {
+            if used + data.count <= limitBytes { break }
+            try FileManager.default.removeItem(at: entry.url)
+            used -= entry.bytes
+        }
+        guard used + data.count <= limitBytes else { throw URLError(.dataLengthExceedsMaximum) }
+        try data.write(to: url, options: .atomic)
+        touch(url)
+        return url
+    }
+
+    func remove(_ entry: Entry) { try? FileManager.default.removeItem(at: entry.url) }
+
+    func clear() throws {
+        // Only this app's dedicated cache directory, never ride/media data.
+        if FileManager.default.fileExists(atPath: directory.path) {
+            try FileManager.default.removeItem(at: directory)
+        }
+    }
+}
+
+/// Single shared actor serializes disk access and overlapping outdoor/indoor
+/// fetches. Old cached areas remain usable without an internet connection.
+actor IndoorRoadGraphCache {
+    static let shared = IndoorRoadGraphCache()
+    private let disk = OSMRegionDiskStore.standard()
+    private struct MemoryEntry {
+        let graph: IndoorRoadNetwork
+        let url: URL?
+    }
+    private struct Flight {
+        let id: UUID
+        let task: Task<(graph: IndoorRoadNetwork, data: Data), Error>
+    }
+    private var memory: [MemoryEntry] = []
+    private var inFlight: Flight?
+    private var generation = UUID()
+
+    func statistics() -> OSMRegionDiskStore.Statistics { disk.statistics() }
+
+    func clear() throws {
+        generation = UUID()
+        inFlight?.task.cancel()
+        inFlight = nil
+        memory.removeAll()
+        try disk.clear()
+    }
+
+    private func covers(_ graph: IndoorRoadNetwork, _ center: CLLocationCoordinate2D, _ radius: Double) -> Bool {
+        OSMRegionDiskStore.covers(center: graph.center, radius: graph.coverageRadius,
+                                  requested: center, requiredRadius: radius)
+    }
+
+    private func cached(center: CLLocationCoordinate2D, radius: Double) -> IndoorRoadNetwork? {
+        if let index = memory.firstIndex(where: { covers($0.graph, center, radius) }) {
+            let item = memory.remove(at: index)
+            memory.insert(item, at: 0)
+            if let url = item.url { disk.touch(url) }
+            return item.graph
+        }
+        for entry in disk.covering(center: center, radius: radius) {
+            do {
+                guard entry.bytes <= OSMRegionDiskStore.maximumRegionBytes else {
+                    disk.remove(entry); continue
+                }
+                let graph = try IndoorRoadNetwork.decode(Data(contentsOf: entry.url), center: entry.center, radius: entry.radius)
+                disk.touch(entry.url)
+                remember(graph, url: entry.url)
+                return graph
+            } catch {
+                disk.remove(entry)
+            }
+        }
+        return nil
+    }
+
+    private func remember(_ graph: IndoorRoadNetwork, url: URL?) {
+        memory.removeAll { $0.url != nil && $0.url == url }
+        memory.insert(MemoryEntry(graph: graph, url: url), at: 0)
+        if memory.count > 5 { memory.removeLast(memory.count - 5) }
+    }
+
+    private func finish(_ flight: Flight, result: (graph: IndoorRoadNetwork, data: Data)) {
+        guard inFlight?.id == flight.id else { return }
+        inFlight = nil
+        let graph = result.graph
+        // A storage error must not discard a usable network in this ride.
+        let url = try? disk.store(result.data, center: graph.center, radius: graph.coverageRadius)
+        remember(graph, url: url)
+    }
+
+    func load(center: CLLocationCoordinate2D, radius: Double) async throws -> IndoorRoadNetwork {
+        try Task.checkCancellation()
+        if let graph = cached(center: center, radius: radius) { return graph }
+        let currentGeneration = generation
+        if let existing = inFlight {
+            do {
+                let result = try await existing.task.value
+                guard generation == currentGeneration else { throw CancellationError() }
+                finish(existing, result: result)
+                try Task.checkCancellation()
+                if covers(result.graph, center, radius) { return result.graph }
+            } catch {
+                if inFlight?.id == existing.id { inFlight = nil }
+                try Task.checkCancellation()
+                guard generation == currentGeneration else { throw CancellationError() }
+                // Failed request for an unrelated location: this caller can
+                // attempt its own area, but no concurrent requests are sent.
+            }
+            return try await load(center: center, radius: radius)
+        }
+        // 300 m outdoor request downloads a 600 m buffer; training requests
+        // get 300 m extra so the next refresh often hits the same disk entry.
+        let fetchRadius = min(1850, max(600, radius + 300))
+        let task = Task { try await IndoorRoadNetwork.download(center: center, radius: fetchRadius) }
+        let flight = Flight(id: UUID(), task: task)
+        inFlight = flight
+        do {
+            let result = try await task.value
+            guard generation == currentGeneration else { throw CancellationError() }
+            finish(flight, result: result)
+            try Task.checkCancellation()
+            return result.graph
+        } catch {
+            if inFlight?.id == flight.id { inFlight = nil }
+            throw error
+        }
     }
 }
