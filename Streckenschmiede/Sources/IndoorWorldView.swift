@@ -101,6 +101,7 @@ struct IndoorWorldView: View {
     }
     @State private var nearbyTurns: [TurnOption] = []
     @State private var selectedTurnID: IndoorTurnChoiceID?
+    @State private var straightRequested = false
     @State private var branchRecovery: BranchRecovery?
     @State private var rejectedBranches: [RejectedBranch] = []
     @State private var recoveryUntil: Double?
@@ -699,7 +700,20 @@ struct IndoorWorldView: View {
         Canvas { context, size in
             let angle = heading * .pi / 180
             let previewExtent = detourChoices.flatMap { $0.path }.map { meterDistance(position, $0) }.max() ?? 0
-            let scale = Double(size.height) * 0.60 / (detourSide == nil ? 250 : max(700, previewExtent))
+            let branchLines = nearbyTurns.map { ($0.id, signalGeometry($0.branch.coordinates)) }
+            var scale = Double(size.height) * 0.60 / (detourSide == nil ? 250 : max(700, previewExtent))
+            // Fit every displayed branch, not merely the route centerline.
+            if detourSide == nil {
+                for p in branchLines.flatMap({ $0.1 }) {
+                    let east = (p.longitude - position.longitude) * 111320 * cos(position.latitude * .pi / 180)
+                    let north = (p.latitude - position.latitude) * 111320
+                    let x = east * cos(angle) - north * sin(angle)
+                    let y = east * sin(angle) + north * cos(angle)
+                    if abs(x) > 1 { scale = min(scale, max(1, Double(size.width) / 2 - 7) / abs(x)) }
+                    if y > 1 { scale = min(scale, max(1, Double(size.height) * 0.72 - 7) / y) }
+                    if y < -1 { scale = min(scale, max(1, Double(size.height) * 0.28 - 7) / -y) }
+                }
+            }
             func screen(_ p: CLLocationCoordinate2D) -> CGPoint {
                 let east = (p.longitude - position.longitude) * 111320 * cos(position.latitude * .pi / 180)
                 let north = (p.latitude - position.latitude) * 111320
@@ -735,11 +749,11 @@ struct IndoorWorldView: View {
                     draw(detourChoices[detourSelection].path, color: .orange, width: 5)
                 }
             }
-            for option in nearbyTurns where option.id != selectedTurnID {
-                draw(signalGeometry(option.branch.coordinates), color: .gray.opacity(0.95), width: 3.2)
+            for (id, line) in branchLines where id != selectedTurnID {
+                draw(line, color: .gray.opacity(0.95), width: 3.2)
             }
-            if let selected = nearbyTurns.first(where: { $0.id == selectedTurnID }) {
-                draw(signalGeometry(selected.branch.coordinates), color: .green, width: 4.5)
+            if let selected = branchLines.first(where: { $0.0 == selectedTurnID }) {
+                draw(selected.1, color: .green, width: 4.5)
             }
             for branch in signalPaths {
                 draw(branch, color: .green.opacity(IndoorTurnDirection.blinkOpacity()), width: 3)
@@ -762,7 +776,7 @@ struct IndoorWorldView: View {
         continuationTask?.cancel(); continuationTask = nil
         continuationPending = false; continuationDestination = nil
         branchRecovery = nil; rejectedBranches = []
-        nearbyTurns = []; selectedTurnID = nil
+        nearbyTurns = []; selectedTurnID = nil; straightRequested = false
         recoveryUntil = nil; recoveryJunctionID = nil
         lastRecoveryAttempt = .distantPast
         lastContinuationAttempt = .distantPast
@@ -931,7 +945,7 @@ struct IndoorWorldView: View {
         if let activeTurnJunction { lastPassedJunction = activeTurnJunction }
         activeTurnJunction = nil; activeTurnDistance = nil
         pendingTurn = nil; turnCompletionIndex = nil
-        selectedTurnID = nil
+        selectedTurnID = nil; straightRequested = false
         turnCompletionDistance = nil; turnHoldDistance = nil
         turnReferenceHeading = nil
         junctionWarning = false; signalPaths = []
@@ -948,10 +962,13 @@ struct IndoorWorldView: View {
         guard turnCompletionDistance == nil, turnCompletionIndex == nil else { return }
         if IndoorTurnSelection.shouldCancel(current: previous, input: input) {
             clearTurnSignal()
-            message = "Abbiegung abgebrochen – Route wird fortgesetzt."
+            straightRequested = true
+            message = "Abbiegung abgebrochen – geradeaus, wenn möglich."
             lastJunctionCheck = .distantPast
+            if let p = riderPosition ?? current { tryPendingRoadTurn(at: p) }
             return
         }
+        straightRequested = false
         pendingTurn = input.command
         wantsWideTurn = false
         turnHoldDistance = nil
@@ -1109,6 +1126,27 @@ struct IndoorWorldView: View {
         }
 
         let decisionDistance = max(4, speed / 3.6 * 0.6)
+        if straightRequested {
+            if let junction = upcoming.first {
+                let straight = junction.allBranches.first { $0.direction == .straight && !isRejected($0) }
+                if let straight { signalPaths = [signalGeometry(straight.coordinates)] }
+                else { signalPaths = [] }
+                guard junction.distanceAhead <= decisionDistance else { return }
+                straightRequested = false
+                if let straight, junction.planned != .straight {
+                    pendingTurn = 0
+                    blinkDirection = 0
+                    let branch = network?.bufferedBranch(at: junction, branch: straight,
+                        length: hasRideDestination ? 260 : 1150) ?? straight
+                    if commitRoadBranch(branch, junctionID: junction.id, from: rider) { return }
+                    clearTurnSignal()
+                }
+                lastPassedJunction = junction.id
+                signalPaths = []
+                return
+            }
+            if let total = routeDistances.last, total - along < 12 { straightRequested = false }
+        }
         if let side = pendingTurn {
             let desired = IndoorTurnDirection(command: side)
             junctionWarning = false
@@ -1122,6 +1160,21 @@ struct IndoorWorldView: View {
             if let selected = matching.first(where: { $0.id == selectedTurnID }) {
                 signalPaths = [signalGeometry(selected.branch.coordinates)]
                 guard selected.branch.distanceAhead <= decisionDistance else { return }
+                // If this exact exit is already on the active route, do not
+                // replace a valid forward route with a provisional detour.
+                if let total = routeDistances.last,
+                   let after = coordinateAtDistance(min(total, along + selected.branch.distanceAhead + 8)),
+                   selected.branch.coordinates.count > 1,
+                   meterDistance(after, selected.branch.junction) >= 3,
+                   abs(signedHeadingChange(bearing(selected.branch.junction, after),
+                       bearing(selected.branch.junction, selected.branch.coordinates[1]))) < 20,
+                   sampledRoad(selected.branch.coordinates, spacing: 3).contains(where: { meterDistance($0, after) < 4 }) {
+                    activeTurnJunction = selected.junction.id
+                    activeTurnDistance = along + selected.branch.distanceAhead
+                    turnCompletionDistance = along + selected.branch.distanceAhead + 8
+                    selectedTurnID = nil
+                    return
+                }
                 let branch = network?.bufferedBranch(at: selected.junction,
                     branch: selected.branch, length: hasRideDestination ? 260 : 1150) ?? selected.branch
                 if commitRoadBranch(branch, junctionID: selected.junction.id, from: rider) {
@@ -2241,6 +2294,14 @@ struct IndoorWorldView: View {
                     }
                 }
             }
+        }
+        if junctionIndex == nil {
+            // Even when the original route could not be matched to this
+            // buffer, keep riding on verified geometry and retry the unchanged
+            // destination from a known earlier road point.
+            var fallback = points.count - 2
+            while fallback > 0 && total - routeDistances[fallback] < 180 { fallback -= 1 }
+            junctionIndex = fallback
         }
         guard let junctionIndex, junctionIndex + 1 < points.count else { return }
         let branch = Array(points.dropFirst(junctionIndex))
