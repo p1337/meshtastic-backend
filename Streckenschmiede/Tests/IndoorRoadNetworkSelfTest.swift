@@ -16,7 +16,7 @@ enum IndoorRoadNetworkSelfTest {
         let data = Data("""
         {"elements":[
           {"id":10,"nodes":[1,2],"geometry":[{"lat":48.0,"lon":9.0},{"lat":48.001,"lon":9.0}],"tags":{"highway":"residential"}},
-          {"id":20,"nodes":[3,2,4],"geometry":[{"lat":48.001,"lon":8.998},{"lat":48.001,"lon":9.0},{"lat":48.001,"lon":9.002}],"tags":{"highway":"residential"}}
+          {"id":20,"nodes":[5,3,2,4,6],"geometry":[{"lat":48.001,"lon":8.980},{"lat":48.001,"lon":8.998},{"lat":48.001,"lon":9.0},{"lat":48.001,"lon":9.002},{"lat":48.001,"lon":9.020}],"tags":{"highway":"residential"}}
         ]}
         """.utf8)
         let origin = CLLocationCoordinate2D(latitude: 48, longitude: 9)
@@ -74,6 +74,38 @@ enum IndoorRoadNetworkSelfTest {
         }
         let forward = graph.forwardPath(from: origin, heading: 0)
         expect((forward?.count ?? 0) >= 3, "rolling route follows connected roads through T")
+        let exitData = Data("""
+        {"elements":[
+          {"id":10,"nodes":[1,2],"geometry":[{"lat":48.0,"lon":9.0},{"lat":48.001,"lon":9.0}],"tags":{"highway":"residential"}},
+          {"id":20,"nodes":[2,3,5],"geometry":[{"lat":48.001,"lon":9.0},{"lat":48.001,"lon":8.998},{"lat":48.001,"lon":8.980}],"tags":{"highway":"residential"}},
+          {"id":21,"nodes":[2,7,8],"geometry":[{"lat":48.001,"lon":9.0},{"lat":48.0018,"lon":8.998},{"lat":48.012,"lon":8.980}],"tags":{"highway":"residential"}},
+          {"id":30,"nodes":[2,4],"geometry":[{"lat":48.001,"lon":9.0},{"lat":48.001,"lon":9.001}],"tags":{"highway":"residential"}}
+        ]}
+        """.utf8)
+        let exitGraph = try IndoorRoadNetwork.decode(exitData, center: origin)
+        let options = exitGraph.junctions(on: [origin, junction], approachHeading: 0).first
+        expect(options?.branches[.right] == nil, "known cul-de-sac is not offered")
+        expect(options?.allBranches.filter { $0.direction == .left }.count == 2,
+               "two exits on the same side are preserved")
+        let terminal = CLLocationCoordinate2D(latitude: 48.001, longitude: 9.001)
+        expect(exitGraph.isDeadEnd(at: terminal, heading: 90), "terminal node requires return")
+        let a = IndoorTurnChoiceID(junction: 2, entry: 3)
+        let b = IndoorTurnChoiceID(junction: 2, entry: 7)
+        expect(IndoorTurnSelection.next(current: nil, candidates: [a,b]) == a, "first press")
+        expect(IndoorTurnSelection.next(current: a, candidates: [a,b]) == b, "cycle")
+        expect(IndoorTurnSelection.next(current: b, candidates: [a,b]) == a, "wrap")
+        expect(IndoorTurnSelection.shouldCancel(current: .left, input: .right), "opposite cancels")
+        expect(IndoorTurnSelection.shouldCancel(current: .left, input: .straight), "straight cancels")
+        expect(!IndoorTurnSelection.shouldCancel(current: .left, input: .left), "same side cycles")
+        let midway = CLLocationCoordinate2D(latitude: 48.001, longitude: 9.0005)
+        let onward = CLLocationCoordinate2D(latitude: 48.002, longitude: 9)
+        let back = IndoorDeadEndRecovery.returnLeg(branch: [junction, midway, terminal], onward: [junction, onward])
+        expect(back.count == 4, "reverse leg plus onward path")
+        expect(IndoorDeadEndRecovery.distance(back[0], terminal) < 0.1 &&
+               IndoorDeadEndRecovery.distance(back[1], midway) < 0.1 &&
+               IndoorDeadEndRecovery.distance(back[2], junction) < 0.1 &&
+               IndoorDeadEndRecovery.distance(back[3], onward) < 0.1,
+               "recovery goes back to junction and then toward goal")
         print("Indoor road network self-test passed")
     }
 }

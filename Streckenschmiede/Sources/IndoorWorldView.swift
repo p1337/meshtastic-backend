@@ -80,6 +80,33 @@ struct IndoorWorldView: View {
     @State private var continuationSide = 0.0
     @State private var continuationWide = false
     @State private var lastContinuationAttempt = Date.distantPast
+    private struct TurnOption: Identifiable {
+        let junction: IndoorRoadNetwork.Junction
+        let branch: IndoorRoadNetwork.Branch
+        var id: IndoorTurnChoiceID {
+            IndoorTurnChoiceID(junction: junction.id, entry: branch.entryNodeID ?? 0)
+        }
+    }
+    private struct BranchRecovery {
+        let junctionIndex: Int
+        let junction: CLLocationCoordinate2D
+        let first: CLLocationCoordinate2D
+        let onward: [CLLocationCoordinate2D]
+        let junctionID: Int64?
+        let onwardReachesGoal: Bool
+    }
+    private struct RejectedBranch {
+        let junction: CLLocationCoordinate2D
+        let first: CLLocationCoordinate2D
+    }
+    @State private var nearbyTurns: [TurnOption] = []
+    @State private var selectedTurnID: IndoorTurnChoiceID?
+    @State private var branchRecovery: BranchRecovery?
+    @State private var rejectedBranches: [RejectedBranch] = []
+    @State private var recoveryUntil: Double?
+    @State private var recoveryJunctionID: Int64?
+    @State private var lastRecoveryAttempt = Date.distantPast
+    @State private var traveledRoadHistory: [CLLocationCoordinate2D] = []
     @AppStorage("valhallaEndpoint") private var localValhallaEndpoint = ValhallaEndpointPolicy.publicTestEndpoint
     @AppStorage("rideRoutingProfile") private var localRoutingProfile = BicycleRoutingProfile.preferCycleways.rawValue
     @State private var selectedRoad: [CLLocationCoordinate2D] = []
@@ -99,7 +126,7 @@ struct IndoorWorldView: View {
     @State private var lastTick: Date?
     @State private var traveledLine: [CLLocationCoordinate2D] = []
     @State private var lastLineIndex = -1
-    private enum DemoKey: Hashable { case left, right, minus, plus, zoomIn, zoomOut }
+    private enum DemoKey: Hashable { case left, right, straight, uTurn, minus, plus, zoomIn, zoomOut }
     @State private var fullscreen = false
     @State private var pendingTurn: Double?
     @State private var originalGuidedPath: [CLLocationCoordinate2D] = []
@@ -146,6 +173,19 @@ struct IndoorWorldView: View {
         let measured = (device.speedKmh ?? 0) * trainerSpeedFactor
         return measured.isFinite ? max(0, measured) : 0
     }
+    private var canStartRide: Bool {
+        current != nil && !routing && !positionPicker.isLocating &&
+            (mode != .video || player != nil) && (mode != .free || routeReady)
+    }
+
+    private var turnChoiceLabel: String? {
+        guard let selectedTurnID,
+              let selected = nearbyTurns.first(where: { $0.id == selectedTurnID }) else { return nil }
+        let matching = nearbyTurns.filter { $0.branch.direction == selected.branch.direction }
+        guard let index = matching.firstIndex(where: { $0.id == selectedTurnID }) else { return nil }
+        return "\(index + 1)/\(matching.count) · \(Int(max(0, selected.branch.distanceAhead).rounded())) m"
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
@@ -184,7 +224,8 @@ struct IndoorWorldView: View {
                     Label("Fahrt starten", systemImage: "play.fill")
                         .font(.headline).frame(maxWidth: .infinity, minHeight: 50)
                 }.buttonStyle(RideGlassButtonStyle())
-                    .disabled(current == nil || routing || (mode == .video && player == nil) || (mode == .free && !routeReady))
+                    .overlay { RideStartBorderPulse(active: canStartRide && !fullscreen) }
+                    .disabled(!canStartRide)
             }.padding()
         }.scrollDismissesKeyboard(.interactively)
         .navigationTitle(mode.rawValue)
@@ -218,16 +259,14 @@ struct IndoorWorldView: View {
         .onReceive(sensors.indoorClickEvents) { button in
             guard fullscreen, mode != .video else { return }
             switch button {
-            case .left: signalTurn(-90)
-            case .right: signalTurn(90)
-            case .z: signalTurn(-90, wide: true)
-            case .a: signalTurn(90, wide: true)
+            case .left, .z: signalTurn(-90)
+            case .right, .a: signalTurn(90)
+            case .up: signalTurn(0)
+            case .down: manualUTurn()
+            case .y: pressDemo(.zoomIn)
+            case .b: pressDemo(.zoomOut)
             case .minus: pressDemo(.minus)
             case .plus: pressDemo(.plus)
-            case .up: pressDemo(.zoomIn)
-            case .down: pressDemo(.zoomOut)
-            case .y: signalTurn(0)
-            case .b: if demo { toggleRidePlayback() }
             }
         }
         .onChange(of: visualMode) { _, _ in
@@ -241,6 +280,7 @@ struct IndoorWorldView: View {
         stopLocalRoadTasks()
         points = doc.primaryRoutePoints.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }
         originalGuidedPath = points; originalProgressIndex = 0; detourHistory = []
+        traveledRoadHistory = []
         index = 0; carry = 0; accumulated = 0; running = false; lastPanoramaIndex = -100; message = ""; routeError = false; riderPosition = nil
         resetRoutePanoramas(base: 0)
         cameraHeading = nil; cameraAngularVelocity = 0; cameraLastUpdate = nil; smoothedCameraCenter = nil; flightCamera = nil; traveledLine = []; lastLineIndex = -1
@@ -441,6 +481,7 @@ struct IndoorWorldView: View {
         guard mode == .free else { return }
         if !fullscreen { stopLocalRoadTasks() }
         routeReady = false
+        traveledRoadHistory = []
         points = []
         flightRoute = nil
         freeCoordinate = nil
@@ -533,6 +574,15 @@ struct IndoorWorldView: View {
                                                 .disabled(detourLoading || detourChoices.isEmpty)
                                         }.foregroundStyle(Color.orange)
                                     }
+                                    if let turnChoiceLabel {
+                                        Text(turnChoiceLabel)
+                                            .font(.caption2.monospacedDigit().bold())
+                                            .foregroundStyle(.green)
+                                    }
+                                    if recoveryUntil != nil {
+                                        Label("Wende", systemImage: "arrow.uturn.down")
+                                            .font(.caption2.bold()).foregroundStyle(.orange)
+                                    }
                                     if localRoadNetwork != nil {
                                         Text("© OpenStreetMap")
                                             .font(.system(size: 8, weight: .medium))
@@ -545,7 +595,9 @@ struct IndoorWorldView: View {
                                 if mode != .video && !demo {
                                     HStack {
                                         Button { signalTurn(-90) } label: { Image(systemName: "arrow.turn.up.left") }
+                                        Button { signalTurn(0) } label: { Image(systemName: "arrow.up") }
                                         Button { signalTurn(90) } label: { Image(systemName: "arrow.turn.up.right") }
+                                        Button { manualUTurn() } label: { Image(systemName: "arrow.uturn.down") }
                                     }
                                 }
                                 if demo { demoControls }
@@ -683,6 +735,12 @@ struct IndoorWorldView: View {
                     draw(detourChoices[detourSelection].path, color: .orange, width: 5)
                 }
             }
+            for option in nearbyTurns where option.id != selectedTurnID {
+                draw(signalGeometry(option.branch.coordinates), color: .gray.opacity(0.95), width: 3.2)
+            }
+            if let selected = nearbyTurns.first(where: { $0.id == selectedTurnID }) {
+                draw(signalGeometry(selected.branch.coordinates), color: .green, width: 4.5)
+            }
             for branch in signalPaths {
                 draw(branch, color: .green.opacity(IndoorTurnDirection.blinkOpacity()), width: 3)
             }
@@ -703,6 +761,10 @@ struct IndoorWorldView: View {
         continuationGeneration = UUID()
         continuationTask?.cancel(); continuationTask = nil
         continuationPending = false; continuationDestination = nil
+        branchRecovery = nil; rejectedBranches = []
+        nearbyTurns = []; selectedTurnID = nil
+        recoveryUntil = nil; recoveryJunctionID = nil
+        lastRecoveryAttempt = .distantPast
         lastContinuationAttempt = .distantPast
         cancelTurnFallback()
         cancelFreeRoute()
@@ -869,6 +931,7 @@ struct IndoorWorldView: View {
         if let activeTurnJunction { lastPassedJunction = activeTurnJunction }
         activeTurnJunction = nil; activeTurnDistance = nil
         pendingTurn = nil; turnCompletionIndex = nil
+        selectedTurnID = nil
         turnCompletionDistance = nil; turnHoldDistance = nil
         turnReferenceHeading = nil
         junctionWarning = false; signalPaths = []
@@ -877,28 +940,100 @@ struct IndoorWorldView: View {
     }
 
     private func signalTurn(_ direction: Double, wide: Bool = false) {
-        guard mode != .video, fullscreen else { return }
+        guard mode != .video, fullscreen, recoveryUntil == nil else { return }
+        let input = IndoorTurnDirection(command: direction)
+        let previous = pendingTurn.map { IndoorTurnDirection(command: $0) }
         cancelDetourSelection()
         cancelTurnFallback()
-        // The last physical input wins, including a second decision before
-        // reaching an already planned intersection. Do not toggle a request off.
-        // A junction is passed only after the actual simulated crossing.
-        if let activeTurnDistance, flightRouteAlong > activeTurnDistance + 1 {
-            lastPassedJunction = activeTurnJunction ?? lastPassedJunction
+        guard turnCompletionDistance == nil, turnCompletionIndex == nil else { return }
+        if IndoorTurnSelection.shouldCancel(current: previous, input: input) {
+            clearTurnSignal()
+            message = "Abbiegung abgebrochen – Route wird fortgesetzt."
+            lastJunctionCheck = .distantPast
+            return
         }
-        activeTurnJunction = nil; activeTurnDistance = nil
-        pendingTurn = direction
-        turnCompletionIndex = nil; turnCompletionDistance = nil; turnHoldDistance = nil
-        junctionWarning = false; signalPaths = []
-        lastJunctionCheck = .distantPast
-        wantsWideTurn = wide
-        turnReferenceHeading = heading
-        blinkDirection = direction
+        pendingTurn = input.command
+        wantsWideTurn = false
+        turnHoldDistance = nil
+        junctionWarning = false
+        blinkDirection = input.command
         blinkUntil = Date().addingTimeInterval(2)
+        turnReferenceHeading = heading
+        let options = nearbyTurns.filter { $0.branch.direction == input }
+        selectedTurnID = IndoorTurnSelection.next(
+            current: previous == input ? selectedTurnID : nil,
+            candidates: options.map(\.id))
+        lastJunctionCheck = .distantPast
         if let p = riderPosition ?? current {
             refreshRoadNetwork(at: p)
             tryPendingRoadTurn(at: p)
         }
+    }
+
+    private func isRejected(_ branch: IndoorRoadNetwork.Branch) -> Bool {
+        guard branch.coordinates.count > 1 else { return true }
+        return rejectedBranches.contains {
+            meterDistance($0.junction, branch.junction) <= 12 &&
+            abs(signedHeadingChange(bearing($0.junction, $0.first),
+                                    bearing(branch.junction, branch.coordinates[1]))) < 30
+        }
+    }
+
+    private func rememberRejected(_ junction: CLLocationCoordinate2D, first: CLLocationCoordinate2D) {
+        rejectedBranches.append(RejectedBranch(junction: junction, first: first))
+        if rejectedBranches.count > 128 { rejectedBranches.removeFirst(rejectedBranches.count - 128) }
+    }
+
+    private func manualUTurn() {
+        guard fullscreen, mode != .video, let rider = riderPosition ?? current else { return }
+        var reverse = [rider]
+        if points.indices.contains(index) {
+            reverse = appendRoad(Array(points.prefix(index + 1).reversed()), to: reverse)
+        }
+        if let anchor = reverse.last,
+           let nearest = traveledRoadHistory.indices.reversed().first(where: {
+               meterDistance(traveledRoadHistory[$0], anchor) <= 6
+           }) {
+            reverse = appendRoad(Array(traveledRoadHistory.prefix(nearest + 1).reversed()), to: reverse)
+        }
+        if roadLength(reverse) < 8,
+           let local = localRoadNetwork?.forwardPath(from: rider, heading: heading + 180, length: 350) {
+            reverse = appendRoad(local, to: [rider])
+        }
+        guard reverse.count > 1, roadLength(reverse) >= 3 else {
+            message = "Noch kein bekannter Rückweg verfügbar."
+            return
+        }
+        cancelDetourSelection()
+        clearTurnSignal()
+        cancelJunctionPreload()
+        cancelFreeRoute()
+        continuationGeneration = UUID()
+        continuationTask?.cancel(); continuationTask = nil
+        continuationPending = false
+        branchRecovery = nil
+        recoveryUntil = nil; recoveryJunctionID = nil
+        nearbyTurns = []; selectedTurnID = nil
+        lastPassedJunction = nil
+        // Explicit reversal changes the destination of a guided ride.
+        // Automatic dead-end recovery leaves the destination unchanged.
+        if hasRideDestination {
+            guidedDestination = reverse.last
+            originalGuidedPath = reverse
+            originalProgressIndex = 0
+            continuationDestination = reverse.last
+            detourHistory = []
+        } else {
+            continuationDestination = nil
+        }
+        points = reverse
+        index = 0; carry = 0
+        heading = bearing(reverse[0], reverse[1])
+        traveledLine = []; lastLineIndex = -1
+        resetRoutePanoramas(base: accumulated)
+        lastJunctionCheck = .distantPast
+        message = "180°-Wende – zurück auf der gefahrenen Strecke"
+        updateCamera(rider)
     }
 
     private func futureRoad(from rider: CLLocationCoordinate2D, horizon: Double = 320) -> [CLLocationCoordinate2D] {
@@ -947,75 +1082,60 @@ struct IndoorWorldView: View {
     }
 
     private func tryPendingRoadTurn(at rider: CLLocationCoordinate2D) {
-        guard !routing, turnCompletionIndex == nil, turnCompletionDistance == nil else { return }
+        guard !routing, recoveryUntil == nil,
+              turnCompletionIndex == nil, turnCompletionDistance == nil else { return }
         let now = Date()
-        guard now.timeIntervalSince(lastJunctionCheck) >= 0.20 else { return }
+        guard now.timeIntervalSince(lastJunctionCheck) >= 0.30 else { return }
         lastJunctionCheck = now
-        let future = futureRoad(from: rider)
+        let future = futureRoad(from: rider, horizon: 400)
         let along = flightRouteAlong
-        let decisionRange = min(260, max(105, speed / 3.6 * 8))
+        let decisionRange = min(380, max(260, speed / 3.6 * 15))
         let network = localRoadNetwork.flatMap {
             meterDistance($0.center, rider) < $0.coverageRadius - 70 ? $0 : nil
         }
         let junctions = network?.junctions(on: future, approachHeading: heading,
-                            maximumAhead: decisionRange, branchLength: wantsWideTurn ? 340 : 200) ?? []
+                            maximumAhead: decisionRange, branchLength: 200) ?? []
         let upcoming = junctions.filter {
             $0.id != lastPassedJunction || $0.distanceAhead > 40
         }
+        let choices = upcoming.flatMap { junction in
+            junction.allBranches.filter { !isRejected($0) }.map {
+                TurnOption(junction: junction, branch: $0)
+            }
+        }
+        nearbyTurns = choices
         if let network, let nextT = upcoming.first(where: { $0.isT }) {
             prepareJunctionBranches(nextT, network: network)
         }
 
+        let decisionDistance = max(4, speed / 3.6 * 0.6)
         if let side = pendingTurn {
             let desired = IndoorTurnDirection(command: side)
             junctionWarning = false
-            // A real junction may replace the route; an earlier conflicting
-            // mandatory turn may not be silently taken while we search farther.
-            for junction in upcoming {
-                if let branch = junction.branches[desired] {
-                    // Selecting the destination route's existing turn does
-                    // not require any reroute or a second download.
-                    if hasRideDestination && !wantsWideTurn && junction.planned == desired {
-                        cancelTurnFallback()
-                        cancelJunctionPreload()
-                        turnHoldDistance = nil
-                        signalPaths = [signalGeometry(branch.coordinates)]
-                        activeTurnJunction = junction.id
-                        activeTurnDistance = along + junction.distanceAhead
-                        turnCompletionDistance = along + junction.distanceAhead + 8
-                        return
-                    }
-                    if commitRoadBranch(branch, junctionID: junction.id, from: rider) { return }
-                }
-                if let planned = junction.planned, planned != .straight, planned != desired {
-                    turnHoldDistance = max(along, along + junction.distanceAhead - 0.8)
-                    requestTurnFallback(anchorDistance: along + junction.distanceAhead,
-                                        anchor: junction.coordinate, approach: junction.approachHeading,
-                                        direction: desired)
-                    return
-                }
+            let matching = choices.filter { $0.branch.direction == desired }
+            if let selectedTurnID, !matching.contains(where: { $0.id == selectedTurnID }) {
+                clearTurnSignal()
+                message = "Abbiegung nicht mehr verfügbar – weiter auf der Route."
+                return
             }
-            if network == nil, let corner = firstConflictingCorner(desired: desired) {
-                turnHoldDistance = max(along, corner.0 - 0.8)
-                requestTurnFallback(anchorDistance: corner.0, anchor: corner.1,
-                                    approach: corner.2, direction: desired)
-            } else if let total = routeDistances.last, total - along < 12 {
-                turnHoldDistance = total
-                let endpoint = points.last ?? rider
-                requestTurnFallback(anchorDistance: total, anchor: endpoint, approach: heading, direction: desired)
-            } else if network == nil, let total = routeDistances.last {
-                // With no graph, try a normal bike route toward a lateral
-                // waypoint, but accept it only when its first turn matches.
-                let anchorDistance = min(total, along + 20)
-                if let anchor = coordinateAtDistance(anchorDistance) {
-                    requestTurnFallback(anchorDistance: anchorDistance, anchor: anchor,
-                                        approach: heading, direction: desired, strictDeparture: false)
+            if selectedTurnID == nil { selectedTurnID = matching.first?.id }
+            if let selected = matching.first(where: { $0.id == selectedTurnID }) {
+                signalPaths = [signalGeometry(selected.branch.coordinates)]
+                guard selected.branch.distanceAhead <= decisionDistance else { return }
+                let branch = network?.bufferedBranch(at: selected.junction,
+                    branch: selected.branch, length: hasRideDestination ? 260 : 1150) ?? selected.branch
+                if commitRoadBranch(branch, junctionID: selected.junction.id, from: rider) {
+                    selectedTurnID = nil
+                } else {
+                    clearTurnSignal()
+                    message = "Abbiegung momentan nicht verfügbar – weiterfahren."
                 }
-            } else {
-                // A normal road bend without a connected junction is not a
-                // turn decision. Keep the requested indicator for the next one.
-                turnHoldDistance = nil
+                return
             }
+            signalPaths = []
+            // Arm the request for the next known intersection. Do not send
+            // the rider into unchecked roads or brake to await a server.
+            if let total = routeDistances.last, total - along < 12 { clearTurnSignal() }
             return
         }
 
@@ -1024,50 +1144,43 @@ struct IndoorWorldView: View {
             junctionWarning = false; signalPaths = []
             return
         }
-        // Warn at a T only. Free rides otherwise keep going as straight as
-        // the connected roads allow; guided rides follow their active route.
-        junctionWarning = junction.isT
-        signalPaths = junction.isT ?
-            [.left, .right].compactMap { junction.branches[$0].map { signalGeometry($0.coordinates) } } : []
-        let decisionDistance = max(2.5, speed / 3.6 * 0.30)
-        if junction.distanceAhead > decisionDistance { return }
-
-        let direction = IndoorTurnDirection.automatic(
-            available: Set(junction.branches.keys), hasDestination: hasRideDestination,
-            planned: junction.planned, randomRight: Bool.random())
-        guard let direction, let branch = junction.branches[direction] else { return }
-        if direction == junction.planned {
-            // The chosen road is already the active route. Don't splice an
-            // unnecessary replacement or discard the original destination.
-            if junction.isT {
-                cancelJunctionPreload()
-                pendingTurn = direction.command
-                blinkDirection = direction.command
-                junctionWarning = false
-                signalPaths = [signalGeometry(branch.coordinates)]
-                turnCompletionDistance = along + junction.distanceAhead + 8
-                activeTurnJunction = junction.id
-                activeTurnDistance = along + junction.distanceAhead
-                wantsWideTurn = false
-            } else {
-                lastPassedJunction = junction.id
-            }
+        let valid = junction.allBranches.filter { !isRejected($0) }
+        let available = Set(valid.map(\.direction))
+        junctionWarning = junction.isT && available.contains(.left) && available.contains(.right)
+        signalPaths = []
+        guard junction.distanceAhead <= decisionDistance else { return }
+        if hasRideDestination { lastPassedJunction = junction.id; return }
+        guard let direction = IndoorTurnDirection.automatic(
+            available: available, hasDestination: false,
+            planned: junction.planned, randomRight: Bool.random()),
+            let branch = valid.first(where: { $0.direction == direction }) else { return }
+        if direction == junction.planned && valid.filter({ $0.direction == direction }).count == 1 {
+            lastPassedJunction = junction.id
             return
         }
         pendingTurn = direction.command
         wantsWideTurn = false
         blinkDirection = direction.command
-        _ = commitRoadBranch(branch, junctionID: junction.id, from: rider)
+        let buffered = network?.bufferedBranch(at: junction, branch: branch, length: 1150) ?? branch
+        if !commitRoadBranch(buffered, junctionID: junction.id, from: rider) { clearTurnSignal() }
     }
 
     @discardableResult
     private func commitRoadBranch(_ branch: IndoorRoadNetwork.Branch, junctionID: Int64?,
                                   from rider: CLLocationCoordinate2D) -> Bool {
-        guard branch.coordinates.count > 1,
+        guard branch.coordinates.count > 1, !isRejected(branch),
+              recoveryUntil == nil,
               let direction = pendingTurn, IndoorTurnDirection(command: direction) == branch.direction else { return false }
+        if continuationPending && branchRecovery != nil { return false }
         let prepared = preparedBranch(for: branch, junctionID: junctionID)
         let chosenGeometry = prepared?.coordinates ?? branch.coordinates
         let junctionAlong = flightRouteAlong + max(0, branch.distanceAhead)
+        var onward = [branch.junction]
+        if points.count == routeDistances.count {
+            for i in points.indices where routeDistances[i] > junctionAlong + 0.2 {
+                if let last = onward.last, meterDistance(last, points[i]) > 0.2 { onward.append(points[i]) }
+            }
+        }
         var path = [rider]
         if points.count == routeDistances.count, index + 1 < points.count {
             for i in (index + 1)..<points.count {
@@ -1090,6 +1203,13 @@ struct IndoorWorldView: View {
         } else {
             alreadyRoutedToGoal = false
         }
+        let onwardReachesGoal = destination.map { goal in
+            !continuationPending && onward.last.map { meterDistance($0, goal) <= 35 } == true
+        } ?? false
+        branchRecovery = alreadyRoutedToGoal ? nil : BranchRecovery(
+            junctionIndex: firstBranchIndex - 1, junction: branch.junction,
+            first: branch.coordinates[1], onward: onward, junctionID: junctionID,
+            onwardReachesGoal: onwardReachesGoal)
         let wide = wantsWideTurn
         cancelTurnFallback()
         cancelFreeRoute()
@@ -1248,13 +1368,13 @@ struct IndoorWorldView: View {
                     }
                     points = joined
                     continuationPending = false
+                    branchRecovery = nil
                     resetRoutePanoramas(base: routeBaseMeters)
                     message = ""
                     return
                 }
             }
-            // Do not force a U-turn when no provider finds a safe forward route.
-            message = "Weiterfahrt zum Ziel wird erneut gesucht"
+            message = "Weiterfahrt zum Ziel wird geprüft"
         }
     }
 
@@ -1278,6 +1398,8 @@ struct IndoorWorldView: View {
         switch key {
         case .left: signalTurn(-90)
         case .right: signalTurn(90)
+        case .straight: signalTurn(0)
+        case .uTurn: manualUTurn()
         case .minus:
             if detourSide != nil { cancelDetourSelection() }
             else { changeRideSpeed(by: -5) }
@@ -1389,6 +1511,10 @@ struct IndoorWorldView: View {
                     .offset(y: 32)
             }
             .frame(width: 110, height: 110)
+            HStack(spacing: 7) {
+                demoKey(.straight, symbol: "arrow.up", label: "Geradeaus / Abbiegung abbrechen")
+                demoKey(.uTurn, symbol: "arrow.uturn.down", label: "180 Grad wenden")
+            }
         }
         .fixedSize(horizontal: true, vertical: false)
     }
@@ -1506,6 +1632,14 @@ struct IndoorWorldView: View {
     }
     private func updateCamera(_ p: CLLocationCoordinate2D) {
         riderPosition = p
+        if running && mode != .video {
+            if let last = traveledRoadHistory.last {
+                if meterDistance(last, p) >= 3 { traveledRoadHistory.append(p) }
+            } else { traveledRoadHistory.append(p) }
+            if traveledRoadHistory.count > 18000 {
+                traveledRoadHistory.removeFirst(traveledRoadHistory.count - 18000)
+            }
+        }
         if running && (mode == .route || guided) {
             if let last = detourHistory.last {
                 if meterDistance(last, p) >= 5 { detourHistory.append(p) }
@@ -1542,7 +1676,7 @@ struct IndoorWorldView: View {
             (b - a + 540).truncatingRemainder(dividingBy: 360) - 180
         }
         // A longer chord lets the camera glide across small bends.
-        let desired = meterDistance(rear, ahead) > 8 ? bearing(rear, ahead) : (cameraHeading ?? localDirection)
+        let desired = meterDistance(rear, ahead) > 8 ? bearing(rear, ahead) : localDirection
         let previous = cameraHeading ?? desired
         let turn = IndoorCameraMotionPolicy.stepHeading(current: previous, target: desired,
             angularVelocity: cameraAngularVelocity, dt: dt)
@@ -2035,12 +2169,120 @@ struct IndoorWorldView: View {
         }
     }
 
+    /// Extend the known road with a return leg before reaching its end.
+    /// No teleport, no reset of accumulated meters, and no new training.
+    private func recoverAtRoadEndIfNeeded() {
+        guard fullscreen, running, mode != .video, recoveryUntil == nil,
+              points.count > 1, let endpoint = points.last,
+              let total = routeDistances.last, routeDistances.count == points.count else { return }
+        let remaining = max(0, total - flightRouteAlong)
+        guard remaining <= max(18, speed / 3.6 * 2.5),
+              Date().timeIntervalSince(lastRecoveryAttempt) >= 1.5 else { return }
+        let destination = activeRideDestination
+        if let destination, !continuationPending, meterDistance(endpoint, destination) <= 20 { return }
+        let exitHeading = bearing(points[points.count - 2], endpoint)
+        let knownDeadEnd = localRoadNetwork?.isDeadEnd(at: endpoint, heading: exitHeading) == true
+        let exhaustedFreeBuffer = !hasRideDestination && remaining <= 3 &&
+            Date().timeIntervalSince(lastFreeRouteAttempt) >= 0.8
+        guard continuationPending || knownDeadEnd || exhaustedFreeBuffer else { return }
+        lastRecoveryAttempt = Date()
+
+        var junctionIndex: Int?
+        var onward: [CLLocationCoordinate2D] = []
+        var junctionID: Int64?
+        var onwardReachesGoal = false
+        if let saved = branchRecovery, points.indices.contains(saved.junctionIndex),
+           saved.junctionIndex + 1 < points.count,
+           meterDistance(points[saved.junctionIndex], saved.junction) < 1 {
+            junctionIndex = saved.junctionIndex
+            onward = saved.onward
+            junctionID = saved.junctionID
+            onwardReachesGoal = saved.onwardReachesGoal
+            rememberRejected(saved.junction, first: saved.first)
+        } else if !hasRideDestination {
+            let reversed = Array(points.reversed())
+            if let network = localRoadNetwork {
+                let junctions = network.junctions(on: reversed,
+                    approachHeading: bearing(endpoint, points[points.count - 2]),
+                    maximumAhead: min(1200, total), branchLength: 300)
+                for junction in junctions {
+                    let alternatives = junction.allBranches.filter {
+                        $0.direction != junction.planned && !isRejected($0)
+                    }.sorted { roadLength($0.coordinates) > roadLength($1.coordinates) }
+                    guard let alternative = alternatives.first,
+                          let match = points.indices.dropLast().min(by: {
+                            meterDistance(points[$0], junction.coordinate) <
+                                meterDistance(points[$1], junction.coordinate)
+                          }), meterDistance(points[match], junction.coordinate) <= 2 else { continue }
+                    junctionIndex = match
+                    junctionID = junction.id
+                    onward = [points[match]] + Array(alternative.coordinates.dropFirst())
+                    rememberRejected(points[match], first: points[match + 1])
+                    break
+                }
+            }
+            if junctionIndex == nil {
+                var fallback = points.count - 2
+                while fallback > 0 && total - routeDistances[fallback] < 180 { fallback -= 1 }
+                junctionIndex = fallback
+            }
+        } else {
+            let lower = min(originalProgressIndex, max(0, originalGuidedPath.count - 1))
+            if lower < originalGuidedPath.count {
+                for candidate in points.indices.dropLast().reversed() {
+                    let p = points[candidate]
+                    if let rejoin = (lower..<originalGuidedPath.count).first(where: {
+                        meterDistance(originalGuidedPath[$0], p) <= 1
+                    }), rejoin + 1 < originalGuidedPath.count {
+                        junctionIndex = candidate
+                        onward = [p] + Array(originalGuidedPath.dropFirst(rejoin + 1))
+                        onwardReachesGoal = true
+                        break
+                    }
+                }
+            }
+        }
+        guard let junctionIndex, junctionIndex + 1 < points.count else { return }
+        let branch = Array(points.dropFirst(junctionIndex))
+        let returnLeg = IndoorDeadEndRecovery.returnLeg(branch: branch, onward: onward)
+        guard returnLeg.count > 1 else { return }
+        let retreatDistance = roadLength(branch)
+        let joined = appendRoad(Array(returnLeg.dropFirst()), to: points)
+        guard joined.count > points.count else { return }
+        cancelDetourSelection()
+        clearTurnSignal()
+        cancelJunctionPreload()
+        cancelFreeRoute()
+        continuationGeneration = UUID()
+        continuationTask?.cancel(); continuationTask = nil
+        continuationPending = destination != nil && !onwardReachesGoal
+        continuationDestination = destination
+        continuationWide = false
+        continuationSide = 0
+        lastContinuationAttempt = .distantPast
+        branchRecovery = nil
+        recoveryJunctionID = junctionID
+        nearbyTurns = []
+        recoveryUntil = total + retreatDistance
+        points = joined
+        resetRoutePanoramas(base: routeBaseMeters)
+        message = "Sackgasse – automatische Wende"
+    }
+
     @State private var carry = 0.0
     private func advance(now: Date) {
         let dt = min(0.25, max(0, now.timeIntervalSince(lastTick ?? now)))
         lastTick = now
         if fullscreen, mode != .video, let rider = riderPosition ?? current {
             refreshRoadNetwork(at: rider)
+            if let until = recoveryUntil, flightRouteAlong >= until - 0.5 {
+                recoveryUntil = nil
+                lastPassedJunction = recoveryJunctionID
+                recoveryJunctionID = nil
+                message = hasRideDestination ? "Weiter in Richtung Ziel" : "Weiterfahrt"
+                lastJunctionCheck = .distantPast
+            }
+            recoverAtRoadEndIfNeeded()
             tryPendingRoadTurn(at: rider)
             if mode == .free && !guided && !continuationPending &&
                 (routeDistances.last ?? 0) - flightRouteAlong < max(1_000, speed / 3.6 * 30) {
@@ -2049,7 +2291,6 @@ struct IndoorWorldView: View {
         }
         if fullscreen, continuationPending, let endpoint = points.last, let destination = continuationDestination {
             prepareRoadContinuation(from: endpoint, to: destination)
-            if index + 1 >= points.count { return }
         }
         guard running, !routing, speed > 0 else {
             if player?.rate != 0 { player?.pause() }
@@ -2057,11 +2298,8 @@ struct IndoorWorldView: View {
             return
         }
         let availableDistance = (routeDistances.last ?? 0) - (routeDistances.indices.contains(index) ? routeDistances[index] + carry : 0)
-        var step = mode == .video ? speed / 3.6 * dt : min(speed / 3.6 * dt, max(0, availableDistance))
-        if mode != .video, pendingTurn != nil, let hold = turnHoldDistance,
-           turnCompletionDistance == nil, turnCompletionIndex == nil {
-            step = min(step, max(0, hold - flightRouteAlong))
-        }
+        let step = mode == .video ? speed / 3.6 * dt : min(speed / 3.6 * dt, max(0, availableDistance))
+        // A selected turn never brakes the trainer at a junction.
         accumulated += step
         if mode == .video { player?.rate = Float(min(2, max(0.25, speed / 20))) }
         do {
@@ -2097,7 +2335,7 @@ struct IndoorWorldView: View {
                 if pendingTurn != nil, turnHoldDistance != nil {
                     carry = 0
                 } else if continuationPending {
-                    // Hold on the last known road point instead of teleporting.
+                    recoverAtRoadEndIfNeeded()
                     carry = 0
                 } else if mode == .free && !guided, let p = points.last ?? freeCoordinate {
                     extendRoad(from: p)

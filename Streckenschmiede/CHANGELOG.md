@@ -1,5 +1,13 @@
 # BikeXercise – Changelog
 
+## Indoor: Abzweige, Wenden und Controller
+
+- Fahrtstart: ein orangefarbener Lichtimpuls umläuft die bestehende Kontur im Sekundentakt, sobald die Fahrt bereit ist; reduzierte Bewegung verwendet einen statischen Rahmen.
+- Minimap: bekannte befahrbare Abzweige im lokalen Korridor grau, gewählte Abzweigung grün mit Auswahlindex und Entfernung. Mehrfacher Tastendruck gleicher Richtung schaltet die Optionen durch; Gegenrichtung oder Geradeaus bricht die noch nicht ausgeführte Abbiegung ab. Übernahme erst unmittelbar vor der Kreuzung.
+- Bekannte Sackgassen werden im gerichteten OSM-Fahrradgraphen ausgesondert. Bei unvollständiger Graphabdeckung oder fehlender Weiterroute wird der bekannte Rückweg vor dem Streckenende angehängt. Eine geführte Fahrt behält bei automatischer Wende die ursprüngliche Zielrichtung.
+- Pfeile links/rechts und Z/A wählen Abbiegungen; Pfeil oben bricht ab, Pfeil unten wendet bewusst auf dem gefahrenen Weg. Y zoomt hinein, B hinaus, Plus/Minus bleiben Tempo. Der manuelle Rückweg einer Zielfahrt hat ein bewusst geändertes Ziel; automatische Sackgassenwenden nicht.
+- Referenztests für mehrere Ausgänge derselben Richtung, Sackgassen, zyklische Auswahl, Abbruch und Rückweg. Live-Test mit Click-Controller und echter Karte noch offen.
+
 ## Neues Design und Standortwahl
 
 - Neuer sichtbarer App-Name BikeXercise, blau-graues Routen-X mit vier Pins als App-Icon, Startmotiv, Info-Logo und Installationsseiten-Logo. Bundle-ID und vorhandene Datenspeicher bleiben unverändert.

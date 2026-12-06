@@ -44,6 +44,7 @@ struct IndoorRoadNetwork {
         let distanceAhead: Double
         let coordinates: [CLLocationCoordinate2D]
         let direction: IndoorTurnDirection
+        var entryNodeID: Int64? = nil
     }
     struct Junction {
         let id: Int64
@@ -52,6 +53,8 @@ struct IndoorRoadNetwork {
         let approachHeading: Double
         let planned: IndoorTurnDirection?
         let branches: [IndoorTurnDirection: Branch]
+        var alternatives: [Branch] = []
+        var allBranches: [Branch] { alternatives.isEmpty ? Array(branches.values) : alternatives }
         var isT: Bool {
             branches[.straight] == nil && branches[.left] != nil && branches[.right] != nil
         }
@@ -153,9 +156,42 @@ struct IndoorRoadNetwork {
         (b - a + 540).truncatingRemainder(dividingBy: 360) - 180
     }
 
-    /// Follow the connected road graph, keeping the same road when possible.
-    /// No projected shortcut, no reversing at a dead end, no crossing a bridge
-    /// merely because the coordinates overlap.
+    /// A cul-de-sac has no usable exit beyond its entrance. Follow bicycle
+    /// edges without revisiting the entrance. Incomplete graph coverage is
+    /// treated conservatively; the ride controller has a return fallback.
+    private func leadsBeyondEntrance(from junction: Int64, first: Edge) -> Bool {
+        let otherExits = (neighbors[junction] ?? []).subtracting([first.to])
+        let boundary = max(100, coverageRadius - 120)
+        var visited: Set<Int64> = [junction, first.to]
+        var queue = [first.to]
+        var cursor = 0
+        while cursor < queue.count {
+            let node = queue[cursor]
+            cursor += 1
+            if otherExits.contains(node),
+               (outgoing[node] ?? []).contains(where: { $0.to == junction }) { return true }
+            guard let coordinate = nodes[node] else { continue }
+            if distance(center, coordinate) >= boundary || visited.count >= 650 { return true }
+            for edge in outgoing[node] ?? [] where !visited.contains(edge.to) {
+                visited.insert(edge.to)
+                queue.append(edge.to)
+            }
+        }
+        return false
+    }
+
+    /// A terminal node inside coverage, not an arbitrary route-buffer end.
+    func isDeadEnd(at coordinate: CLLocationCoordinate2D, heading: Double) -> Bool {
+        guard distance(center, coordinate) < max(100, coverageRadius - 120),
+              let nearest = nodes.min(by: { distance($0.value, coordinate) < distance($1.value, coordinate) }),
+              distance(nearest.value, coordinate) <= 8 else { return false }
+        return !(outgoing[nearest.key] ?? []).contains { edge in
+            guard let p = nodes[edge.to], distance(nearest.value, p) > 0.3 else { return false }
+            return abs(delta(heading, bearing(nearest.value, p))) < 145
+        }
+    }
+
+    /// Follow actual connected roads; recovery is handled by the ride.
     private func walk(from junction: Int64, first: Edge, length: Double) -> [CLLocationCoordinate2D] {
         guard let a = nodes[junction], let b = nodes[first.to] else { return [] }
         var path = [a, b]
@@ -173,9 +209,13 @@ struct IndoorRoadNetwork {
                 guard turn < 145 else { return nil }
                 return (edge, p, turn + (edge.way == activeWay ? 0 : 7))
             }
-            guard let next = options.min(by: {
+            let ordered = options.sorted {
                 abs($0.2 - $1.2) < 0.01 ? $0.0.to < $1.0.to : $0.2 < $1.2
-            }) else { break }
+            }
+            let viable = ordered.count > 1 ? ordered.filter {
+                leadsBeyondEntrance(from: current, first: $0.0)
+            } : ordered
+            guard let next = viable.first ?? ordered.first else { break }
             let segment = distance(last, next.1)
             heading = bearing(last, next.1)
             traveled += segment
@@ -250,25 +290,36 @@ struct IndoorRoadNetwork {
             guard connectedApproach else { continue }
             let planned = (distances.last ?? 0) > ahead + 4 && distance(junction, after) > 3 ?
                 IndoorTurnDirection.classify(delta(approach, bearing(junction, after))) : nil
-            var candidates: [IndoorTurnDirection: (Edge, Double)] = [:]
+            var candidates: [(edge: Edge, direction: IndoorTurnDirection, error: Double)] = []
             for edge in outgoing[id] ?? [] {
                 guard let endpoint = nodes[edge.to], distance(junction, endpoint) >= 0.3 else { continue }
                 let change = delta(approach, bearing(junction, endpoint))
-                guard let direction = IndoorTurnDirection.classify(change) else { continue }
-                let error = abs(change - direction.command)
-                if let previous = candidates[direction], previous.1 <= error { continue }
-                candidates[direction] = (edge, error)
+                guard let direction = IndoorTurnDirection.classify(change),
+                      leadsBeyondEntrance(from: id, first: edge) else { continue }
+                candidates.append((edge, direction, abs(change - direction.command)))
+            }
+            candidates.sort {
+                if $0.direction.rawValue != $1.direction.rawValue {
+                    return $0.direction.rawValue < $1.direction.rawValue
+                }
+                if abs($0.error - $1.error) > 0.01 { return $0.error < $1.error }
+                return $0.edge.to < $1.edge.to
             }
             var branches: [IndoorTurnDirection: Branch] = [:]
-            for (direction, candidate) in candidates {
-                let path = walk(from: id, first: candidate.0, length: branchLength)
+            var alternatives: [Branch] = []
+            var entries = Set<Int64>()
+            for candidate in candidates where entries.insert(candidate.edge.to).inserted {
+                let path = walk(from: id, first: candidate.edge, length: branchLength)
                 guard path.count > 1, distance(path[0], path[1]) > 0.3 else { continue }
-                branches[direction] = Branch(junction: junction, distanceAhead: ahead,
-                                             coordinates: path, direction: direction)
+                let branch = Branch(junction: junction, distanceAhead: ahead,
+                    coordinates: path, direction: candidate.direction, entryNodeID: candidate.edge.to)
+                alternatives.append(branch)
+                if branches[candidate.direction] == nil { branches[candidate.direction] = branch }
             }
             guard !branches.isEmpty else { continue }
             result.append(Junction(id: id, coordinate: junction, distanceAhead: ahead,
-                                   approachHeading: approach, planned: planned, branches: branches))
+                approachHeading: approach, planned: planned, branches: branches,
+                alternatives: alternatives))
             if result.count >= 12 { break }
         }
         return result
@@ -291,8 +342,13 @@ struct IndoorRoadNetwork {
     /// Both T branches can be cached without routing over a different road.
     func bufferedBranch(at junction: Junction, direction: IndoorTurnDirection,
                         length: Double = 1_150) -> Branch? {
-        guard let branch = junction.branches[direction],
-              branch.coordinates.count > 1 else { return nil }
+        guard let branch = junction.branches[direction] else { return nil }
+        return bufferedBranch(at: junction, branch: branch, length: length)
+    }
+
+    func bufferedBranch(at junction: Junction, branch: Branch,
+                        length: Double = 1_150) -> Branch? {
+        guard branch.coordinates.count > 1 else { return nil }
         let next = branch.coordinates[1]
         guard let edge = (outgoing[junction.id] ?? []).first(where: {
             guard let p = nodes[$0.to] else { return false }
@@ -301,7 +357,7 @@ struct IndoorRoadNetwork {
         let path = walk(from: junction.id, first: edge, length: length)
         guard path.count >= branch.coordinates.count else { return branch }
         return Branch(junction: junction.coordinate, distanceAhead: junction.distanceAhead,
-                      coordinates: path, direction: direction)
+                      coordinates: path, direction: branch.direction, entryNodeID: edge.to)
     }
 
     /// Provisional rolling free-ride route. The decision at a T junction
@@ -332,5 +388,44 @@ struct IndoorRoadNetwork {
         if distance(start, best.snap) > 0.3 { path.append(best.snap) }
         path += walk(from: best.node, first: best.edge, length: length).dropFirst()
         return path.count > 1 ? path : nil
+    }
+}
+
+
+struct IndoorTurnChoiceID: Equatable, Hashable {
+    let junction: Int64
+    let entry: Int64
+}
+
+enum IndoorTurnSelection {
+    static func next(current: IndoorTurnChoiceID?, candidates: [IndoorTurnChoiceID]) -> IndoorTurnChoiceID? {
+        guard !candidates.isEmpty else { return nil }
+        guard let current, let index = candidates.firstIndex(of: current) else { return candidates.first }
+        return candidates[(index + 1) % candidates.count]
+    }
+
+    static func shouldCancel(current: IndoorTurnDirection?, input: IndoorTurnDirection) -> Bool {
+        input == .straight || (current != nil && current != input)
+    }
+}
+
+enum IndoorDeadEndRecovery {
+    static func distance(_ a: CLLocationCoordinate2D, _ b: CLLocationCoordinate2D) -> Double {
+        CLLocation(latitude: a.latitude, longitude: a.longitude)
+            .distance(from: CLLocation(latitude: b.latitude, longitude: b.longitude))
+    }
+
+    static func returnLeg(branch: [CLLocationCoordinate2D],
+                          onward: [CLLocationCoordinate2D]) -> [CLLocationCoordinate2D] {
+        guard branch.count > 1, let junction = branch.first, let endpoint = branch.last,
+              distance(junction, endpoint) > 1 else { return [] }
+        var result = Array(branch.reversed())
+        if let first = onward.first, distance(junction, first) <= 1 {
+            for p in onward.dropFirst() {
+                if let last = result.last, distance(last, p) <= 0.25 { continue }
+                result.append(p)
+            }
+        }
+        return result
     }
 }
