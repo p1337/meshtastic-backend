@@ -73,6 +73,19 @@ enum CameraTransportSelfTest {
                "BLE-only link exposes camera control without suggesting video is available")
         let both = CameraConnectionCapabilities(live: true, bluetooth: true)
         expect(both.connected && both.live && both.bluetooth, "both confirmed links expose both capabilities")
-        print("Camera RTMP, DJI R SDK and connection capability tests passed")
+        // Independently documented DJI DUML GetWifiSsid wire vector.
+        let wifiGolden: [UInt8] = [0x55,0x0d,0x04,0x33,0x02,0x07,0x00,0xa0,0x40,0x07,0x07,0x74,0x72]
+        let wifiFrame = OsmoDumlFrame(sender: 2, receiver: 7, sequence: 0xa000,
+                                     flags: 0x40, set: 7, id: 7, payload: [])
+        expect(wifiFrame.encode() == Data(wifiGolden), "DUML published Wi-Fi vector")
+        expect(OsmoDumlFrame.decode(wifiGolden) == wifiFrame, "DUML CRC roundtrip")
+        var wifiDecoder = OsmoDumlDecoder()
+        expect(wifiDecoder.receive(Data(wifiGolden.prefix(5))).isEmpty, "DUML partial packet")
+        expect(wifiDecoder.receive(Data(wifiGolden.dropFirst(5))) == [wifiFrame], "DUML fragment reassembly")
+        var invalidWiFi = wifiGolden; invalidWiFi[9] ^= 1
+        expect(OsmoDumlFrame.decode(invalidWiFi) == nil, "DUML checksum rejects corruption")
+        expect(OsmoDumlFrame.unpackReply([0,3,65,66,67]) == "ABC", "DUML packed reply")
+        expect(OsmoDumlFrame.unpackReply([0,4,65,66,67]) == nil, "DUML rejects truncated credentials")
+        print("Camera RTMP, DJI R SDK, DUML and connection capability tests passed")
     }
 }
