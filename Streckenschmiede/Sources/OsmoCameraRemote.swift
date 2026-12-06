@@ -23,6 +23,9 @@ final class OsmoCameraRemote: NSObject, ObservableObject, CBCentralManagerDelega
     @Published private(set) var cameraMode: UInt8?
     @Published private(set) var cameraResolution: String?
     @Published private(set) var commandInFlight = false
+    let directWiFi = OsmoDirectWiFi()
+    private var autoConnectRequested = false
+    private var autoSelectionScheduled = false
 
     private let service = CBUUID(string: "FFF0")
     private let notifyID = CBUUID(string: "FFF4")
@@ -87,8 +90,10 @@ final class OsmoCameraRemote: NSObject, ObservableObject, CBCentralManagerDelega
         }
     }
 
-    func scan() {
-        guard peripheral == nil else { return }
+    func scan(automaticallyConnect: Bool = false) {
+        guard peripheral == nil, !scanning else { return }
+        autoConnectRequested = automaticallyConnect
+        autoSelectionScheduled = false
         scanRequested = true
         if let central, central.state == .poweredOn {
             beginScan()
@@ -106,10 +111,14 @@ final class OsmoCameraRemote: NSObject, ObservableObject, CBCentralManagerDelega
         let token = scanGeneration
         devices = []; known = [:]
         scanning = true
+        autoSelectionScheduled = false
         status = "DJI-Kameras werden gesucht …"
         central.scanForPeripherals(withServices: nil, options: [CBCentralManagerScanOptionAllowDuplicatesKey: true])
         DispatchQueue.main.asyncAfter(deadline: .now()+12) { [weak self] in
             guard let self, self.scanGeneration == token else { return }
+            if self.autoConnectRequested, self.devices.count == 1, let device = self.devices.first {
+                self.connect(device.id); return
+            }
             self.stopScan()
             self.status = self.devices.isEmpty ? "Keine DJI-Kamera gefunden. Kamera einschalten und Mimo trennen." : "Kamera auswählen"
         }
@@ -117,6 +126,8 @@ final class OsmoCameraRemote: NSObject, ObservableObject, CBCentralManagerDelega
 
     func stopScan() {
         scanRequested = false
+        autoConnectRequested = false
+        autoSelectionScheduled = false
         scanGeneration = UUID()
         central?.stopScan()
         scanning = false
@@ -142,6 +153,7 @@ final class OsmoCameraRemote: NSObject, ObservableObject, CBCentralManagerDelega
     func disconnect(reason: String = "Bluetooth-Kamera getrennt") {
         generation = UUID()
         stopScan()
+        directWiFi.cancel()
         if let peripheral { central?.cancelPeripheralConnection(peripheral) }
         peripheral = nil
         resetSession()
@@ -187,6 +199,20 @@ final class OsmoCameraRemote: NSObject, ObservableObject, CBCentralManagerDelega
         if let index = devices.firstIndex(where: { $0.id == item.id }) {
             if abs(devices[index].rssi - item.rssi) >= 5 || devices[index].name != item.name { devices[index] = item }
         } else if devices.count < 24 { devices.append(item) }
+        guard autoConnectRequested else { return }
+        // Reconnect only the explicitly remembered camera; never guess between
+        // multiple new devices. Give the first scan time to collect candidates.
+        if UserDefaults.standard.string(forKey: "bikeXerciseOsmoLastCamera") == item.id.uuidString {
+            connect(item.id); return
+        }
+        guard !autoSelectionScheduled else { return }
+        autoSelectionScheduled = true
+        let token = scanGeneration
+        DispatchQueue.main.asyncAfter(deadline: .now()+3) { [weak self] in
+            guard let self, self.scanGeneration == token, self.autoConnectRequested,
+                  self.scanning, self.devices.count == 1, let only = self.devices.first else { return }
+            self.connect(only.id)
+        }
     }
 
     func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
@@ -201,6 +227,7 @@ final class OsmoCameraRemote: NSObject, ObservableObject, CBCentralManagerDelega
     func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?) {
         guard self.peripheral === peripheral else { return }
         self.peripheral = nil
+        directWiFi.transportLost()
         resetSession()
         status = "Bluetooth-Kamera getrennt; Aufnahmezustand unbekannt"
     }
@@ -240,9 +267,13 @@ final class OsmoCameraRemote: NSObject, ObservableObject, CBCentralManagerDelega
     }
 
     func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
-        guard self.peripheral === peripheral, characteristic.uuid == notifyID,
+        guard self.peripheral === peripheral,
+              characteristic.uuid == notifyID || characteristic.uuid == writeID,
               error == nil, let data = characteristic.value else { return }
-        for frame in decoder.receive(data) { handle(frame) }
+        directWiFi.receive(data)
+        if characteristic.uuid == notifyID {
+            for frame in decoder.receive(data) { handle(frame) }
+        }
     }
 
     private func handle(_ frame: OsmoControlFrame) {
@@ -265,7 +296,10 @@ final class OsmoCameraRemote: NSObject, ObservableObject, CBCentralManagerDelega
                                          commandID: 0x19, payload: [UInt8].cameraLE32(device) + [0,0,0,0,0]).encode())
                 pairingCode = nil
                 paired = true
-                if let id = peripheral?.identifier.uuidString { pairedIDs.insert(id) }
+                if let id = peripheral?.identifier.uuidString {
+                    pairedIDs.insert(id)
+                    UserDefaults.standard.set(id, forKey: "bikeXerciseOsmoLastCamera")
+                }
                 status = "DJI gekoppelt – warte auf Kamerastatus"
                 _ = send(set: 0x1d, id: 0x05, payload: [3,20,0,0,0,0])
                 watchdog?.invalidate()
@@ -294,6 +328,42 @@ final class OsmoCameraRemote: NSObject, ObservableObject, CBCentralManagerDelega
                 status = "Kamera hat den Aufnahmebefehl abgelehnt (Code \(result))"
             }
         default: break
+        }
+    }
+
+    /// One-click setup retains the already-working R SDK Bluetooth session.
+    /// The experimental Mimo Wi-Fi protocol is only attempted on Action 5 Pro.
+    func requestDirectWiFi() {
+        guard paired, recording == false, !commandInFlight,
+              !directWiFi.phase.busy, directWiFi.phase != .connected,
+              let peripheral, let notify = notifyCharacteristic,
+              let write = writeCharacteristic else { return }
+        let name = (connectedName ?? "").lowercased()
+        guard name.contains("action5") || name.contains("action 5") else {
+            directWiFi.fail("Direktes Kamera-WLAN wird zunächst nur für die Action 5 Pro getestet")
+            return
+        }
+        guard notify.properties.contains(.write) || notify.properties.contains(.writeWithoutResponse) else {
+            directWiFi.fail("Kamera bietet keinen kompatiblen WLAN-Steuerkanal")
+            return
+        }
+        directWiFi.prepare { [weak self] data in self?.enqueue(data) }
+        if write.properties.contains(.notify) || write.properties.contains(.indicate) {
+            if !write.isNotifying { peripheral.setNotifyValue(true, for: write) }
+        }
+        let token = generation
+        DispatchQueue.main.asyncAfter(deadline: .now()+0.5) { [weak self, weak peripheral] in
+            guard let self, let peripheral, self.generation == token,
+                  self.directWiFi.phase == .arming else { return }
+            if notify.properties.contains(.write) {
+                peripheral.writeValue(Data([1,0]), for: notify, type: .withResponse)
+            } else {
+                peripheral.writeValue(Data([1,0]), for: notify, type: .withoutResponse)
+                DispatchQueue.main.asyncAfter(deadline: .now()+0.25) { [weak self] in
+                    guard let self, self.generation == token else { return }
+                    self.directWiFi.armed()
+                }
+            }
         }
     }
 
@@ -353,7 +423,13 @@ final class OsmoCameraRemote: NSObject, ObservableObject, CBCentralManagerDelega
         guard self.peripheral === peripheral else { return }; pumpWrites()
     }
     func peripheral(_ peripheral: CBPeripheral, didWriteValueFor characteristic: CBCharacteristic, error: Error?) {
-        guard self.peripheral === peripheral, characteristic.uuid == writeID else { return }
+        guard self.peripheral === peripheral else { return }
+        if characteristic.uuid == notifyID, directWiFi.phase == .arming {
+            if error == nil { directWiFi.armed() }
+            else { directWiFi.fail("WLAN-Steuerkanal konnte nicht aktiviert werden") }
+            return
+        }
+        guard characteristic.uuid == writeID else { return }
         writeInProgress = false
         if let error { disconnect(reason: error.localizedDescription) }
         else { pumpWrites() }
