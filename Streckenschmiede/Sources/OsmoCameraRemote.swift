@@ -23,7 +23,6 @@ final class OsmoCameraRemote: NSObject, ObservableObject, CBCentralManagerDelega
     @Published private(set) var cameraMode: UInt8?
     @Published private(set) var cameraResolution: String?
     @Published private(set) var commandInFlight = false
-    let directWiFi = OsmoDirectWiFi()
     private var autoConnectRequested = false
     private var autoSelectionScheduled = false
 
@@ -153,7 +152,6 @@ final class OsmoCameraRemote: NSObject, ObservableObject, CBCentralManagerDelega
     func disconnect(reason: String = "Bluetooth-Kamera getrennt") {
         generation = UUID()
         stopScan()
-        directWiFi.cancel()
         if let peripheral { central?.cancelPeripheralConnection(peripheral) }
         peripheral = nil
         resetSession()
@@ -227,7 +225,6 @@ final class OsmoCameraRemote: NSObject, ObservableObject, CBCentralManagerDelega
     func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?) {
         guard self.peripheral === peripheral else { return }
         self.peripheral = nil
-        directWiFi.transportLost()
         resetSession()
         status = "Bluetooth-Kamera getrennt; Aufnahmezustand unbekannt"
     }
@@ -270,7 +267,6 @@ final class OsmoCameraRemote: NSObject, ObservableObject, CBCentralManagerDelega
         guard self.peripheral === peripheral,
               characteristic.uuid == notifyID || characteristic.uuid == writeID,
               error == nil, let data = characteristic.value else { return }
-        directWiFi.receive(data)
         if characteristic.uuid == notifyID {
             for frame in decoder.receive(data) { handle(frame) }
         }
@@ -331,42 +327,6 @@ final class OsmoCameraRemote: NSObject, ObservableObject, CBCentralManagerDelega
         }
     }
 
-    /// One-click setup retains the already-working R SDK Bluetooth session.
-    /// The experimental Mimo Wi-Fi protocol is only attempted on Action 5 Pro.
-    func requestDirectWiFi() {
-        guard paired, recording == false, !commandInFlight,
-              !directWiFi.phase.busy, directWiFi.phase != .connected,
-              let peripheral, let notify = notifyCharacteristic,
-              let write = writeCharacteristic else { return }
-        let name = (connectedName ?? "").lowercased()
-        guard name.contains("action5") || name.contains("action 5") else {
-            directWiFi.fail("Direktes Kamera-WLAN wird zunächst nur für die Action 5 Pro getestet")
-            return
-        }
-        guard notify.properties.contains(.write) || notify.properties.contains(.writeWithoutResponse) else {
-            directWiFi.fail("Kamera bietet keinen kompatiblen WLAN-Steuerkanal")
-            return
-        }
-        directWiFi.prepare { [weak self] data in self?.enqueue(data) }
-        if write.properties.contains(.notify) || write.properties.contains(.indicate) {
-            if !write.isNotifying { peripheral.setNotifyValue(true, for: write) }
-        }
-        let token = generation
-        DispatchQueue.main.asyncAfter(deadline: .now()+0.5) { [weak self, weak peripheral] in
-            guard let self, let peripheral, self.generation == token,
-                  self.directWiFi.phase == .arming else { return }
-            if notify.properties.contains(.write) {
-                peripheral.writeValue(Data([1,0]), for: notify, type: .withResponse)
-            } else {
-                peripheral.writeValue(Data([1,0]), for: notify, type: .withoutResponse)
-                DispatchQueue.main.asyncAfter(deadline: .now()+0.25) { [weak self] in
-                    guard let self, self.generation == token else { return }
-                    self.directWiFi.armed()
-                }
-            }
-        }
-    }
-
     private func checkFreshness() {
         guard paired else { return }
         if let lastStatus, Date().timeIntervalSince(lastStatus) > 5 {
@@ -424,11 +384,6 @@ final class OsmoCameraRemote: NSObject, ObservableObject, CBCentralManagerDelega
     }
     func peripheral(_ peripheral: CBPeripheral, didWriteValueFor characteristic: CBCharacteristic, error: Error?) {
         guard self.peripheral === peripheral else { return }
-        if characteristic.uuid == notifyID, directWiFi.phase == .arming {
-            if error == nil { directWiFi.armed() }
-            else { directWiFi.fail("WLAN-Steuerkanal konnte nicht aktiviert werden") }
-            return
-        }
         guard characteristic.uuid == writeID else { return }
         writeInProgress = false
         if let error { disconnect(reason: error.localizedDescription) }

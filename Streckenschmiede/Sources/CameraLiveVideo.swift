@@ -220,11 +220,10 @@ final class CameraLiveModel: ObservableObject {
     }
 
     let remote = OsmoCameraRemote()
+    let direct = OsmoDirectLive()
     let frames = PassthroughSubject<CameraVideoFrame, Never>()
     let resetPreview = PassthroughSubject<Void, Never>()
     private var server: CameraRTMPServer?
-    private var directServer: OsmoDatalinkVideo?
-    private var wifiSubscription: AnyCancellable?
     private var serverToken = UUID()
     private var publishKey = ""
     private var decoder = CameraH264Stream()
@@ -280,15 +279,7 @@ final class CameraLiveModel: ObservableObject {
             // @Published emits before the new value is stored.
             DispatchQueue.main.async { self?.remoteRecordingChanged(value) }
         }
-        wifiSubscription = remote.directWiFi.$phase.removeDuplicates().sink { [weak self] phase in
-            DispatchQueue.main.async {
-                guard let self, self.remote.directWiFi.phase == phase else { return }
-                if phase == .connected { self.startDirectPreview() }
-                else if self.directServer != nil && (phase == .idle || phase == .failed) {
-                    self.stopReceiver()
-                }
-            }
-        }
+        direct.event = { [weak self] event in self?.handleDirect(event) }
     }
 
     var hasPhoneRecording: Bool { phoneRecording == .armed || phoneRecording == .writing }
@@ -300,10 +291,40 @@ final class CameraLiveModel: ObservableObject {
 
     func attachRide(_ ride: RideTracker) { self.ride = ride }
 
+    func startDirect() {
+        guard !isLive, !remote.paired, remote.connectedName == nil, !remote.scanning else { return }
+        guard direct.phase == .idle || direct.phase == .failed else { return }
+        if server != nil { stopReceiver() }
+        streamReceived = false; isLive = false; resolution = nil
+        lastVideoAt = nil; decoder = CameraH264Stream()
+        resetPreview.send()
+        direct.begin()
+        watchdog?.invalidate()
+        watchdog = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            self?.checkSignal()
+        }
+    }
+
+    private func handleDirect(_ event: OsmoDirectLive.Event) {
+        switch event {
+        case .status(let status):
+            if streamStatus != status { streamStatus = status }
+        case .video(let timestamp, let body):
+            if !streamReceived { streamReceived = true }
+            handle(.video(timestamp, body))
+        case .failure(let message):
+            stopPhoneRecording(reason: "Direkte Kameraverbindung unterbrochen")
+            streamReceived = false; isLive = false; lastVideoAt = nil; resolution = nil
+            resetPreview.send()
+            decoder = CameraH264Stream()
+            watchdog?.invalidate(); watchdog = nil
+            streamStatus = message
+        }
+    }
+
     func startReceiver() {
-        if directServer != nil { stopReceiver() }
-        if remote.directWiFi.phase != .idle { remote.directWiFi.cancel() }
         guard server == nil else { refreshAddresses(); return }
+        if direct.phase != .idle { stopReceiver() }
         serverToken = UUID()
         let token = serverToken
         publishKey = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
@@ -324,35 +345,6 @@ final class CameraLiveModel: ObservableObject {
         }
     }
 
-    private func startDirectPreview() {
-        guard server == nil, directServer == nil, !hasPhoneRecording else { return }
-        serverToken = UUID()
-        let token = serverToken
-        starting = true
-        streamStatus = "Direktes Kamerabild wird aufgebaut …"
-        let receiver = OsmoDatalinkVideo { [weak self] event in
-            DispatchQueue.main.async {
-                guard let self, self.serverToken == token else { return }
-                switch event {
-                case .failure(let message):
-                    self.stopReceiver()
-                    self.streamStatus = message
-                    self.remote.directWiFi.fail(message)
-                case .publishing:
-                    self.starting = false
-                    self.handle(event)
-                default: self.handle(event)
-                }
-            }
-        }
-        directServer = receiver
-        receiver.start()
-        watchdog?.invalidate()
-        watchdog = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
-            self?.checkSignal()
-        }
-    }
-
     func refreshAddresses() {
         let addresses = publishKey.isEmpty ? [] : CameraRTMPServer.localAddresses().map {
             "rtmp://\($0):\(CameraRTMPServer.port)/live/\(publishKey)"
@@ -361,12 +353,10 @@ final class CameraLiveModel: ObservableObject {
     }
 
     func stopReceiver() {
+        direct.stop()
         stopPhoneRecording(reason: "WLAN-Empfänger beendet")
         serverToken = UUID()
         server?.stop(); server = nil
-        let hadDirect = directServer != nil
-        directServer?.stop(); directServer = nil
-        if hadDirect { remote.directWiFi.cancel() }
         watchdog?.invalidate(); watchdog = nil
         starting = false; listening = false; streamReceived = false
         isLive = false; lastVideoAt = nil; resolution = nil
@@ -396,6 +386,7 @@ final class CameraLiveModel: ObservableObject {
                 case .configuration(let width, let height, let changed):
                     resolution = "\(width) × \(height)"
                     if changed {
+                        direct.videoLost()
                         stopPhoneRecording(reason: "Kameraformat geändert")
                         isLive = false
                         resetPreview.send()
@@ -405,6 +396,7 @@ final class CameraLiveModel: ObservableObject {
                     if !isLive {
                         guard frame.keyframe else { return }
                         isLive = true
+                        direct.confirmVideo()
                         streamStatus = "Livebild empfangen"
                     }
                     frames.send(frame)
@@ -413,6 +405,7 @@ final class CameraLiveModel: ObservableObject {
                 }
             } catch {
                 if isLive || hasPhoneRecording {
+                    direct.videoLost()
                     isLive = false
                     resetPreview.send()
                     stopPhoneRecording(reason: "Videostream unterbrochen")
@@ -436,6 +429,7 @@ final class CameraLiveModel: ObservableObject {
         if let lastVideoAt, Date().timeIntervalSince(lastVideoAt) > 3 {
             if isLive {
                 isLive = false
+                direct.videoLost()
                 resetPreview.send()
                 streamStatus = "Kein aktuelles Kamerabild – Verbindung prüfen"
             }
@@ -603,6 +597,9 @@ final class CameraLiveModel: ObservableObject {
         // iOS may suspend arbitrary incoming TCP video. Finalize rather than
         // pretending the stream continues with a locked screen.
         stopPhoneRecording(reason: "App im Hintergrund")
+        if direct.phase == .streaming || direct.phase == .connectingVideo {
+            stopReceiver()
+        }
         isLive = false
         resetPreview.send()
     }

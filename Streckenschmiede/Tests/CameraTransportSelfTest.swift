@@ -86,6 +86,65 @@ enum CameraTransportSelfTest {
         expect(OsmoDumlFrame.decode(invalidWiFi) == nil, "DUML checksum rejects corruption")
         expect(OsmoDumlFrame.unpackReply([0,3,65,66,67]) == "ABC", "DUML packed reply")
         expect(OsmoDumlFrame.unpackReply([0,4,65,66,67]) == nil, "DUML rejects truncated credentials")
-        print("Camera RTMP, DJI R SDK, DUML and connection capability tests passed")
+        // DUML session-open reference from a DJI Mimo BLE capture.
+        let mimo: [UInt8] = [0x55,0x0f,0x04,0xa2,0x02,0xf0,0x1b,0xcb,0x40,0x00,0x2b,0x04,0x00,0x9a,0xb9]
+        guard let mediaFrame = OsmoMediaFrame.decode(mimo) else { fatalError("DUML CRC reference") }
+        expect(mediaFrame.encode() == Data(mimo), "DUML reference vector roundtrip")
+        var mediaDecoder = OsmoMediaDecoder()
+        expect(mediaDecoder.receive(Data(golden + Array(mimo.prefix(6)))).isEmpty,
+               "skip R SDK frame and retain incomplete media frame")
+        let media = mediaDecoder.receive(Data(mimo.dropFirst(6)))
+        expect(media.count == 1 && media[0].commandID == 0x2b, "fragmented mixed BLE protocol")
+        let ack = mediaFrame.acknowledgement([0])
+        expect(ack.sender == mediaFrame.receiver && ack.sequence == mediaFrame.sequence && ack.flags == 0xc0,
+               "reply swaps addresses and preserves sequence")
+        expect(OsmoMediaCommands.credential([0,4,66,105,107,101]) == "Bike", "BLE SSID response")
+        expect(OsmoMediaCommands.credential([0,8,66,105]) == nil, "truncated credential refused")
+        expect(OsmoMediaCommands.credential([1,1,65]) == nil, "failed credential response refused")
+        let handshake = OsmoAPDatagram.handshake(base: 0x87b8)
+        expect(handshake.count == 40, "AP handshake payload length")
+        let packet = OsmoAPDatagram(session: 0x1234, sequence: 0, type: 0, payload: handshake)
+        let wirePacket = packet.encode()
+        let parsed = OsmoAPDatagram.decode(wirePacket)
+        expect(wirePacket.count == 48 && parsed?.session == 0x1234 && parsed?.payload == handshake,
+               "AP packet framing and handshake roundtrip")
+        var badHeader = Array(wirePacket); badHeader[7] ^= 1
+        expect(OsmoAPDatagram.decode(Data(badHeader)) == nil, "bad header checksum rejected")
+        expect(OsmoAPDatagram.window(video: 1, download: 2, control: 3).count == 26, "three ACK windows")
+        expect(OsmoAPDatagram.ahead(0, of: 65528), "video sequence wrap")
+        expect(!OsmoAPDatagram.ahead(65528, of: 0), "late packet across wrap")
+        expect(OsmoAPDatagram.deviceInfo.count == 62, "device info payload")
+        let command = OsmoAPDatagram.command(sequence: 0x8008, counter: 1, frame: mediaFrame)
+        expect(command.count == 12 + mimo.count &&
+               Array(command).cameraLE16(0) == 0x8000, "routing header references preceding sequence")
+        let annex: [UInt8] = [
+            0,0,0,1,9,0x10,
+            0,0,1,0xff,0x12,
+            0,0,1,0x67,0x64,0,0x20,0xab,
+            0,0,1,0x68,0xce,0x06,
+            0,0,1,0x65,0x88,0x21,
+            0,0,0,1,9,0x30,
+            0,0,1,0x41,0x99,
+            0,0,1,9,0x30,
+            0,0,1,0x41,0x44,
+            0,0,1,9,0x30,
+            0,0,1,0x41,0x22]
+        var assembler = OsmoAPVideoAssembler()
+        var samples: [CameraRTMPMessage] = []
+        var seq: UInt16 = 0xffe0
+        for offset in stride(from: 0, to: annex.count, by: 7) {
+            samples += assembler.receive(sequence: seq, payload: Data(annex[offset..<min(offset+7,annex.count)]),
+                                         timestamp: UInt32(offset*10))
+            seq &+= 8
+        }
+        expect(samples.count >= 3, "split Annex-B preview generates config and complete frames")
+        expect(samples.first?.body.prefix(2) == Data([0x17,0]), "SPS and PPS converted to AVC configuration")
+        expect(samples[1].body.prefix(2) == Data([0x17,1]), "IDR frame")
+        expect(samples[2].body.prefix(2) == Data([0x27,1]), "P-frame after IDR")
+        let gap = assembler.receive(sequence: seq &+ 16, payload: Data([
+            0,0,1,9,0x30,0,0,1,0x41,0x55,
+            0,0,1,9,0x30,0,0,1,0x41,0x66]), timestamp: 1000)
+        expect(gap.isEmpty, "packet loss waits for a new IDR instead of publishing broken dependent frames")
+        print("Camera transport, direct BLE, AP video and connection tests passed")
     }
 }

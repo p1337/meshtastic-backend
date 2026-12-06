@@ -1,5 +1,28 @@
 # BikeXercise – Actioncam / Livebild
 
+## Aktueller Standardweg: direkte Action 5 Pro Verbindung
+
+Der ältere RTMP-Weg unten bleibt eine manuelle Alternative. Der Standardassistent
+liest nach bestätigter BLE-Medienkopplung die WLAN-Zugangsdaten des Kamera-AP.
+Bei bereits verbundenem Kameranetz wird der native Videokanal gestartet,
+andernfalls NEHotspotConfiguration verwendet. Die vorhandene Signierung
+enthält derzeit möglicherweise keine entsprechende Apple-Autorisierung;
+bei WLAN-Beitrittsfehler nennt der Assistent das erkannte Kameranetz und
+setzt danach den direkten Ablauf fort. Keine Zugangsdaten in Logs,
+Quellcode oder UserDefaults.
+
+Nach Freigabe von BLE und kurzer Settling-Zeit wird die native Vorschau
+über TCP 7001 / UDP 9004 empfangen. H.264/Annex-B wird ohne Neukodierung
+in den bestehenden Preview-/MP4-Pfad überführt. Die direkte AP-Vorschau
+liefert auf dokumentierter Action-5-Pro-Firmware typischerweise 720p30,
+nicht die 1080p-RTMP-Ausgabe oder die Kamera-Originaldatei. Dieser Weg
+schaltet die Kamera nicht in den Livestream-Modus. Separates R SDK für
+Aufnahmesteuerung bleibt verfügbar; gleichzeitige Medien-BLE- und
+Fernsteuerungsverbindung nicht garantiert. Hardwaretest ausstehend.
+Referenz: https://github.com/RB14/dji-vcam/blob/main/docs/protocol-notes.md
+
+## Vorherige RTMP-Implementierung
+
 ## Erste Implementierung
 
 - Ein konfigurierbares Outdoor-Kamera-Datenfeld. Antippen: große Vorschau, Einrichtung, Aufnahme; langes Drücken: Feld ändern. Ein gemeinsamer Kamera-Controller bleibt bei Blatt-/Ansichtswechsel erhalten.

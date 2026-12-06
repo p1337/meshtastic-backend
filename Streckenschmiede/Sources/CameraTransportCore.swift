@@ -333,88 +333,335 @@ struct CameraConnectionCapabilities: Equatable {
 }
 
 
-/// DJI Mimo-style DUML (0x55) is a different wire protocol from the public
-/// Osmo R SDK (0xaa). Never encode Wi-Fi commands as R SDK messages.
-/// Reference: https://github.com/KonradIT/osmosis/blob/main/docs/01-protocol-map.md
-struct OsmoDumlFrame: Equatable {
+/// Independently implemented Mimo-compatible DUML framing. The official
+/// accessory R SDK (0xAA) and the camera's media protocol (0x55) are distinct.
+/// Reference: RB14/dji-vcam, docs/protocol-notes.md sections a.3, a.5 and 4.
+struct OsmoMediaFrame: Equatable {
     let sender: UInt8
     let receiver: UInt8
     let sequence: UInt16
     let flags: UInt8
-    let set: UInt8
-    let id: UInt8
+    let commandSet: UInt8
+    let commandID: UInt8
     let payload: [UInt8]
 
-    static func crc8(_ bytes: [UInt8]) -> UInt8 {
-        var crc: UInt8 = 0x77
-        for byte in bytes {
-            crc ^= byte
-            for _ in 0..<8 { crc = (crc & 1) != 0 ? (crc >> 1) ^ 0x8c : crc >> 1 }
-        }
-        return crc
+    var set: UInt8 { commandSet }
+    var id: UInt8 { commandID }
+
+    init(sender: UInt8, receiver: UInt8, sequence: UInt16, flags: UInt8,
+         commandSet: UInt8, commandID: UInt8, payload: [UInt8]) {
+        self.sender = sender; self.receiver = receiver; self.sequence = sequence
+        self.flags = flags; self.commandSet = commandSet; self.commandID = commandID
+        self.payload = payload
     }
 
-    static func crc16(_ bytes: [UInt8]) -> UInt16 {
-        var crc: UInt16 = 0x3692
-        for byte in bytes {
-            crc ^= UInt16(byte)
-            for _ in 0..<8 { crc = (crc & 1) != 0 ? (crc >> 1) ^ 0x8408 : crc >> 1 }
-        }
-        return crc
+    init(sender: UInt8, receiver: UInt8, sequence: UInt16, flags: UInt8,
+         set: UInt8, id: UInt8, payload: [UInt8]) {
+        self.init(sender: sender, receiver: receiver, sequence: sequence, flags: flags,
+                  commandSet: set, commandID: id, payload: payload)
     }
 
+    static func pack(_ text: String) -> [UInt8]? { try? OsmoMediaCommands.packed(text) }
+    static func unpackReply(_ bytes: [UInt8]) -> String? { OsmoMediaCommands.credential(bytes) }
+
+    static func crc8(_ data: [UInt8]) -> UInt8 {
+        var c: UInt8 = 0x77
+        for b in data {
+            c ^= b
+            for _ in 0..<8 { c = c & 1 == 1 ? (c >> 1) ^ 0x8c : c >> 1 }
+        }
+        return c
+    }
+    static func crc16(_ data: [UInt8]) -> UInt16 {
+        var c: UInt16 = 0x3692
+        for b in data {
+            c ^= UInt16(b)
+            for _ in 0..<8 { c = c & 1 == 1 ? (c >> 1) ^ 0x8408 : c >> 1 }
+        }
+        return c
+    }
     func encode() -> Data {
-        let n = 13 + payload.count
-        guard n <= 1023 else { return Data() }
-        var b: [UInt8] = [0x55, UInt8(n & 255), UInt8(n >> 8) | 4]
+        let length = 13 + payload.count
+        guard length <= 1023 else { return Data() }
+        var b: [UInt8] = [0x55]
+        b += [UInt8].cameraLE16(UInt16(length) | 0x0400)
         b.append(Self.crc8(b))
-        b += [sender, receiver] + [UInt8].cameraLE16(sequence) + [flags,set,id] + payload
+        b += [sender, receiver]
+        b += [UInt8].cameraLE16(sequence)
+        b += [flags, commandSet, commandID]
+        b += payload
         b += [UInt8].cameraLE16(Self.crc16(b))
         return Data(b)
     }
-
     static func decode(_ b: [UInt8]) -> Self? {
         guard b.count >= 13, b[0] == 0x55,
-              Int(b[1]) + (Int(b[2] & 3) << 8) == b.count,
-              b[2] >> 2 == 1, crc8(Array(b.prefix(3))) == b[3],
-              crc16(Array(b.dropLast(2))) == b.cameraLE16(b.count-2) else { return nil }
-        return Self(sender:b[4], receiver:b[5], sequence:b.cameraLE16(6),
-                    flags:b[8], set:b[9], id:b[10], payload:Array(b[11..<b.count-2]))
+              b.cameraLE16(1) & 0x03ff == b.count,
+              b.cameraLE16(1) >> 10 == 1,
+              crc8(Array(b.prefix(3))) == b[3],
+              crc16(Array(b.dropLast(2))) == b.cameraLE16(b.count - 2) else { return nil }
+        return Self(sender: b[4], receiver: b[5], sequence: b.cameraLE16(6),
+                    flags: b[8], commandSet: b[9], commandID: b[10],
+                    payload: Array(b[11..<(b.count - 2)]))
     }
-
-    static func pack(_ text: String) -> [UInt8]? {
-        let b = Array(text.utf8)
-        guard b.count <= 255 else { return nil }
-        return [UInt8(b.count)] + b
-    }
-
-    static func unpackReply(_ b: [UInt8]) -> String? {
-        guard b.count >= 2, b[0] == 0, Int(b[1]) == b.count - 2 else { return nil }
-        return String(bytes: b.dropFirst(2), encoding: .utf8)
+    func acknowledgement(_ body: [UInt8]? = nil) -> Self {
+        Self(sender: receiver, receiver: sender, sequence: sequence, flags: 0xc0,
+             commandSet: commandSet, commandID: commandID, payload: body ?? payload)
     }
 }
 
-struct OsmoDumlDecoder {
+struct OsmoMediaDecoder {
     private var bytes: [UInt8] = []
-    mutating func receive(_ data: Data) -> [OsmoDumlFrame] {
+    mutating func receive(_ data: Data) -> [OsmoMediaFrame] {
         if bytes.count + data.count > 8192 { bytes.removeAll() }
         bytes.append(contentsOf: data)
-        var frames: [OsmoDumlFrame] = []
-        while let start = bytes.firstIndex(of: 0x55) {
-            if start > 0 { bytes.removeFirst(start) }
-            guard bytes.count >= 4 else { return frames }
-            let n = Int(bytes[1]) + (Int(bytes[2] & 3) << 8)
-            guard n >= 13, bytes[2] >> 2 == 1,
-                  OsmoDumlFrame.crc8(Array(bytes.prefix(3))) == bytes[3] else {
+        var frames: [OsmoMediaFrame] = []
+        while !bytes.isEmpty {
+            // Both protocols can share a notification characteristic.
+            // Skip a complete valid R SDK frame, not its embedded 0x55 bytes.
+            if bytes[0] == 0xaa {
+                guard bytes.count >= 12 else { break }
+                let length = Int(bytes.cameraLE16(1) & 0x03ff)
+                if length >= 18, bytes.cameraLE16(10) == OsmoControlFrame.crc16(Array(bytes.prefix(10))) {
+                    guard bytes.count >= length else { break }
+                    bytes.removeFirst(length); continue
+                }
                 bytes.removeFirst(); continue
             }
-            guard bytes.count >= n else { return frames }
-            if let frame = OsmoDumlFrame.decode(Array(bytes.prefix(n))) {
-                frames.append(frame)
-                bytes.removeFirst(n)
-            } else { bytes.removeFirst() }
+            if bytes[0] != 0x55 { bytes.removeFirst(); continue }
+            guard bytes.count >= 4 else { break }
+            let length = Int(bytes.cameraLE16(1) & 0x03ff)
+            guard length >= 13, OsmoMediaFrame.crc8(Array(bytes.prefix(3))) == bytes[3] else {
+                bytes.removeFirst(); continue
+            }
+            guard bytes.count >= length else { break }
+            if let frame = OsmoMediaFrame.decode(Array(bytes.prefix(length))) { frames.append(frame) }
+            bytes.removeFirst(length)
         }
-        bytes.removeAll()
         return frames
     }
 }
+
+enum OsmoMediaCommands {
+    static func packed(_ value: String) throws -> [UInt8] {
+        let b = Array(value.utf8)
+        guard b.count <= 255 else { throw CameraWireError.limit }
+        return [UInt8(b.count)] + b
+    }
+    static func pairing(identifier: String) throws -> [UInt8] {
+        try packed(identifier) + packed("osmo")
+    }
+    /// Credentials returned by the camera over the approved Bluetooth link.
+    static func credential(_ bytes: [UInt8]) -> String? {
+        guard bytes.count >= 2, bytes[0] == 0 else { return nil }
+        let length = Int(bytes[1])
+        guard length > 0, bytes.count >= length + 2 else { return nil }
+        return String(bytes: bytes[2..<length+2], encoding: .utf8)
+    }
+}
+
+/// Transport framing for the direct camera access-point video connection.
+/// No RTMP publishing, shared network password, or live-streaming mode.
+struct OsmoAPDatagram {
+    let session: UInt16
+    let sequence: UInt16
+    let type: UInt8
+    let payload: Data
+
+    func encode() -> Data {
+        guard payload.count <= 0x3fff - 8 else { return Data() }
+        var header = [UInt8].cameraLE16(0x8000 | UInt16(payload.count + 8))
+        header += [UInt8].cameraLE16(session)
+        header += [UInt8].cameraLE16(sequence)
+        header.append(type)
+        header.append(header.reduce(0, ^))
+        var data = Data(header)
+        data.append(payload)
+        return data
+    }
+
+    static func decode(_ data: Data) -> Self? {
+        let bytes = [UInt8](data)
+        guard bytes.count >= 8, bytes.count <= 0x3fff,
+              bytes.cameraLE16(0) & 0x8000 != 0,
+              Int(bytes.cameraLE16(0) & 0x3fff) == bytes.count,
+              bytes.prefix(7).reduce(UInt8(0), ^) == bytes[7] else { return nil }
+        return Self(session: bytes.cameraLE16(2), sequence: bytes.cameraLE16(4),
+                    type: bytes[6], payload: Data(bytes.dropFirst(8)))
+    }
+
+    static func ahead(_ new: UInt16, of old: UInt16) -> Bool {
+        let difference = new &- old
+        return difference > 0 && difference < 0x8000
+    }
+
+    static func near(_ a: UInt16, _ b: UInt16) -> Bool {
+        min(a &- b, b &- a) < 1024
+    }
+
+    static func handshake(base: UInt16) -> Data {
+        let tail: [UInt8] = [0x64,0,0x64,0,0xc0,5,0x14,0,0,0x64,0,0,1,0x90,1,0xc0,5,0x14,0,
+                             0,0x64,0,0x14,0,0x64,0,0xc0,5,0x14,0,0,0x64,0,1,1,4,1,2]
+        return Data([UInt8].cameraLE16(base) + tail)
+    }
+
+    static func command(sequence: UInt16, counter: UInt8, frame: OsmoMediaFrame) -> Data {
+        var b = [UInt8].cameraLE16(sequence &- 8)
+        b += [UInt8].cameraLE16(sequence)
+        b += [0,0,0,0,counter,1,0,0]
+        var result = Data(b)
+        result.append(frame.encode())
+        return result
+    }
+
+    static func window(video: UInt16, download: UInt16, control: UInt16) -> Data {
+        var b: [UInt8] = []
+        for cursor in [video, download, control] {
+            b += [UInt8].cameraLE16(cursor)
+            b += [UInt8].cameraLE16(cursor)
+            b += [0,0,0,0]
+        }
+        b += [0,0]
+        return Data(b)
+    }
+
+    static var deviceInfo: [UInt8] {
+        var b: [UInt8] = [0,65,80,80]
+        b += Array(repeating: 0, count: 37)
+        b.append(2)
+        b += Array(repeating: 0, count: 8)
+        b += [2,8]
+        b += Array(repeating: 0, count: 10)
+        return b
+    }
+    static let registration: [UInt8] = [0x17,0,0x46,0x23,0x7c,65,80,80,0,0,0,0,0,2]
+}
+
+/// Turn complete H.264 access units from the native DJI Annex-B preview into
+/// AVC messages for the existing decoder/recorder. AUD boundaries are used
+/// rather than assuming every UDP packet contains a whole frame.
+struct OsmoAPVideoAssembler {
+    private var bytes: [UInt8] = []
+    private var scan = 0
+    private var start: Int?
+    private var unit: [[UInt8]] = []
+    private var unitBytes = 0
+    private var sps: [UInt8] = []
+    private var pps: [UInt8] = []
+    private var configured: Data?
+    private var sawAUD = false
+    private var synchronized = false
+    private var lastSequence: UInt16?
+    private var lastTimestamp: UInt32?
+    private let limit = 2 * 1024 * 1024
+
+    /// A loss never produces a fabricated complete frame. Wait for a new
+    /// access-unit delimiter and IDR. Parameter sets are retained for recovery.
+    mutating func receive(sequence: UInt16, payload: Data, timestamp: UInt32) -> [CameraRTMPMessage] {
+        if let old = lastSequence {
+            if sequence == old { return [] }
+            if OsmoAPDatagram.near(sequence, old) && !OsmoAPDatagram.ahead(sequence, of: old) { return [] }
+            if sequence != old &+ 8 { resetPartial() }
+        }
+        lastSequence = sequence
+        guard !payload.isEmpty, bytes.count + payload.count <= limit else {
+            resetPartial(); return []
+        }
+        bytes.append(contentsOf: payload)
+        var messages: [CameraRTMPMessage] = []
+        var consumed = 0
+        while scan + 3 < bytes.count {
+            if bytes[scan] == 0 && bytes[scan+1] == 0 && bytes[scan+2] == 1 {
+                let boundary = scan > 0 && bytes[scan-1] == 0 ? scan-1 : scan
+                if let start, boundary > start {
+                    var end = boundary
+                    while end > start && bytes[end-1] == 0 { end -= 1 }
+                    if end > start {
+                        process(Array(bytes[start..<end]), timestamp: timestamp, output: &messages)
+                    }
+                }
+                start = scan+3
+                consumed = boundary
+                scan += 3
+            } else {
+                scan += 1
+            }
+        }
+        if consumed > 0 {
+            bytes.removeFirst(consumed)
+            scan -= consumed
+            if let start { self.start = start-consumed }
+        } else if start == nil && bytes.count > 16 {
+            // Retain a possible split Annex-B start code, not arbitrary junk.
+            bytes = Array(bytes.suffix(4))
+            scan = 0
+        }
+        return messages
+    }
+
+    private mutating func resetPartial() {
+        bytes.removeAll(keepingCapacity: true)
+        scan = 0; start = nil
+        unit.removeAll(keepingCapacity: true); unitBytes = 0
+        sawAUD = false; synchronized = false
+    }
+
+    private mutating func process(_ nal: [UInt8], timestamp: UInt32, output: inout [CameraRTMPMessage]) {
+        guard let header = nal.first, header & 0x80 == 0 else { return }
+        let type = header & 31
+        if type == 9 {
+            if sawAUD { flush(timestamp: timestamp, output: &output) }
+            sawAUD = true
+            unit.removeAll(keepingCapacity: true); unitBytes = 0
+            return
+        }
+        if type == 7 {
+            if sps != nal { sps = nal; synchronized = false; configured = nil }
+            return
+        }
+        if type == 8 {
+            if pps != nal { pps = nal; synchronized = false; configured = nil }
+            return
+        }
+        guard sawAUD, (1...6).contains(type) else { return }
+        guard unitBytes + nal.count <= limit else {
+            unit.removeAll(); unitBytes = 0; synchronized = false; sawAUD = false
+            return
+        }
+        unit.append(nal); unitBytes += nal.count
+    }
+
+    private mutating func flush(timestamp: UInt32, output: inout [CameraRTMPMessage]) {
+        let idr = unit.contains { ($0.first ?? 0) & 31 == 5 }
+        guard unit.contains(where: { (1...5).contains(($0.first ?? 0) & 31) }),
+              synchronized || idr, sps.count >= 4, sps.count <= 65535,
+              !pps.isEmpty, pps.count <= 65535 else { return }
+        if configured == nil {
+            guard idr else { return }
+            var b: [UInt8] = [0x17,0,0,0,0,1,sps[1],sps[2],sps[3],0xff,0xe1]
+            let a = UInt16(sps.count)
+            b += [UInt8(a >> 8),UInt8(truncatingIfNeeded: a)]
+            b += sps
+            b.append(1)
+            let p = UInt16(pps.count)
+            b += [UInt8(p >> 8),UInt8(truncatingIfNeeded: p)]
+            b += pps
+            let config = Data(b)
+            configured = config
+            output.append(CameraRTMPMessage(timestamp: timestamp, type: 9, stream: 1, body: config))
+        }
+        synchronized = true
+        var time = timestamp
+        if let lastTimestamp, time <= lastTimestamp { time = lastTimestamp &+ 1 }
+        lastTimestamp = time
+        var body = Data([idr ? 0x17 : 0x27,1,0,0,0])
+        for nal in unit {
+            body.append(contentsOf: [UInt8].cameraBE32(UInt32(nal.count)))
+            body.append(contentsOf: nal)
+        }
+        output.append(CameraRTMPMessage(timestamp: time, type: 9, stream: 1, body: body))
+    }
+}
+
+// Compatibility names for the existing DUML protocol reference tests.
+typealias OsmoDumlFrame = OsmoMediaFrame
+typealias OsmoDumlDecoder = OsmoMediaDecoder

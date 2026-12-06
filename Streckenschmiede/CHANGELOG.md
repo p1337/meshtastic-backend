@@ -1,5 +1,13 @@
 # BikeXercise – Changelog
 
+## Actioncam: direkte Ein-Klick-Verbindung zur Action 5 Pro (experimentell)
+
+- Standardbutton startet Bluetooth-Medienkopplung, automatisch bekannte oder einzige Kamera auswählen; erstmalige Freigabe am Gerät bestätigen.
+- Kamera-SSID und WPA-Passwort nach Freigabe direkt von der Kamera lesen. Bei bereits verbundenem Kamera-WLAN unmittelbar den nativen Videokanal öffnen. Andernfalls öffentliche iOS-Hotspot-Konfiguration mit Bestätigungsdialog; bestehende Apple-Provisionierung erlaubt automatische Assoziation momentan nicht garantiert. Bei Fehler konkretes Kameranetz anzeigen und nach manuellem Beitritt fortsetzen. Keine Zugangsdaten im Quellcode, kein RTMP-Paste, kein zweites Gerät.
+- BLE-Medienverbindung wird vor dem WLAN-Datalink freigegeben. TCP 7001 / UDP 9004, dokumentierte Action-5-Pro-Sitzungsregistrierung, Prüfsummen, Window-ACK, Heartbeat und H.264-Access-Unit-Reassembly. Kein Kamera-Moduswechsel.
+- Tatsächlich dekodierbares Video ist Voraussetzung für den Erfolgszustand. Bestehende Miniatur, Vollbild, Spiegelung und lokale MP4-Aufzeichnung verwenden auch das native Bild. Direkte Kamera-Vorschau typischerweise 720p30, nicht Kamera-Originalauflösung. Separater R SDK-Aufnahmesteuerungsmodus bleibt erhalten. Mimo/RTMP nur unter anderen Verbindungsmethoden.
+- Parallel entwickelte Ansätze zusammengeführt; nur ein direkter Medientransport und DUML-Parser. Bekannte Geräte der R SDK-Fernsteuerung bleiben gespeichert. Existierende Signierung beibehalten, automatische WLAN-Capability nur mit autorisiertem Apple-Profil. Native Verbindung und Kamerafirmware müssen real getestet werden.
+
 ## Actioncam: geführte Verbindung vor Einstellungen
 
 - Ohne bestätigtes Livebild oder Bluetooth-Kopplung zeigt die Kameraseite nur einen kompakten Verbindungsbildschirm mit „Kamera verbinden“. Keine Aufnahme-, Spiegelungs-, Speicher- oder Vollbildoptionen, kein automatischer Bluetooth-Scan beim Öffnen.

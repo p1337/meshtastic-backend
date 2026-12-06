@@ -70,3 +70,12 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+
+## DJI Action 5 Pro – direkte Medienverbindung
+
+Eigenständige Swift-Implementierung anhand öffentlich dokumentierter
+Interoperabilitätsfakten und Referenzvektoren:
+<https://github.com/RB14/dji-vcam/blob/main/docs/protocol-notes.md>.
+Keine fremde App, Bibliothek, Kamera-Firmware oder Mimo-APK eingebunden.
+Separates Zubehörprotokoll: <https://github.com/dji-sdk/Osmo-GPS-Controller-Demo>.
