@@ -312,9 +312,10 @@ final class CameraLiveModel: ObservableObject {
     }
 
     func refreshAddresses() {
-        streamURLs = publishKey.isEmpty ? [] : CameraRTMPServer.localAddresses().map {
+        let addresses = publishKey.isEmpty ? [] : CameraRTMPServer.localAddresses().map {
             "rtmp://\($0):\(CameraRTMPServer.port)/live/\(publishKey)"
         }
+        if streamURLs != addresses { streamURLs = addresses }
     }
 
     func stopReceiver() {

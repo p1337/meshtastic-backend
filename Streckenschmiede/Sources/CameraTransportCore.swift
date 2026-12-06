@@ -321,3 +321,13 @@ struct OsmoFrameDecoder {
         return result
     }
 }
+
+
+/// UI capabilities must be based on confirmed links, not on scans,
+/// listening ports or pending connection attempts.
+struct CameraConnectionCapabilities: Equatable {
+    let live: Bool
+    let bluetooth: Bool
+
+    var connected: Bool { live || bluetooth }
+}

@@ -1,5 +1,13 @@
 # BikeXercise – Changelog
 
+## Actioncam: geführte Verbindung vor Einstellungen
+
+- Ohne bestätigtes Livebild oder Bluetooth-Kopplung zeigt die Kameraseite nur einen kompakten Verbindungsbildschirm mit „Kamera verbinden“. Keine Aufnahme-, Spiegelungs-, Speicher- oder Vollbildoptionen, kein automatischer Bluetooth-Scan beim Öffnen.
+- Verbindungsassistent empfiehlt WLAN für Livebild, Rückblick und iPhone-Video; Bluetooth danach optional zur Fernsteuerung. Für reine Kameraaufnahme direkt Bluetooth. WLAN-RTMP-Empfänger und Bluetooth-Suche starten erst nach Auswahl. Abgebrochene neue Verbindungsversuche werden beendet, bestehende erfolgreiche Links bleiben bestehen.
+- Bei WLAN führt der Assistent über gemeinsames Netzwerk, DJI Mimo und kopierbare lokale RTMP-Adresse zum bestätigten Videobild. Bluetooth führt über die Gerätesuche, Auswahl und Bestätigung auf der Kamera. WLAN-Empfänger allein oder nur entdeckte BLE-Geräte zählen nicht als Verbindung.
+- Bei Bluetooth ohne Livebild nur Kamerastatus und Kameraaufnahme; bei WLAN ohne Bluetooth iPhone-Aufnahme und Bildfunktionen. Bei beiden Links Auswahl des Aufnahmeziels. Zusätzliche Einstellungen am Ende der Seite eingeklappt. Fällt die letzte Verbindung weg, werden die Einstellungen wieder ausgeblendet.
+- Direkte automatische DJI-WLAN-Kopplung und geräteunabhängiger WLAN-Scan sind nicht Bestandteil dieser Version. Bluetooth/WLAN-Koexistenz und tatsächlicher Verbindungsassistent auf dem iPhone müssen mit realer Kamera geprüft werden.
+
 ## Flüssigere Outdoor-Kartennavigation
 
 - Kamera und Positionsmarker verwenden dieselbe native, auf maximal 30 Hz begrenzte Darstellungsinterpolation zwischen bestätigten GPS-Messpunkten. Keine Extrapolation oder Änderung der aufgezeichneten GPS-Daten. Zeitlich begrenzte Interpolation, kontinuierlicher Zoom und kürzester Drehweg beim Wechsel über Nord.

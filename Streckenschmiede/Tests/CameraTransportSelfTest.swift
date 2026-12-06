@@ -62,6 +62,17 @@ enum CameraTransportSelfTest {
         expect(OsmoControlFrame.decode(corrupt) == nil, "DJI bad CRC rejected")
         expect(OsmoControlFrame.pairingPayload(controller: 123, identity: [2,3,4,5,6,7], verify: true, code: 1234).count == 33, "pairing payload length")
         expect(OsmoControlFrame.recordingPayload(device: 0xff44, start: false) == [0x44,0xff,0,0,1,0,0,0,0], "record stop")
-        print("Camera RTMP and DJI R SDK transport tests passed")
+        let disconnected = CameraConnectionCapabilities(live: false, bluetooth: false)
+        expect(!disconnected.connected && !disconnected.live && !disconnected.bluetooth,
+               "unconfirmed connection hides all camera controls")
+        let wifi = CameraConnectionCapabilities(live: true, bluetooth: false)
+        expect(wifi.connected && wifi.live && !wifi.bluetooth,
+               "Wi-Fi-only link exposes video without requiring Bluetooth")
+        let ble = CameraConnectionCapabilities(live: false, bluetooth: true)
+        expect(ble.connected && !ble.live && ble.bluetooth,
+               "BLE-only link exposes camera control without suggesting video is available")
+        let both = CameraConnectionCapabilities(live: true, bluetooth: true)
+        expect(both.connected && both.live && both.bluetooth, "both confirmed links expose both capabilities")
+        print("Camera RTMP, DJI R SDK and connection capability tests passed")
     }
 }
