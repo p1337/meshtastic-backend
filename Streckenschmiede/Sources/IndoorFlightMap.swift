@@ -46,6 +46,7 @@ struct IndoorFlightMap: UIViewRepresentable {
     let route: IndoorFlightRoute?
     let routeAlong: Double
     let freeRide: Bool
+    let signalPaths: [[CLLocationCoordinate2D]]
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -147,6 +148,8 @@ struct IndoorFlightMap: UIViewRepresentable {
         private var installedRouteID: UUID?
         private var anchors: [Int64: TerrainAnchor] = [:]
         private var orderedAnchors: [TerrainAnchor] = []
+        private var branchAnchors: [[TerrainAnchor]] = []
+        private var branchSignature: Int?
         private var lastSampleAlong = -Double.infinity
         private var lastSampleZoom = 0.0
         private var marker: MKPointAnnotation?
@@ -179,6 +182,7 @@ struct IndoorFlightMap: UIViewRepresentable {
             let map = surface.map
             guard map.bounds.width > 0, map.bounds.height > 0 else { return }
             synchronizeAnchors(on: map, force: force)
+            synchronizeBranchAnchors(on: map)
             // Measure the terrain-adjusted marker before changing the camera.
             // Raw map.convert is not a reliable 3D screen anchor on slopes.
             let previousMarkerPoint = marker.flatMap { annotationPoint($0, on: map) }
@@ -228,6 +232,27 @@ struct IndoorFlightMap: UIViewRepresentable {
             installedRouteID = route.id
             lastSampleAlong = along
             lastSampleZoom = zoom
+        }
+
+        private func synchronizeBranchAnchors(on map: MKMapView) {
+            var hasher = Hasher()
+            for path in parent.signalPaths {
+                hasher.combine(path.count)
+                for q in path {
+                    hasher.combine(Int64((q.latitude * 10_000_000).rounded()))
+                    hasher.combine(Int64((q.longitude * 10_000_000).rounded()))
+                }
+            }
+            let signature = hasher.finalize()
+            guard signature != branchSignature else { return }
+            map.removeAnnotations(branchAnchors.flatMap { $0 })
+            branchAnchors = parent.signalPaths.prefix(3).map { path in
+                path.prefix(40).enumerated().map {
+                    TerrainAnchor(coordinate: $0.element, meters: Double($0.offset))
+                }
+            }
+            map.addAnnotations(branchAnchors.flatMap { $0 })
+            branchSignature = signature
         }
 
         private func synchronizeMarker(on map: MKMapView) {
@@ -368,8 +393,10 @@ struct IndoorFlightMap: UIViewRepresentable {
             let samples = orderedAnchors.map {
                 ProjectedSample(meters: $0.meters, point: annotationPoint($0, on: map))
             }
+            let branches = branchAnchors.map { path in path.map { annotationPoint($0, on: map) } }
             surface.ink.render(samples: samples, rider: markerPoint, along: parent.routeAlong,
-                               freeRide: parent.freeRide, zoom: parent.pose?.distance ?? 112)
+                               freeRide: parent.freeRide, zoom: parent.pose?.distance ?? 112,
+                               branches: branches)
             rotateMarker(on: map)
         }
 
@@ -447,6 +474,8 @@ struct IndoorFlightMap: UIViewRepresentable {
             surface = nil
             anchors = [:]
             orderedAnchors = []
+            branchAnchors = []
+            branchSignature = nil
             marker = nil
         }
     }
@@ -454,6 +483,7 @@ struct IndoorFlightMap: UIViewRepresentable {
     final class RouteInk: UIView {
         private let aheadLayer = CAShapeLayer()
         private let pastLayer = CAShapeLayer()
+        private let signalLayer = CAShapeLayer()
         private let markerMask = CAShapeLayer()
 
         override init(frame: CGRect) {
@@ -461,7 +491,7 @@ struct IndoorFlightMap: UIViewRepresentable {
             backgroundColor = .clear
             clipsToBounds = true // only the screen boundary, never 3D objects
             isOpaque = false
-            for line in [pastLayer, aheadLayer] {
+            for line in [pastLayer, aheadLayer, signalLayer] {
                 line.fillColor = nil
                 line.lineCap = .round
                 line.lineJoin = .round
@@ -469,6 +499,11 @@ struct IndoorFlightMap: UIViewRepresentable {
                 layer.addSublayer(line)
             }
             pastLayer.strokeColor = UIColor.systemOrange.cgColor
+            signalLayer.strokeColor = UIColor.systemGreen.cgColor
+            signalLayer.shadowColor = UIColor.systemGreen.cgColor
+            signalLayer.shadowOpacity = 0.8
+            signalLayer.shadowRadius = 4
+            signalLayer.shadowOffset = .zero
             markerMask.fillRule = .evenOdd
             markerMask.fillColor = UIColor.black.cgColor
             layer.mask = markerMask
@@ -482,12 +517,13 @@ struct IndoorFlightMap: UIViewRepresentable {
             CATransaction.setDisableActions(true)
             aheadLayer.frame = bounds
             pastLayer.frame = bounds
+            signalLayer.frame = bounds
             markerMask.frame = bounds
             CATransaction.commit()
         }
 
         func render(samples: [ProjectedSample], rider: CGPoint?, along: Double,
-                    freeRide: Bool, zoom: Double) {
+                    freeRide: Bool, zoom: Double, branches: [[CGPoint?]]) {
             guard bounds.width > 0, bounds.height > 0 else { return }
             var projected = samples
             if let rider {
@@ -543,6 +579,19 @@ struct IndoorFlightMap: UIViewRepresentable {
                 UIColor(red: 0.03, green: 0.53, blue: 1, alpha: 1)).cgColor
             aheadLayer.path = ahead
             pastLayer.path = past
+            let signals = CGMutablePath()
+            for branch in branches {
+                var previous: CGPoint?
+                for sample in branch {
+                    guard let point = sample else { previous = nil; continue }
+                    if let previous, hypot(point.x - previous.x, point.y - previous.y) < extent * 0.8 {
+                        signals.addLine(to: point)
+                    } else { signals.move(to: point) }
+                    previous = point
+                }
+            }
+            signalLayer.path = signals
+            signalLayer.opacity = Float(IndoorTurnDirection.blinkOpacity())
             // The native orange arrow remains above the line visually. The
             // transparent cutout is a screen-space mask, not terrain clipping.
             let mask = CGMutablePath()

@@ -48,6 +48,10 @@ jobs:
         run: brew install xcodegen
       - name: Validate Swift syntax
         run: xcrun swiftc -frontend -parse Streckenschmiede/Sources/*.swift
+      - name: Test live indoor junction and open-world decisions
+        run: |
+          xcrun swiftc Streckenschmiede/Sources/IndoorRoadNetwork.swift Streckenschmiede/Tests/IndoorRoadNetworkSelfTest.swift -o "$RUNNER_TEMP/indoor-road-tests"
+          "$RUNNER_TEMP/indoor-road-tests"
       - name: Test ride session state and recovery
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_validation }}
         run: |
