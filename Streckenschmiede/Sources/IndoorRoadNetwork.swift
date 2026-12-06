@@ -18,9 +18,11 @@ enum IndoorTurnDirection: Int, Hashable, CaseIterable {
 
     static func automatic(available: Set<Self>, hasDestination: Bool,
                           planned: Self?, randomRight: Bool) -> Self? {
-        if hasDestination, let planned, available.contains(planned) { return planned }
+        if hasDestination {
+            guard let planned, available.contains(planned) else { return nil }
+            return planned
+        }
         if available.contains(.straight) { return .straight }
-        if hasDestination { return nil } // do not invent a random destination route
         if available.contains(.left) && available.contains(.right) {
             return randomRight ? .right : .left
         }
@@ -283,6 +285,23 @@ struct IndoorRoadNetwork {
             if let planned = junction.planned, planned != .straight, planned != desired { return nil }
         }
         return nil
+    }
+
+    /// Extend the exact outgoing edge already offered at this intersection.
+    /// Both T branches can be cached without routing over a different road.
+    func bufferedBranch(at junction: Junction, direction: IndoorTurnDirection,
+                        length: Double = 1_150) -> Branch? {
+        guard let branch = junction.branches[direction],
+              branch.coordinates.count > 1 else { return nil }
+        let next = branch.coordinates[1]
+        guard let edge = (outgoing[junction.id] ?? []).first(where: {
+            guard let p = nodes[$0.to] else { return false }
+            return distance(p, next) < 0.3
+        }) else { return branch }
+        let path = walk(from: junction.id, first: edge, length: length)
+        guard path.count >= branch.coordinates.count else { return branch }
+        return Branch(junction: junction.coordinate, distanceAhead: junction.distanceAhead,
+                      coordinates: path, direction: direction)
     }
 
     /// Provisional rolling free-ride route. The decision at a T junction

@@ -50,6 +50,15 @@ struct IndoorWorldView: View {
     @State private var lastPassedJunction: Int64?
     @State private var activeTurnJunction: Int64?
     @State private var activeTurnDistance: Double?
+    private struct PreparedJunctionBranch {
+        let coordinates: [CLLocationCoordinate2D]
+        let reachesDestination: Bool
+    }
+    @State private var preparedJunctionID: Int64?
+    @State private var preparedJunctionHeading: Double?
+    @State private var preparedJunctionBranches: [IndoorTurnDirection: PreparedJunctionBranch] = [:]
+    @State private var junctionPreloadTask: Task<Void, Never>?
+    @State private var junctionPreloadGeneration = UUID()
     @State private var junctionWarning = false
     @State private var signalPaths: [[CLLocationCoordinate2D]] = []
     @State private var turnCompletionDistance: Double?
@@ -524,11 +533,18 @@ struct IndoorWorldView: View {
             .shadow(color: .green.opacity(0.95 * pulse), radius: 11)
             .frame(width: 62, height: 62)
             .opacity(pulse)
+        // Xcode 16.x cannot type-check APIs from the iOS 26 SDK even
+        // inside an availability check. Keep the existing clear glass style
+        // on older SDKs, and native Liquid Glass when compiled with Xcode 26.
+        #if compiler(>=6.2)
         if #available(iOS 26.0, *) {
             glyph.glassEffect(.clear.tint(Color.green.opacity(0.10)), in: .circle)
         } else {
             glyph.modifier(RideClearGlass(shape: Circle()))
         }
+        #else
+        glyph.modifier(RideClearGlass(shape: Circle()))
+        #endif
     }
 
     @ViewBuilder private var rideSurface: some View {
@@ -632,6 +648,7 @@ struct IndoorWorldView: View {
         lastContinuationAttempt = .distantPast
         cancelTurnFallback()
         cancelFreeRoute()
+        cancelJunctionPreload()
         pendingTurn = nil; turnCompletionIndex = nil
         turnCompletionDistance = nil; turnHoldDistance = nil
         lastPassedJunction = nil; activeTurnJunction = nil; activeTurnDistance = nil
@@ -666,6 +683,117 @@ struct IndoorWorldView: View {
     }
 
     private var hasRideDestination: Bool { mode == .route || guided }
+
+    private var activeRideDestination: CLLocationCoordinate2D? {
+        continuationDestination ??
+            (hasRideDestination ? (guidedDestination ?? originalGuidedPath.last ?? points.last) : nil)
+    }
+
+    private func cancelJunctionPreload() {
+        junctionPreloadGeneration = UUID()
+        junctionPreloadTask?.cancel(); junctionPreloadTask = nil
+        preparedJunctionID = nil; preparedJunctionHeading = nil
+        preparedJunctionBranches = [:]
+    }
+
+    private func roadLength(_ path: [CLLocationCoordinate2D]) -> Double {
+        zip(path, path.dropFirst()).reduce(0.0) { $0 + meterDistance($1.0, $1.1) }
+    }
+
+    private func appendRoad(_ continuation: [CLLocationCoordinate2D],
+                            to prefix: [CLLocationCoordinate2D]) -> [CLLocationCoordinate2D] {
+        var path = prefix
+        for q in continuation {
+            if let last = path.last, meterDistance(last, q) < 0.3 { continue }
+            path.append(q)
+        }
+        return path
+    }
+
+    /// Preload both sides as soon as a T junction is visible to the controller.
+    /// Local graph geometry is ready immediately. Only request a route server
+    /// when a side lacks enough forward road or needs a new path to the goal.
+    private func prepareJunctionBranches(_ junction: IndoorRoadNetwork.Junction,
+                                         network: IndoorRoadNetwork) {
+        guard junction.isT else { return }
+        if preparedJunctionID == junction.id, let oldHeading = preparedJunctionHeading,
+           abs(signedHeadingChange(oldHeading, junction.approachHeading)) < 25 {
+            return
+        }
+        cancelJunctionPreload()
+        preparedJunctionID = junction.id
+        preparedJunctionHeading = junction.approachHeading
+        let destination = activeRideDestination
+        let targetLength = destination == nil ? 1_150.0 : 260.0
+        for direction in [IndoorTurnDirection.left, .right] {
+            guard let local = network.bufferedBranch(at: junction, direction: direction,
+                                                     length: targetLength) else { continue }
+            preparedJunctionBranches[direction] = PreparedJunctionBranch(
+                coordinates: local.coordinates, reachesDestination: false)
+        }
+        let initial = preparedJunctionBranches
+        let generation = junctionPreloadGeneration
+        let ridden = Array(detourHistory.suffix(300)) + Array(riddenHUD.suffix(100))
+        let needsRouting = [IndoorTurnDirection.left, .right].filter { direction in
+            guard let branch = initial[direction] else { return false }
+            if destination != nil { return direction != junction.planned }
+            return roadLength(branch.coordinates) < 1_000
+        }
+        guard !needsRouting.isEmpty else { return }
+        junctionPreloadTask = Task { @MainActor in
+            defer { if junctionPreloadGeneration == generation { junctionPreloadTask = nil } }
+            // Only one speculative server request at a time; the already
+            // downloaded left/right prefixes are both rideable in the meantime.
+            for direction in needsRouting {
+                guard !Task.isCancelled, junctionPreloadGeneration == generation,
+                      let branch = initial[direction], branch.coordinates.count > 1,
+                      let endpoint = branch.coordinates.last else { return }
+                let exitHeading = bearing(branch.coordinates[branch.coordinates.count - 2], endpoint)
+                let forbidden = ridden + sampledRoad(branch.coordinates)
+                if let destination {
+                    let direct = try? await openWorldBikePath(from: endpoint, to: destination)
+                    guard !Task.isCancelled, junctionPreloadGeneration == generation else { return }
+                    if let direct, let first = direct.first, let last = direct.last,
+                       meterDistance(first, endpoint) <= 15, meterDistance(last, destination) <= 35,
+                       detourIsForward([endpoint] + direct, initialHeading: exitHeading, forbidden: forbidden) {
+                        preparedJunctionBranches[direction] = PreparedJunctionBranch(
+                            coordinates: appendRoad(direct, to: branch.coordinates), reachesDestination: true)
+                    }
+                } else {
+                    // Fill the missing kilometre buffer from the exact end
+                    // of this branch, not from the current rider position.
+                    let missing = max(300, 1_150 - roadLength(branch.coordinates))
+                    for offset in [0.0, -30.0, 30.0] {
+                        guard !Task.isCancelled, junctionPreloadGeneration == generation else { return }
+                        let goal = projected(endpoint, meters: missing, bearing: exitHeading + offset)
+                        guard let tail = try? await openWorldBikePath(from: endpoint, to: goal),
+                              let first = tail.first, tail.count > 1,
+                              meterDistance(first, endpoint) <= 12,
+                              detourIsForward([endpoint] + tail, initialHeading: exitHeading, forbidden: forbidden)
+                              else { continue }
+                        guard !Task.isCancelled, junctionPreloadGeneration == generation else { return }
+                        preparedJunctionBranches[direction] = PreparedJunctionBranch(
+                            coordinates: appendRoad(tail, to: branch.coordinates), reachesDestination: false)
+                        break
+                    }
+                }
+            }
+        }
+    }
+
+    /// A buffered branch must still start with the actual connected edge
+    /// identified by the current graph. A wide destination detour keeps
+    /// its own routing strategy rather than silently using a normal route.
+    private func preparedBranch(for branch: IndoorRoadNetwork.Branch,
+                                junctionID: Int64?) -> PreparedJunctionBranch? {
+        guard let junctionID, preparedJunctionID == junctionID,
+              let prepared = preparedJunctionBranches[branch.direction],
+              prepared.coordinates.count > 1, branch.coordinates.count > 1,
+              meterDistance(prepared.coordinates[0], branch.coordinates[0]) < 1,
+              meterDistance(prepared.coordinates[1], branch.coordinates[1]) < 1 else { return nil }
+        if wantsWideTurn && hasRideDestination && prepared.reachesDestination { return nil }
+        return prepared
+    }
 
     private func cancelTurnFallback() {
         turnFallbackGeneration = UUID()
@@ -776,6 +904,9 @@ struct IndoorWorldView: View {
         let upcoming = junctions.filter {
             $0.id != lastPassedJunction || $0.distanceAhead > 40
         }
+        if let network, let nextT = upcoming.first(where: { $0.isT }) {
+            prepareJunctionBranches(nextT, network: network)
+        }
 
         if let side = pendingTurn {
             let desired = IndoorTurnDirection(command: side)
@@ -784,6 +915,18 @@ struct IndoorWorldView: View {
             // mandatory turn may not be silently taken while we search farther.
             for junction in upcoming {
                 if let branch = junction.branches[desired] {
+                    // Selecting the destination route's existing turn does
+                    // not require any reroute or a second download.
+                    if hasRideDestination && !wantsWideTurn && junction.planned == desired {
+                        cancelTurnFallback()
+                        cancelJunctionPreload()
+                        turnHoldDistance = nil
+                        signalPaths = [signalGeometry(branch.coordinates)]
+                        activeTurnJunction = junction.id
+                        activeTurnDistance = along + junction.distanceAhead
+                        turnCompletionDistance = along + junction.distanceAhead + 8
+                        return
+                    }
                     if commitRoadBranch(branch, junctionID: junction.id, from: rider) { return }
                 }
                 if let planned = junction.planned, planned != .straight, planned != desired {
@@ -835,10 +978,11 @@ struct IndoorWorldView: View {
             available: Set(junction.branches.keys), hasDestination: hasRideDestination,
             planned: junction.planned, randomRight: Bool.random())
         guard let direction, let branch = junction.branches[direction] else { return }
-        if hasRideDestination || direction == junction.planned {
+        if direction == junction.planned {
             // The chosen road is already the active route. Don't splice an
             // unnecessary replacement or discard the original destination.
             if junction.isT {
+                cancelJunctionPreload()
                 pendingTurn = direction.command
                 blinkDirection = direction.command
                 junctionWarning = false
@@ -863,6 +1007,8 @@ struct IndoorWorldView: View {
                                   from rider: CLLocationCoordinate2D) -> Bool {
         guard branch.coordinates.count > 1,
               let direction = pendingTurn, IndoorTurnDirection(command: direction) == branch.direction else { return false }
+        let prepared = preparedBranch(for: branch, junctionID: junctionID)
+        let chosenGeometry = prepared?.coordinates ?? branch.coordinates
         let junctionAlong = flightRouteAlong + max(0, branch.distanceAhead)
         var path = [rider]
         if points.count == routeDistances.count, index + 1 < points.count {
@@ -874,22 +1020,30 @@ struct IndoorWorldView: View {
         if let last = path.last, meterDistance(last, branch.junction) > 0.2 { path.append(branch.junction) }
         let junctionDistance = zip(path, path.dropFirst()).reduce(0.0) { $0 + meterDistance($1.0, $1.1) }
         let firstBranchIndex = path.count
-        for q in branch.coordinates.dropFirst() {
+        for q in chosenGeometry.dropFirst() {
             if let last = path.last, meterDistance(last, q) > 0.2 { path.append(q) }
         }
         guard path.count > firstBranchIndex else { return false }
 
-        let destination = continuationDestination ??
-            (hasRideDestination ? (guidedDestination ?? originalGuidedPath.last ?? points.last) : nil)
+        let destination = activeRideDestination
+        let alreadyRoutedToGoal: Bool
+        if let destination, let end = path.last, prepared?.reachesDestination == true {
+            alreadyRoutedToGoal = meterDistance(end, destination) <= 35
+        } else {
+            alreadyRoutedToGoal = false
+        }
         let wide = wantsWideTurn
         cancelTurnFallback()
         cancelFreeRoute()
+        // The rejected branch and every in-flight speculative response are
+        // discarded only AFTER the chosen geometry has been copied.
+        cancelJunctionPreload()
         continuationGeneration = UUID()
         continuationTask?.cancel(); continuationTask = nil
         continuationDestination = destination
         continuationSide = direction
         continuationWide = wide
-        continuationPending = destination != nil
+        continuationPending = destination != nil && !alreadyRoutedToGoal
         lastContinuationAttempt = .distantPast
         points = path
         index = 0; carry = 0
@@ -904,8 +1058,11 @@ struct IndoorWorldView: View {
         traveledLine = []; lastLineIndex = -1
         resetRoutePanoramas(base: accumulated)
         if let endpoint = path.last {
-            if let destination { prepareRoadContinuation(from: endpoint, to: destination) }
-            else { extendRoad(from: endpoint) }
+            if let destination {
+                if continuationPending { prepareRoadContinuation(from: endpoint, to: destination) }
+            } else {
+                extendRoad(from: endpoint)
+            }
         }
         return true
     }

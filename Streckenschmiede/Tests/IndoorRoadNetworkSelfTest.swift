@@ -44,6 +44,34 @@ enum IndoorRoadNetworkSelfTest {
                "free riding prefers a straight branch")
         expect(IndoorTurnDirection.automatic(available: Set(IndoorTurnDirection.allCases), hasDestination: true, planned: .left, randomRight: true) == .left,
                "guided ride follows the planned turn, even with a straight road")
+        expect(IndoorTurnDirection.automatic(available: [.straight, .right], hasDestination: true,
+                                              planned: .left, randomRight: true) == nil,
+               "a missing planned branch must not silently change a destination route")
+        if let intersection = choices.first {
+            let left = graph.bufferedBranch(at: intersection, direction: .left, length: 1_150)
+            let right = graph.bufferedBranch(at: intersection, direction: .right, length: 1_150)
+            expect((left?.coordinates.last?.longitude ?? 10) < 9 &&
+                   (right?.coordinates.last?.longitude ?? 0) > 9,
+                   "both preloaded branches retain their respective first turn")
+            expect(graph.bufferedBranch(at: intersection, direction: .straight) == nil,
+                   "preloading never invents a road through a T junction")
+        }
+        let longData = Data("""
+        {"elements":[
+          {"id":10,"nodes":[1,2],"geometry":[{"lat":48.0,"lon":9.0},{"lat":48.001,"lon":9.0}],"tags":{"highway":"residential"}},
+          {"id":20,"nodes":[5,3,2,4,6],"geometry":[{"lat":48.001,"lon":8.980},{"lat":48.001,"lon":8.998},{"lat":48.001,"lon":9.0},{"lat":48.001,"lon":9.002},{"lat":48.001,"lon":9.020}],"tags":{"highway":"residential"}}
+        ]}
+        """.utf8)
+        let longGraph = try IndoorRoadNetwork.decode(longData, center: origin)
+        if let intersection = longGraph.junctions(on: route, approachHeading: 0, branchLength: 100).first {
+            let left = longGraph.bufferedBranch(at: intersection, direction: .left, length: 1_150)
+            let right = longGraph.bufferedBranch(at: intersection, direction: .right, length: 1_150)
+            expect((left?.coordinates.last?.longitude ?? 10) < 8.99 &&
+                   (right?.coordinates.last?.longitude ?? 0) > 9.01,
+                   "both available kilometre routes are prepared beyond the initial intersection")
+        } else {
+            expect(false, "long T-junction fixture must resolve")
+        }
         let forward = graph.forwardPath(from: origin, heading: 0)
         expect((forward?.count ?? 0) >= 3, "rolling route follows connected roads through T")
         print("Indoor road network self-test passed")
