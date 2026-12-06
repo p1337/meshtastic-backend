@@ -103,6 +103,7 @@ struct CameraFeedView: View {
     @ObservedObject var model: CameraLiveModel
     @ObservedObject var ride: RideTracker
     @ObservedObject private var remote: OsmoCameraRemote
+    @ObservedObject private var directWiFi: OsmoDirectWiFi
     @Environment(\.dismiss) private var dismiss
     @State private var fullscreen = false
     @State private var choosingFolder = false
@@ -114,6 +115,7 @@ struct CameraFeedView: View {
         self.model = model
         self.ride = ride
         self.remote = model.remote
+        self.directWiFi = model.remote.directWiFi
     }
 
     private var capabilities: CameraConnectionCapabilities {
@@ -184,7 +186,7 @@ struct CameraFeedView: View {
             }
             .buttonStyle(RideGlassButtonStyle())
             .foregroundStyle(.orange)
-            Text("Der Assistent führt dich durch die WLAN- oder Bluetooth-Verbindung.")
+            Text("Kamera einschalten. Bluetooth und WLAN werden automatisch eingerichtet, soweit die Kamera es unterstützt.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -202,13 +204,13 @@ struct CameraFeedView: View {
             Text(remote.connectedName ?? "Kamera").font(.title2.bold())
             Label("Bluetooth verbunden", systemImage: "checkmark.circle.fill")
                 .font(.subheadline).foregroundStyle(.green)
-            Text("Für das Livebild und die iPhone-Aufnahme wird zusätzlich WLAN benötigt.")
+            Text(directWiFi.status)
                 .font(.subheadline).foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
             Button {
-                connectionRequest = .wifi
+                connectionRequest = .choose
             } label: {
-                Label("Livebild verbinden", systemImage: "wifi")
+                Label("Kamera-WLAN einrichten", systemImage: "wifi")
                     .frame(maxWidth: .infinity, minHeight: 42)
             }.buttonStyle(RideGlassButtonStyle())
         }.frame(maxWidth: .infinity).padding(.vertical, 12)
@@ -240,22 +242,26 @@ struct CameraFeedView: View {
     private var connectionSummary: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Label("WLAN", systemImage: "wifi")
-                Spacer()
-                if capabilities.live {
-                    Label("Livebild", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-                } else {
-                    Text("Nicht verbunden").foregroundStyle(.secondary)
-                }
-            }
-            HStack {
                 Label("Bluetooth", systemImage: "dot.radiowaves.left.and.right")
                 Spacer()
                 if capabilities.bluetooth {
                     Label("Verbunden", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
                 } else {
-                    Button("Verbinden") { connectionRequest = .bluetooth }
+                    Button("Verbinden") { connectionRequest = .choose }
                         .foregroundStyle(.orange)
+                }
+            }
+            HStack {
+                Label("WLAN", systemImage: "wifi")
+                Spacer()
+                if capabilities.live {
+                    Label("Livebild", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                } else if directWiFi.phase == .connected {
+                    Text("Erreicht · kein Livebild").foregroundStyle(.secondary)
+                } else if directWiFi.phase.busy {
+                    ProgressView()
+                } else {
+                    Text("Nicht verbunden").foregroundStyle(.secondary)
                 }
             }
             if capabilities.bluetooth {
@@ -332,6 +338,10 @@ struct CameraFeedView: View {
                         Label("WLAN-Livebild trennen", systemImage: "wifi.slash")
                     }
                 }
+                if !capabilities.live {
+                    Button("Erweiterte WLAN-Einrichtung (RTMP)") { connectionRequest = .wifi }
+                        .foregroundStyle(.orange)
+                }
                 if capabilities.bluetooth {
                     LabeledContent("Kamera", value: remote.connectedName ?? "DJI Osmo")
                     LabeledContent("Kameramodus", value: remote.modeDescription)
@@ -358,6 +368,7 @@ struct CameraFeedView: View {
 private struct CameraConnectionAssistant: View {
     @ObservedObject var model: CameraLiveModel
     @ObservedObject var remote: OsmoCameraRemote
+    @ObservedObject var directWiFi: OsmoDirectWiFi
     @Environment(\.dismiss) private var dismiss
     @State private var step: CameraConnectionStep
     @State private var ownsReceiver = false
@@ -369,6 +380,7 @@ private struct CameraConnectionAssistant: View {
     init(model: CameraLiveModel, remote: OsmoCameraRemote, initialStep: CameraConnectionStep) {
         self.model = model
         self.remote = remote
+        self.directWiFi = remote.directWiFi
         _step = State(initialValue: initialStep)
     }
 
@@ -376,7 +388,7 @@ private struct CameraConnectionAssistant: View {
         switch step {
         case .wifi: return model.isLive
         case .bluetooth: return remote.paired
-        case .choose: return model.isLive || remote.paired
+        case .choose: return model.isLive || (remote.paired && !directWiFi.phase.busy)
         }
     }
 
@@ -399,7 +411,7 @@ private struct CameraConnectionAssistant: View {
                 }
                 if step != .choose {
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button("Auswahl") { changeStep(.choose) }
+                        Button("Automatisch") { changeStep(.choose) }
                     }
                 }
             }
@@ -409,6 +421,12 @@ private struct CameraConnectionAssistant: View {
             if !didStart { didStart = true; beginStep() }
         }
         .onDisappear { abandonIncompleteAttempts() }
+        .onChange(of: remote.paired) { _, paired in
+            if paired && step == .choose { attemptDirectWiFi() }
+        }
+        .onChange(of: remote.recording) { _, _ in
+            if step == .choose { attemptDirectWiFi() }
+        }
         .onReceive(refresh) { _ in
             if step == .wifi && (model.listening || model.starting) && !model.isLive {
                 model.refreshAddresses()
@@ -417,48 +435,103 @@ private struct CameraConnectionAssistant: View {
     }
 
     private var chooseConnection: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("Wie möchtest du deine Kamera nutzen?")
-                .font(.title2.bold())
-            Text("Kamera einschalten und in die Nähe des iPhones bringen.")
-                .foregroundStyle(.secondary)
-            Button {
-                changeStep(.wifi)
-            } label: {
-                choice(icon: "wifi", title: "Livebild über WLAN",
-                       detail: "Empfohlen für Rückblick und iPhone-Video. Bluetooth bei Bedarf danach verbinden.",
-                       recommended: true)
-            }.buttonStyle(RideHapticPlainButtonStyle())
-            Button {
-                changeStep(.bluetooth)
-            } label: {
-                choice(icon: "dot.radiowaves.left.and.right", title: "Bluetooth-Steuerung",
-                       detail: "Nur Kameraaufnahme starten oder stoppen, Akku und Kamerastatus abfragen.",
-                       recommended: false)
-            }.buttonStyle(RideHapticPlainButtonStyle())
-            Text("WLAN überträgt das Video. Bluetooth überträgt Steuerbefehle – kein Livebild.")
-                .font(.caption).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 18) {
+            Image(systemName: model.isLive ? "checkmark.circle.fill" : "video.fill")
+                .font(.system(size: 44)).foregroundStyle(model.isLive ? .green : .orange)
+                .frame(maxWidth: .infinity)
+            Text(model.isLive ? "Kamera einsatzbereit" : "Kamera wird verbunden")
+                .font(.title2.bold()).frame(maxWidth: .infinity)
+            if let name = remote.connectedName {
+                Text(name).font(.headline).frame(maxWidth: .infinity)
+            }
+            HStack(spacing: 12) {
+                Image(systemName: remote.paired ? "checkmark.circle.fill" : "dot.radiowaves.left.and.right")
+                    .foregroundStyle(remote.paired ? .green : .orange).frame(width: 24)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Bluetooth").font(.headline)
+                    Text(remote.paired ? "Verbunden" : remote.status)
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }
+                Spacer()
+                if !remote.paired && (remote.scanning || remote.connectedName != nil) { ProgressView() }
+            }
+            if let code = remote.pairingCode, !remote.paired {
+                VStack(spacing: 6) {
+                    Text(code).font(.system(.largeTitle, design: .monospaced).bold())
+                    Text("Bitte den Kopplungscode auf der Kamera bestätigen.")
+                        .font(.subheadline).multilineTextAlignment(.center)
+                }.frame(maxWidth: .infinity)
+            }
+            if !remote.paired && remote.connectedName == nil {
+                if remote.devices.count > 1 {
+                    Text("Mehrere Kameras gefunden – bitte deine auswählen.").font(.subheadline)
+                    ForEach(remote.devices.sorted(by: { $0.rssi > $1.rssi })) { device in
+                        Button {
+                            ownsBluetoothAttempt = true
+                            remote.connect(device.id)
+                        } label: {
+                            Label(device.name, systemImage: "video")
+                                .frame(maxWidth: .infinity, minHeight: 40)
+                        }.buttonStyle(RideGlassButtonStyle())
+                    }
+                }
+                if !remote.scanning {
+                    Button("Erneut suchen", action: startBluetooth)
+                        .buttonStyle(RideGlassButtonStyle())
+                }
+            }
+            Divider()
+            HStack(spacing: 12) {
+                Image(systemName: directWiFi.phase == .connected || model.isLive ? "checkmark.circle.fill" : "wifi")
+                    .foregroundStyle(directWiFi.phase == .connected || model.isLive ? .green : .orange)
+                    .frame(width: 24)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("WLAN").font(.headline)
+                    Text(model.isLive ? "Verbunden" : !remote.paired && directWiFi.phase == .idle ?
+                         "Wird nach Bluetooth automatisch eingerichtet" : remote.recording == true && directWiFi.phase == .idle ?
+                         "Aktive Aufnahme wird nicht unterbrochen" : directWiFi.status)
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }
+                Spacer()
+                if directWiFi.phase.busy { ProgressView() }
+            }
+            Divider()
+            HStack(spacing: 12) {
+                Image(systemName: model.isLive ? "checkmark.circle.fill" : "video")
+                    .foregroundStyle(model.isLive ? .green : .secondary).frame(width: 24)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Livebild").font(.headline)
+                    Text(model.isLive ? "Videobild empfangen" :
+                         directWiFi.phase == .connected ? "Direkter Videoempfang noch nicht verfügbar" :
+                         "Noch kein Videosignal")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }
+            }
+            if model.isLive || (remote.paired && !directWiFi.phase.busy) {
+                Button(model.isLive ? "Fertig" : "Mit Bluetooth weiter") { dismiss() }
+                    .buttonStyle(RideGlassButtonStyle())
+                    .frame(maxWidth: .infinity)
+            }
+            if directWiFi.phase == .failed {
+                Button("WLAN erneut versuchen") {
+                    remote.requestDirectWiFi()
+                }.buttonStyle(RideGlassButtonStyle())
+            }
+            if directWiFi.phase == .failed || directWiFi.phase == .connected {
+                Button("Erweiterte Verbindung (RTMP)") { changeStep(.wifi) }
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            if !remote.paired && !remote.scanning && remote.connectedName == nil {
+                Button("iPhone-App-Einstellungen öffnen", action: openAppSettings)
+                    .font(.caption)
+            }
         }
     }
 
-    private func choice(icon: String, title: String, detail: String, recommended: Bool) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            Image(systemName: icon)
-                .font(.system(size: 25, weight: .semibold))
-                .foregroundStyle(.orange).frame(width: 35)
-            VStack(alignment: .leading, spacing: 6) {
-                if recommended {
-                    Text("EMPFOHLEN").font(.caption2.bold()).foregroundStyle(.orange)
-                }
-                Text(title).font(.headline).foregroundStyle(.white)
-                Text(detail).font(.subheadline).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 4)
-            Image(systemName: "chevron.right").foregroundStyle(.secondary)
-        }
-        .padding(14).frame(maxWidth: .infinity, alignment: .leading)
-        .modifier(RideClearGlass(shape: RoundedRectangle(cornerRadius: 16), interactive: true))
+    private func attemptDirectWiFi() {
+        guard remote.paired, remote.recording == false, !model.isLive,
+              directWiFi.phase == .idle else { return }
+        remote.requestDirectWiFi()
     }
 
     private func changeStep(_ next: CameraConnectionStep) {
@@ -470,13 +543,16 @@ private struct CameraConnectionAssistant: View {
 
     private func beginStep() {
         switch step {
-        case .choose: break
+        case .choose:
+            if remote.paired { attemptDirectWiFi() }
+            else { startBluetooth() }
         case .wifi: startWiFi()
         case .bluetooth: startBluetooth()
         }
     }
 
     private func startWiFi() {
+        if directWiFi.phase.busy || directWiFi.phase == .connected { directWiFi.cancel() }
         if !model.isLive && !model.listening && !model.starting {
             ownsReceiver = true
             model.startReceiver()
@@ -487,7 +563,7 @@ private struct CameraConnectionAssistant: View {
     private func startBluetooth() {
         guard !remote.paired, remote.connectedName == nil, !remote.scanning else { return }
         ownsBluetoothAttempt = true
-        remote.scan()
+        remote.scan(automaticallyConnect: step == .choose)
     }
 
     private func abandonIncompleteAttempts() {
@@ -495,6 +571,7 @@ private struct CameraConnectionAssistant: View {
             if remote.connectedName != nil { remote.disconnect(reason: "Kopplung abgebrochen") }
             else { remote.stopScan() }
         }
+        if step == .choose && directWiFi.phase.busy { directWiFi.cancel() }
         if ownsReceiver && !model.isLive { model.stopReceiver() }
         ownsReceiver = false
         ownsBluetoothAttempt = false
@@ -570,7 +647,7 @@ private struct CameraConnectionAssistant: View {
                 if let url = URL(string: "https://support.dji.com/help/content?customId=01700006728&lang=de&paperDocType=ARTICLE&re=DE&spaceId=17") {
                     Link("DJI-Livestream-Anleitung", destination: url).font(.caption)
                 }
-                Text("Die direkte automatische DJI-WLAN-Kopplung steht noch nicht zur Verfügung. iOS erlaubt keine freie WLAN-Netzwerksuche. Nur im eigenen lokalen Netz verwenden, keinen Port ins Internet freigeben.")
+                Text("Diese manuelle Verbindung ist nur für erweiterte Nutzung vorgesehen. Nur im eigenen lokalen Netz verwenden, keinen Port ins Internet freigeben.")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
@@ -587,9 +664,9 @@ private struct CameraConnectionAssistant: View {
                 }.buttonStyle(RideGlassButtonStyle())
                 if !model.isLive {
                     Button {
-                        changeStep(.wifi)
+                        changeStep(.choose)
                     } label: {
-                        Label("Zusätzlich Livebild verbinden", systemImage: "wifi")
+                        Label("Kamera-WLAN einrichten", systemImage: "wifi")
                             .frame(maxWidth: .infinity, minHeight: 34)
                     }.buttonStyle(RideGlassButtonStyle())
                 }
