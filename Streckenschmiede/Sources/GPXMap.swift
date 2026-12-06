@@ -60,7 +60,8 @@ struct LiveRideMap: View {
     private let mapControlHitSize: CGFloat = 90
     private let mapControlVisualSize: CGFloat = 50
 
-    private let mapControlsBottomPadding: CGFloat = 34
+    // Leave room for the home indicator and, on OSM maps, the separate attribution link.
+    private var mapControlsBottomPadding: CGFloat { selectedMapLayer.usesOSMData ? 28 : 18 }
     private let attributionBottomPadding: CGFloat = 4
 
     private var effectiveZoomMeters: Double {
@@ -181,7 +182,7 @@ struct LiveRideMap: View {
     }
 
     private var bottomMapControls: some View {
-        VStack(spacing: 4) {
+        VStack(spacing: 2) {
             HStack(spacing: 4) {
                 mapButton(systemImage: "minus", accessibilityLabel: "Karte verkleinern") {
                     rideMapZoomMeters = min(10_000, rideMapZoomMeters * 1.5)
@@ -199,23 +200,22 @@ struct LiveRideMap: View {
                 }
             }
             Button(action: openBikeProfiles) {
-                VStack(spacing: 1) {
-                    Text("Aktives Profil")
-                        .font(.system(size: 9, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.85))
-                    Text(activeBikeName ?? "Fahrrad wählen")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
-                }
-                .modifier(RideGlyphContrast())
-                .padding(.horizontal, 12)
-                .frame(minHeight: 32)
-                .contentShape(Rectangle())
+                Text(activeBikeName ?? "Fahrrad wählen")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .truncationMode(.tail)
+                    .modifier(RideGlyphContrast())
+                    .padding(.horizontal, 12)
+                    // Compact visible text, but a wide, independently tappable row.
+                    .frame(minWidth: 140, maxWidth: 260, minHeight: 32, maxHeight: 32)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(RideHapticPlainButtonStyle())
             .accessibilityLabel("Aktives Fahrradprofil")
             .accessibilityValue(activeBikeName ?? "Keines")
+            .accessibilityHint("Fahrradprofil auswählen")
         }
         .padding(.horizontal, 4)
         .background {
