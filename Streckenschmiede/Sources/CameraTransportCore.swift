@@ -809,3 +809,37 @@ struct CameraOrientationMetadata {
         return .orientation(value, persistent: period != 0)
     }
 }
+
+
+/// A failed transport can be reopened without starting a second user session.
+/// Back off indefinitely while the user still wants the same camera.
+struct CameraReconnectPolicy {
+    private(set) var failures = 0
+    var preferWiFi: Bool { failures % 2 == 0 }
+    var delay: Double { min(30, pow(2, Double(min(failures, 5)))) }
+    mutating func failed() { failures = min(failures + 1, 1000) }
+    mutating func succeeded() { failures = 0 }
+}
+
+/// Stop and start follow the ride ID, not pause/resume or dashboard changes.
+/// A user stop persists until the next ride; a transport failure can reopen
+/// a new clip when the same ride's live image returns.
+struct CameraRideCapturePolicy {
+    enum Target: Hashable { case phone, camera }
+    private(set) var rideID: UUID?
+    private var attempted = Set<Target>()
+    private var suppressed = Set<Target>()
+    mutating func updateRide(_ id: UUID?) {
+        guard rideID != id else { return }
+        rideID = id
+        attempted.removeAll()
+        suppressed.removeAll()
+    }
+    mutating func claim(_ target: Target, ready: Bool) -> Bool {
+        guard rideID != nil, ready, !attempted.contains(target), !suppressed.contains(target) else { return false }
+        attempted.insert(target)
+        return true
+    }
+    mutating func suppress(_ target: Target) { suppressed.insert(target) }
+    mutating func transportInterrupted() { attempted.remove(.phone) }
+}

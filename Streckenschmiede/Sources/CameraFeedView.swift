@@ -185,7 +185,7 @@ struct CameraCockpitCell: View {
                     Image(systemName: "video")
                         .font(.system(size: textSize == .large ? 22 : 12, weight: .semibold))
                         .foregroundStyle(.orange)
-                    Text(remote.paired ? "WLAN-Livebild verbinden" : model.streamReceived ? "Kein Livebild" : "Kamera verbinden")
+                    Text(remote.paired ? "WLAN-Livebild verbinden" : model.wantsDirectConnection ? "Kamera wird erneut verbunden" : model.streamReceived ? "Kein Livebild" : "Kamera verbinden")
                         .font(.system(size: textSize == .large ? 12 : 9, weight: .semibold))
                         .multilineTextAlignment(.center)
                         .lineLimit(2)
@@ -295,8 +295,15 @@ struct CameraFeedView: View {
                 .font(.system(size: 42, weight: .light))
                 .foregroundStyle(.orange)
                 .padding(.top, 18)
-            Text("Keine Kamera verbunden")
+            Text(model.wantsDirectConnection ? "Kamera wird verbunden" : "Keine Kamera verbunden")
                 .font(.title2.bold())
+            if model.wantsDirectConnection {
+                Text(direct.status).font(.subheadline)
+                    .foregroundStyle(.secondary).multilineTextAlignment(.center)
+                Button("Automatische Verbindung beenden", role: .destructive) {
+                    model.stopReceiver()
+                }.font(.subheadline)
+            }
             Button {
                 connectionRequest = .automatic
             } label: {
@@ -390,7 +397,7 @@ struct CameraFeedView: View {
             .padding(10)
             .modifier(RideClearGlass(shape: RoundedRectangle(cornerRadius: 12)))
             Button(action: showInCockpit) {
-                Label("Großes Livebild auf der Karte", systemImage: "rectangle.topthird.inset.filled")
+                Label("Vollbild · oben auf der Karte", systemImage: "rectangle.topthird.inset.filled")
                     .frame(maxWidth: .infinity, minHeight: 36)
             }.buttonStyle(RideGlassButtonStyle())
         }
@@ -432,6 +439,8 @@ struct CameraFeedView: View {
     private var recordingPanel: some View {
         VStack(alignment: .leading, spacing: 10) {
             Label("Aufnahme", systemImage: "record.circle").font(.headline)
+            Toggle("Mit Fahrt automatisch aufnehmen", isOn: $model.autoRecordWithRide)
+                .font(.subheadline)
             if capabilities.live && capabilities.bluetooth {
                 Picker("Aufnahmeziel", selection: $model.storageTarget) {
                     ForEach(CameraLiveModel.StorageTarget.allCases) { target in
@@ -654,7 +663,7 @@ private struct CameraConnectionAssistant: View {
 
     private func startAutomatic() {
         guard !model.isLive, !remote.paired, remote.connectedName == nil, !remote.scanning else { return }
-        ownsDirect = true
+        ownsDirect = !model.wantsDirectConnection
         model.startDirect()
     }
 
@@ -669,12 +678,14 @@ private struct CameraConnectionAssistant: View {
     private func startBluetooth() {
         guard !remote.paired, remote.connectedName == nil, !remote.scanning,
               direct.phase == .idle || direct.phase == .failed else { return }
+        if model.wantsDirectConnection { model.stopReceiver() }
         ownsBluetoothAttempt = true
         remote.scan()
     }
 
     private func abandonIncompleteAttempts() {
-        if ownsDirect && !model.isLive { model.stopReceiver() }
+        if ownsDirect && !model.isLive &&
+            !UserDefaults.standard.bool(forKey: "cameraKeepDirectConnection") { model.stopReceiver() }
         ownsDirect = false
         if ownsBluetoothAttempt && !remote.paired {
             if remote.connectedName != nil { remote.disconnect(reason: "Kopplung abgebrochen") }
@@ -969,8 +980,7 @@ private struct CameraRecordingControl: View {
         VStack(spacing: 8) {
             if phoneSelected || model.phoneRecording != .idle {
                 Button {
-                    if model.hasPhoneRecording { model.stopPhoneRecording() }
-                    else { model.startPhoneRecording(ride) }
+                    model.userTogglePhoneRecording(ride)
                 } label: {
                     HStack {
                         Image(systemName: model.hasPhoneRecording ? "stop.circle.fill" : "record.circle")
@@ -985,7 +995,7 @@ private struct CameraRecordingControl: View {
             }
             if cameraSelected || (capabilities.bluetooth && remote.recording == true) {
                 Button {
-                    if let recording = remote.recording { remote.setRecording(!recording) }
+                    model.userToggleCameraRecording()
                 } label: {
                     Label(remote.commandInFlight ? "Warte auf Kamera …" :
                             remote.recording == true ? "Kamera-Aufnahme stoppen" : "Auf Kamera aufnehmen",

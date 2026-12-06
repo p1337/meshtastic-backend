@@ -1,5 +1,14 @@
 # BikeXercise – Changelog
 
+## Actioncam: dauerhafte Verbindung und gekoppelte Fahrtaufnahme
+
+- Ein bestätigtes direktes Kamerasystem bleibt als gewünschte Verbindung gespeichert. Bereits vorhandenes Kamera-WLAN wird bevorzugt; nach einem fehlgeschlagenen Videohandshake alternierend erneute gezielte Bluetooth-Suche nach der zuletzt gekoppelten Kamera. Begrenztes Retry-Intervall, keine neue Kamera willkürlich auswählen.
+- Dauerhafte, vom Nutzer genehmigte iOS-WLAN-Konfiguration statt joinOnce. Keine Löschung der WLAN-Konfiguration beim Transportfehler, App-Wechsel oder Schließen der Kameraansicht. Bereits bestehende iOS-WLAN-Verbindung bleibt nutzbar; automatischer WLAN-Beitritt benötigt weiterhin das passende Apple-Provisionierungsprofil.
+- Bestehenden Videoempfang beim App-Wechsel nicht absichtlich trennen. Vorhandene legitime GPS-Hintergrundlaufzeit nutzen; begrenzte UIKit-Hintergrundzeit zur Sicherung einer laufenden Aufnahme. Wenn iOS den Prozess suspendiert, sind ununterbrochener Stream und Aufnahme nicht garantiert. Nach Rückkehr veraltetes Bild verwerfen und Verbindung automatisch wiederherstellen.
+- Fahrt und Kameraaufnahme standardmäßig gekoppelt, auch beim Verbinden während einer Fahrt. Auto-Pause beendet nicht die Aufnahme. Fahrtende sichert MP4 und stoppt durch die Automatik gestartete, bestätigte Kameraaufnahme, sofern Fernsteuerung erreichbar. Bei Verbindungsverlust neuer Clip zur gleichen Fahrt; manuelles Stoppen verhindert Auto-Neustart in derselben Fahrt. Kameraaufnahme über vorhandenes bestätigtes Bluetooth, bei reinem Livebild lokale iPhone-Aufnahme. Kamera-Einstellungen enthalten Abschalter für die Automatik.
+- Vergrößern erfolgt in der bestehenden Navigation. Kamera-Verbindung/Einstellungen nur als separates Einstellungsblatt, kein Vollbild-Video-Modal. Automatische Wiederverbindung mit expliziter Abbruchmöglichkeit.
+- Hardware- und Hintergrundtest auf iPhone erforderlich; Protokoll- und Retry-/Aufnahmelogik werden in CI geprüft.
+
 ## Actioncam: Bildausrichtung für jede Montage
 
 - Dauerhaft gespeicherte Bildausrichtung Auto, 0°, 90° rechts, 180° und 90° links/270°. Direkte ±90°-Schaltflächen und Spiegelung in der Livebild-Einstellung. Im angedockten Kamerabild sowie im Kontextmenü des Kamera-Datenfelds ist die Orientierungsauswahl ohne Umweg erreichbar.

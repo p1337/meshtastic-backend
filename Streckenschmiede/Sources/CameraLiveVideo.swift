@@ -274,8 +274,25 @@ final class CameraLiveModel: ObservableObject {
     @Published private(set) var lastSavedURL: URL?
     @Published private(set) var folderName: String?
     @Published var storageTarget: StorageTarget {
-        didSet { UserDefaults.standard.set(storageTarget.rawValue, forKey: "cameraStorageTarget") }
+        didSet { UserDefaults.standard.set(storageTarget.rawValue, forKey: "cameraStorageTarget"); syncRideRecording() }
     }
+    @Published var autoRecordWithRide: Bool {
+        didSet {
+            UserDefaults.standard.set(autoRecordWithRide, forKey: "cameraAutoRecordWithRide")
+            if autoRecordWithRide { syncRideRecording() }
+        }
+    }
+    @Published private(set) var wantsDirectConnection = false
+    private var reconnectPolicy = CameraReconnectPolicy()
+    private var reconnectAfter = Date.distantPast
+    private var appIsForeground = true
+    private var connectionBackgroundTask: UIBackgroundTaskIdentifier = .invalid
+    private var capturePolicy = CameraRideCapturePolicy()
+    private var autoRemoteStartRideID: UUID?
+    private var autoRemoteStopPending = false
+    private var lastAutoRemoteStopAttempt = Date.distantPast
+    private var rideRecordingSubscriptions = Set<AnyCancellable>()
+    private var remoteStatusSubscription: AnyCancellable?
     @Published var mirrorPreview: Bool {
         didSet { UserDefaults.standard.set(mirrorPreview, forKey: "cameraMirrorPreview") }
     }
@@ -345,6 +362,8 @@ final class CameraLiveModel: ObservableObject {
     init() {
         let defaults = UserDefaults.standard
         storageTarget = StorageTarget(rawValue: defaults.string(forKey: "cameraStorageTarget") ?? "") ?? .phone
+        autoRecordWithRide = defaults.object(forKey: "cameraAutoRecordWithRide") as? Bool ?? true
+        wantsDirectConnection = defaults.bool(forKey: "cameraKeepDirectConnection")
         mirrorPreview = defaults.bool(forKey: "cameraMirrorPreview")
         if let stored = defaults.object(forKey: "cameraPreviewRotation") as? NSNumber {
             previewRotation = CameraPreviewRotation(rawValue: stored.intValue) ?? .automatic
@@ -355,7 +374,13 @@ final class CameraLiveModel: ObservableObject {
         folderName = defaults.string(forKey: "cameraExportFolderName")
         remoteSubscription = remote.$recording.sink { [weak self] value in
             // @Published emits before the new value is stored.
-            DispatchQueue.main.async { self?.remoteRecordingChanged(value) }
+            DispatchQueue.main.async {
+                self?.remoteRecordingChanged(value)
+                self?.syncRideRecording()
+            }
+        }
+        remoteStatusSubscription = remote.$commandInFlight.removeDuplicates().sink { [weak self] _ in
+            DispatchQueue.main.async { self?.syncRideRecording() }
         }
         direct.event = { [weak self] event in self?.handleDirect(event) }
     }
@@ -367,20 +392,138 @@ final class CameraLiveModel: ObservableObject {
         return Double(values?.volumeAvailableCapacityForImportantUsage ?? 0) / 1_000_000_000
     }
 
-    func attachRide(_ ride: RideTracker) { self.ride = ride }
+    func attachRide(_ ride: RideTracker) {
+        guard self.ride !== ride else { syncRideRecording(); return }
+        self.ride = ride
+        rideRecordingSubscriptions.removeAll()
+        ride.$sessionPhase.removeDuplicates().sink { [weak self] _ in
+            DispatchQueue.main.async { self?.syncRideRecording() }
+        }.store(in: &rideRecordingSubscriptions)
+        ride.$rideID.removeDuplicates().sink { [weak self] _ in
+            DispatchQueue.main.async { self?.syncRideRecording() }
+        }.store(in: &rideRecordingSubscriptions)
+        ride.$startedAt.removeDuplicates().sink { [weak self] _ in
+            DispatchQueue.main.async { self?.syncRideRecording() }
+        }.store(in: &rideRecordingSubscriptions)
+        syncRideRecording()
+        ensureWatchdog()
+        if wantsDirectConnection { maintainDirectConnection() }
+    }
 
-    func startDirect() {
-        guard !isLive, !remote.paired, remote.connectedName == nil, !remote.scanning else { return }
-        guard direct.phase == .idle || direct.phase == .failed else { return }
-        if server != nil { stopReceiver() }
-        streamReceived = false; isLive = false; resolution = nil
-        lastVideoAt = nil; decoder = CameraH264Stream()
+    /// The existing outdoor recorder includes automatic daily rides.
+    /// A camera connected mid-ride is therefore eligible as well.
+    func syncRideRecording() {
+        guard let ride else { return }
+        let rideID: UUID? = ride.active && ride.startedAt != nil ? ride.rideID : nil
+        if capturePolicy.rideID != rideID {
+            capturePolicy.updateRide(rideID)
+            if let capture, capture.rideID != rideID {
+                stopPhoneRecording(reason: "Fahrt beendet / neue Fahrt")
+            }
+            if let owned = autoRemoteStartRideID, owned != rideID {
+                autoRemoteStopPending = true
+            }
+        }
+        if autoRemoteStopPending {
+            if !remote.paired {
+                autoRemoteStartRideID = nil
+                autoRemoteStopPending = false
+            } else if remote.commandInFlight { return }
+            else if remote.recording == false {
+                autoRemoteStartRideID = nil
+                autoRemoteStopPending = false
+            } else if remote.recording == true, remote.canControlRecording,
+                      Date().timeIntervalSince(lastAutoRemoteStopAttempt) >= 8 {
+                lastAutoRemoteStopAttempt = Date()
+                remote.setRecording(false)
+                return
+            } else { return }
+        }
+        guard autoRecordWithRide, appIsForeground, ride.isRecording, let rideID else { return }
+        // The native DJI preview and public R SDK may need separate BLE
+        // sessions. Never interrupt a running preview merely to record.
+        let usePhone = isLive && (!remote.paired || storageTarget == .phone)
+        if usePhone {
+            guard capturePolicy.claim(.phone, ready: phoneRecording == .idle) else { return }
+            startPhoneRecording(ride)
+        } else if remote.paired {
+            if remote.recording == true {
+                _ = capturePolicy.claim(.camera, ready: true)
+            } else if capturePolicy.claim(.camera, ready: remote.canControlRecording && remote.recording == false) {
+                autoRemoteStartRideID = rideID
+                remote.setRecording(true)
+            }
+        }
+    }
+
+    func userTogglePhoneRecording(_ ride: RideTracker) {
+        if hasPhoneRecording {
+            capturePolicy.suppress(.phone)
+            stopPhoneRecording()
+        } else {
+            _ = capturePolicy.claim(.phone, ready: true)
+            startPhoneRecording(ride)
+        }
+    }
+
+    func userToggleCameraRecording() {
+        guard let recording = remote.recording, remote.canControlRecording else { return }
+        _ = capturePolicy.claim(.camera, ready: true)
+        if recording {
+            capturePolicy.suppress(.camera)
+            autoRemoteStartRideID = nil
+            autoRemoteStopPending = false
+        }
+        remote.setRecording(!recording)
+    }
+
+    private func ensureWatchdog() {
+        guard watchdog == nil else { return }
+        let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
+            self?.checkSignal()
+            self?.maintainDirectConnection()
+            self?.syncRideRecording()
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        watchdog = timer
+    }
+
+    private func resetIncomingStream() {
+        streamReceived = false
+        isLive = false
+        resolution = nil
+        lastVideoAt = nil
+        decoder = CameraH264Stream()
         reportedOrientation = nil
         resetPreview.send()
-        direct.begin()
-        watchdog?.invalidate()
-        watchdog = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
-            self?.checkSignal()
+    }
+
+    private func maintainDirectConnection() {
+        guard wantsDirectConnection, appIsForeground, server == nil,
+              !remote.paired, remote.connectedName == nil, !remote.scanning else { return }
+        if direct.phase == .manualWiFi {
+            if direct.hasCameraSubnet { direct.continueAfterManualWiFi() }
+            return // no repeated iOS authorization dialogs
+        }
+        guard direct.phase == .failed || direct.phase == .idle,
+              Date() >= reconnectAfter else { return }
+        resetIncomingStream()
+        reconnectAfter = Date().addingTimeInterval(reconnectPolicy.delay)
+        direct.begin(preferWiFi: reconnectPolicy.preferWiFi, rememberedOnly: direct.hasRememberedCamera)
+    }
+
+    func startDirect() {
+        guard !remote.paired, remote.connectedName == nil, !remote.scanning else { return }
+        if server != nil { stopReceiver() }
+        wantsDirectConnection = true
+        reconnectPolicy.succeeded()
+        reconnectAfter = .distantPast
+        ensureWatchdog()
+        if direct.phase == .manualWiFi {
+            direct.continueAfterManualWiFi()
+        } else if direct.phase == .idle || direct.phase == .failed {
+            resetIncomingStream()
+            direct.begin(preferWiFi: direct.hasRememberedCamera)
         }
     }
 
@@ -392,19 +535,19 @@ final class CameraLiveModel: ObservableObject {
             if !streamReceived { streamReceived = true }
             handle(.video(timestamp, body))
         case .failure(let message):
+            capturePolicy.transportInterrupted()
             stopPhoneRecording(reason: "Direkte Kameraverbindung unterbrochen")
-            streamReceived = false; isLive = false; lastVideoAt = nil; resolution = nil
-            resetPreview.send()
-            decoder = CameraH264Stream()
-            reportedOrientation = nil
-            watchdog?.invalidate(); watchdog = nil
-            streamStatus = message
+            resetIncomingStream()
+            reconnectPolicy.failed()
+            reconnectAfter = Date().addingTimeInterval(reconnectPolicy.delay)
+            streamStatus = wantsDirectConnection ? message + " · Automatische Wiederverbindung" : message
+            ensureWatchdog()
         }
     }
 
     func startReceiver() {
         guard server == nil else { refreshAddresses(); return }
-        if direct.phase != .idle { stopReceiver() }
+        if direct.phase != .idle || wantsDirectConnection { stopReceiver() }
         serverToken = UUID()
         let token = serverToken
         publishKey = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
@@ -419,10 +562,7 @@ final class CameraLiveModel: ObservableObject {
         self.server = server
         refreshAddresses()
         server.start()
-        watchdog?.invalidate()
-        watchdog = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
-            self?.checkSignal()
-        }
+        ensureWatchdog()
     }
 
     func refreshAddresses() {
@@ -433,11 +573,13 @@ final class CameraLiveModel: ObservableObject {
     }
 
     func stopReceiver() {
+        wantsDirectConnection = false
+        UserDefaults.standard.set(false, forKey: "cameraKeepDirectConnection")
+        capturePolicy.suppress(.phone)
         direct.stop()
         stopPhoneRecording(reason: "WLAN-Empfänger beendet")
         serverToken = UUID()
         server?.stop(); server = nil
-        watchdog?.invalidate(); watchdog = nil
         starting = false; listening = false; streamReceived = false
         isLive = false; lastVideoAt = nil; resolution = nil
         decoder = CameraH264Stream()
@@ -470,6 +612,7 @@ final class CameraLiveModel: ObservableObject {
                     if changed {
                         reportedOrientation = nil
                         direct.videoLost()
+                        capturePolicy.transportInterrupted()
                         stopPhoneRecording(reason: "Kameraformat geändert")
                         isLive = false
                         resetPreview.send()
@@ -480,7 +623,12 @@ final class CameraLiveModel: ObservableObject {
                         guard frame.keyframe else { return }
                         isLive = true
                         direct.confirmVideo()
+                        if wantsDirectConnection {
+                            UserDefaults.standard.set(true, forKey: "cameraKeepDirectConnection")
+                            reconnectPolicy.succeeded()
+                        }
                         streamStatus = "Livebild empfangen"
+                        syncRideRecording()
                     }
                     if reportedOrientation != frame.reportedOrientation {
                         reportedOrientation = frame.reportedOrientation
@@ -494,11 +642,13 @@ final class CameraLiveModel: ObservableObject {
                     direct.videoLost()
                     isLive = false
                     resetPreview.send()
+                    capturePolicy.transportInterrupted()
                     stopPhoneRecording(reason: "Videostream unterbrochen")
                 }
                 streamStatus = "Nicht unterstütztes Videosignal. H.264, maximal 1080p wählen."
             }
         case .disconnected(let reason):
+            capturePolicy.transportInterrupted()
             stopPhoneRecording(reason: "Stream getrennt")
             streamReceived = false; isLive = false; lastVideoAt = nil; resolution = nil
             resetPreview.send()
@@ -521,7 +671,13 @@ final class CameraLiveModel: ObservableObject {
                 streamStatus = "Kein aktuelles Kamerabild – Verbindung prüfen"
             }
             if Date().timeIntervalSince(lastVideoAt) > 5 {
+                if hasPhoneRecording { capturePolicy.transportInterrupted() }
                 stopPhoneRecording(reason: "Kein aktuelles Videosignal")
+                if wantsDirectConnection && appIsForeground &&
+                    (direct.phase == .streaming || direct.phase == .connectingVideo) {
+                    resetIncomingStream()
+                    direct.reconnectVideo(preferWiFi: true)
+                }
             }
         }
     }
@@ -675,24 +831,54 @@ final class CameraLiveModel: ObservableObject {
             self.phoneRecording = .idle
             self.recordingStatus = ([reason, "MP4 gespeichert"] + notices).joined(separator: " · ")
             self.endBackgroundTask()
+            self.syncRideRecording()
         }
     }
 
-    func rideChanged() { stopPhoneRecording(reason: "Neue Fahrt / Fahrt beendet") }
+    func rideChanged() { syncRideRecording() }
+
+    func applicationForegrounded() {
+        appIsForeground = true
+        endConnectionBackgroundTask()
+        ensureWatchdog()
+        checkSignal()
+        reconnectAfter = .distantPast
+        maintainDirectConnection()
+        syncRideRecording()
+    }
 
     func applicationBackgrounded() {
-        // iOS may suspend arbitrary incoming TCP video. Finalize rather than
-        // pretending the stream continues with a locked screen.
-        stopPhoneRecording(reason: "App im Hintergrund")
-        if direct.phase == .streaming || direct.phase == .connectingVideo {
-            stopReceiver()
+        appIsForeground = false
+        // Keep the existing transport alive for as long as iOS actually
+        // runs us, including the legitimate ongoing GPS ride session.
+        // No fake audio or other perpetual background-execution workaround.
+        guard (wantsDirectConnection || isLive), connectionBackgroundTask == .invalid else { return }
+        connectionBackgroundTask = UIApplication.shared.beginBackgroundTask(withName: "BikeXercise active camera") { [weak self] in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                if self.hasPhoneRecording {
+                    self.capturePolicy.transportInterrupted()
+                    self.stopPhoneRecording(reason: "iOS beendet Hintergrundlaufzeit")
+                }
+                // Do NOT disconnect the camera or remove its Wi-Fi config.
+                self.endConnectionBackgroundTask()
+            }
         }
-        isLive = false
-        resetPreview.send()
+    }
+
+    private func endConnectionBackgroundTask() {
+        if connectionBackgroundTask != .invalid {
+            UIApplication.shared.endBackgroundTask(connectionBackgroundTask)
+            connectionBackgroundTask = .invalid
+        }
     }
 
     private func remoteRecordingChanged(_ value: Bool?) {
         guard let value else { return }
+        if !value && remoteWasRecording && !autoRemoteStopPending {
+            capturePolicy.suppress(.camera)
+            autoRemoteStartRideID = nil
+        }
         if value && !remoteWasRecording, let ride, ride.active, let start = ride.startedAt {
             let now = Date()
             remoteClip = RemoteClip(rideID: ride.rideID, confirmedStart: now,

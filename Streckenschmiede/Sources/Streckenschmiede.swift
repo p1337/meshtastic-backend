@@ -860,7 +860,7 @@ struct MainView: View {
         .sheet(isPresented: $showingCameraSync) {
             CameraSyncView(ride: ride)
         }
-        .fullScreenCover(isPresented: $showingCameraFeed) {
+        .sheet(isPresented: $showingCameraFeed) {
             CameraFeedView(model: camera, ride: ride, showInCockpit: {
                 selectedMode = .outdoor
                 cameraPresentation = .docked
@@ -935,10 +935,8 @@ struct MainView: View {
             applyActiveBikeProfile()
         }
         .onChange(of: ride.sessionPhase) { _, _ in
-            if !ride.active { camera.rideChanged() }
             applyDisplayAwakePolicy()
         }
-        .onChange(of: ride.rideID) { _, _ in camera.rideChanged() }
         .onChange(of: camera.phoneRecording) { _, _ in applyDisplayAwakePolicy() }
         .onChange(of: rideKeepDisplayAwake) { _, _ in
             applyDisplayAwakePolicy()
@@ -957,6 +955,7 @@ struct MainView: View {
                 outdoorOSMTask = nil
             }
             if phase == .active {
+                camera.applicationForegrounded()
                 camera.refreshAddresses()
                 prefetchOutdoorOSM()
             }

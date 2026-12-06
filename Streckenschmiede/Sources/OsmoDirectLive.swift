@@ -41,8 +41,11 @@ final class OsmoDirectLive: NSObject, ObservableObject, CBCentralManagerDelegate
     private var outgoing: [Data] = []
     private var pumping = false
     private var accessPointPassword: String?
-    private var joinedByApp: String?
     private var link: OsmoAPVideoLink?
+    private var rememberedOnly = false
+    var hasRememberedCamera: Bool {
+        get { UserDefaults.standard.string(forKey: "bikeXerciseLastMediaCamera") != nil }
+    }
     private var arming = false
     private var handshakeStarted = false
     private let service = CBUUID(string: "FFF0")
@@ -64,10 +67,16 @@ final class OsmoDirectLive: NSObject, ObservableObject, CBCentralManagerDelegate
         return value
     }
 
-    func begin() {
+    func begin(preferWiFi: Bool = false, rememberedOnly: Bool = false) {
         guard phase == .idle || phase == .failed else { return }
         cleanup()
+        self.rememberedOnly = rememberedOnly
         epoch = UUID()
+        if preferWiFi && hasRememberedCamera && hasCameraSubnet {
+            status = "Bekannte Kamera: WLAN-Livebild wiederherstellen …"
+            startPreview()
+            return
+        }
         phase = .scanning
         status = "Bluetooth: DJI Action 5 Pro suchen …"
         devices = []; found = [:]
@@ -107,6 +116,8 @@ final class OsmoDirectLive: NSObject, ObservableObject, CBCentralManagerDelegate
         if let saved = UserDefaults.standard.string(forKey: "bikeXerciseLastMediaCamera"),
            let device = devices.first(where: { $0.id.uuidString == saved }) {
             connect(device.id)
+        } else if rememberedOnly && hasRememberedCamera {
+            fail("Bekannte Kamera noch nicht erreichbar – erneute Suche folgt.")
         } else if devices.count == 1, let device = devices.first { connect(device.id) }
         else if devices.isEmpty { fail("Keine Action 5 Pro gefunden. Kamera einschalten, Mimo schließen und erneut suchen.") }
         else {
@@ -261,7 +272,10 @@ final class OsmoDirectLive: NSObject, ObservableObject, CBCentralManagerDelegate
             return
         }
         let config = NEHotspotConfiguration(ssid: ssid, passphrase: password, isWEP: false)
-        config.joinOnce = true
+        // A persistent, user-approved iOS configuration survives app
+        // switches, device sleep and a restarted application. The system,
+        // not our app, stores the Wi-Fi credentials.
+        config.joinOnce = false
         // Unlike a persistent Bluetooth remote, the native preview needs
         // the BLE session to be fully released before starting UDP.
         NEHotspotConfigurationManager.shared.apply(config) { [weak self] error in
@@ -283,7 +297,6 @@ final class OsmoDirectLive: NSObject, ObservableObject, CBCentralManagerDelegate
                     self.status = "iOS konnte das Kameranetz nicht automatisch verbinden (\(ns.code)). In den WLAN-Einstellungen das angezeigte Kameranetz wählen."
                     self.deadline?.cancel(); self.deadline = nil
                 } else {
-                    self.joinedByApp = ssid
                     self.accessPointPassword = nil
                     self.waitForCameraNetwork(token: token)
                 }
@@ -369,8 +382,17 @@ final class OsmoDirectLive: NSObject, ObservableObject, CBCentralManagerDelegate
     func confirmVideo() {
         guard phase == .connectingVideo || phase == .streaming else { return }
         deadline?.cancel(); deadline = nil
-        phase = .streaming
-        status = "DJI-Livebild verbunden"
+        if phase != .streaming { phase = .streaming }
+        if status != "DJI-Livebild verbunden" { status = "DJI-Livebild verbunden" }
+    }
+
+    /// Retire the dead UDP session without forgetting the camera or removing
+    /// its iOS Wi-Fi configuration. The model owns all reconnect decisions.
+    func reconnectVideo(preferWiFi: Bool) {
+        guard phase == .streaming || phase == .connectingVideo || phase == .failed || phase == .idle else { return }
+        cleanup()
+        phase = .idle
+        begin(preferWiFi: preferWiFi, rememberedOnly: true)
     }
 
     func videoLost() {
@@ -493,10 +515,8 @@ final class OsmoDirectLive: NSObject, ObservableObject, CBCentralManagerDelegate
         deadline?.cancel(); deadline = nil
         releaseBluetooth()
         link?.stop(); link = nil
-        if let joinedByApp {
-            NEHotspotConfigurationManager.shared.removeConfiguration(forSSID: joinedByApp)
-        }
-        joinedByApp = nil
+        // Do not remove the persistent iOS association on transport
+        // failure or ordinary disconnect. The user can forget it in Settings.
         networkName = nil; accessPointPassword = nil
         cameraName = nil
         arming = false; handshakeStarted = false
