@@ -251,7 +251,7 @@ final class RideTracker: NSObject, ObservableObject, CLLocationManagerDelegate {
     private func startElapsedTimer() {
         elapsedTimer?.invalidate()
         let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
-            self?.syncFromSession(now: Date())
+            self?.syncDurations(now: Date())
         }
         elapsedTimer = timer
         RunLoop.main.add(timer, forMode: .common)
@@ -513,27 +513,38 @@ final class RideTracker: NSObject, ObservableObject, CLLocationManagerDelegate {
 
     private func syncFromSession(now: Date) {
         guard let snapshot = sessionEngine.snapshot else { return }
-        sessionPhase = snapshot.phase
-        rideID = snapshot.rideID
-        startedAt = snapshot.startedAt
-        distance = snapshot.distanceMeters
-        maximumSpeedKmh = snapshot.maximumSpeedKmh
-        gradePercent = snapshot.phase == .recording
-            ? gradeEstimator.gradePercent
-            : nil
-        ascent = snapshot.ascentMeters
-        descent = snapshot.descentMeters
-        points = snapshot.samples.count
-        trackCoordinates = snapshot.samples.map {
-            CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude)
+        let changedRide = rideID != snapshot.rideID
+        if sessionPhase != snapshot.phase { sessionPhase = snapshot.phase }
+        if changedRide { rideID = snapshot.rideID }
+        if startedAt != snapshot.startedAt { startedAt = snapshot.startedAt }
+        if distance != snapshot.distanceMeters { distance = snapshot.distanceMeters }
+        if maximumSpeedKmh != snapshot.maximumSpeedKmh { maximumSpeedKmh = snapshot.maximumSpeedKmh }
+        let grade = snapshot.phase == .recording ? gradeEstimator.gradePercent : nil
+        if gradePercent != grade { gradePercent = grade }
+        if ascent != snapshot.ascentMeters { ascent = snapshot.ascentMeters }
+        if descent != snapshot.descentMeters { descent = snapshot.descentMeters }
+
+        let count = snapshot.samples.count
+        if points != count { points = count }
+        // Append only newly recorded coordinates. Timer updates do not
+        // allocate or publish a complete copy of the GPS track every second.
+        if changedRide || trackCoordinates.count > count {
+            trackCoordinates = snapshot.samples.map {
+                CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude)
+            }
+        } else if trackCoordinates.count < count {
+            let newCoordinates = snapshot.samples.dropFirst(trackCoordinates.count).map {
+                CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude)
+            }
+            trackCoordinates.append(contentsOf: newCoordinates)
         }
-        let shouldUseRecordedPosition = sessionPhase == .recording || currentCoordinate == nil
-        if shouldUseRecordedPosition, let latest = snapshot.samples.last {
+        // The live GPS feed is authoritative for the map. A recording filter
+        // can reject a sample; never rewind a newer live fix to the older
+        // accepted recording point. Restore a saved fix only when necessary.
+        if let latest = snapshot.samples.last,
+           currentCoordinate == nil || latest.timestamp > (currentLocationTimestamp ?? .distantPast) {
             speedKmh = snapshot.latestSpeedKmh
-            currentCoordinate = CLLocationCoordinate2D(
-                latitude: latest.latitude,
-                longitude: latest.longitude
-            )
+            currentCoordinate = CLLocationCoordinate2D(latitude: latest.latitude, longitude: latest.longitude)
             currentLocationTimestamp = latest.timestamp
             currentHorizontalAccuracy = latest.horizontalAccuracy
             if latest.verticalAccuracy >= 0 { elevation = latest.altitude }
@@ -541,13 +552,19 @@ final class RideTracker: NSObject, ObservableObject, CLLocationManagerDelegate {
                 courseDegrees = latest.courseDegrees
             }
         }
+        syncDurations(now: now)
+    }
+
+    private func syncDurations(now: Date) {
         let durations = sessionEngine.durations(at: now)
-        elapsedSeconds = max(0, Int(durations.totalSeconds))
-        ridingSeconds = max(0, Int(durations.ridingSeconds))
-        pausedSeconds = max(0, Int(durations.pausedSeconds))
-        averageSpeedKmh = ridingSeconds > 0
-            ? distance / Double(ridingSeconds) * 3.6
-            : 0
+        let total = max(0, Int(durations.totalSeconds))
+        let riding = max(0, Int(durations.ridingSeconds))
+        let paused = max(0, Int(durations.pausedSeconds))
+        if elapsedSeconds != total { elapsedSeconds = total }
+        if ridingSeconds != riding { ridingSeconds = riding }
+        if pausedSeconds != paused { pausedSeconds = paused }
+        let average = riding > 0 ? distance / Double(riding) * 3.6 : 0
+        if averageSpeedKmh != average { averageSpeedKmh = average }
     }
 
     private func ensureAutomaticDailyRide(now: Date) {
@@ -1754,6 +1771,8 @@ private struct RideDashboard: View {
     let rerouteActiveRoute: (RoutePoint, Double) async -> Bool
     @State private var showingMusicControls = false
     @State private var showingMusicLibrary = false
+    @State private var cachedRouteCoordinates: [CLLocationCoordinate2D] = []
+    @State private var routeGeometryRevision = 0
     @State private var confirmingRideReset = false
     @State private var pendingMapCoordinate: CLLocationCoordinate2D?
     @State private var showingMapActionDialog = false
@@ -1790,7 +1809,9 @@ private struct RideDashboard: View {
         ZStack {
             LiveRideMap(
                 coordinates: ride.trackCoordinates,
-                plannedRoute: routeCoordinates,
+                trackID: ride.rideID,
+                plannedRoute: cachedRouteCoordinates,
+                plannedRouteRevision: routeGeometryRevision,
                 savedMarkers: mapMarkers,
                 allowsRouteEditing: routePlan?.supportsAutomaticRerouting == true,
                 currentCoordinate: ride.currentCoordinate,
@@ -1873,6 +1894,7 @@ private struct RideDashboard: View {
         }
         .onAppear {
             ride.activateDailyTracking()
+            updateRouteGeometry()
             updateNavigationProgress(at: ride.currentLocationTimestamp)
         }
         .onChange(of: rideMusicControlsEnabled) { _, enabled in
@@ -1893,6 +1915,7 @@ private struct RideDashboard: View {
             updateNavigationProgress(at: timestamp)
         }
         .onChange(of: routePlan) { _, _ in
+            updateRouteGeometry()
             resetNavigationProgress()
             updateNavigationProgress(at: ride.currentLocationTimestamp)
         }
@@ -2174,10 +2197,11 @@ private struct RideDashboard: View {
         }
     }
 
-    private var routeCoordinates: [CLLocationCoordinate2D] {
-        routePlan?.points.map {
+    private func updateRouteGeometry() {
+        cachedRouteCoordinates = routePlan?.points.map {
             CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude)
         } ?? []
+        routeGeometryRevision &+= 1
     }
 
     private var navigationProgress: NavigationProgress? {

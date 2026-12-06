@@ -172,8 +172,11 @@ enum IndoorRoadNetworkSelfTest {
         expect(reopened.statistics() == OSMRegionDiskStore.Statistics(count: 2, bytes: 80),
                "cache survives a new store instance and reports actual bytes")
         let nearby = CLLocationCoordinate2D(latitude: 48.001, longitude: 9)
-        expect(reopened.covering(center: nearby, radius: 300).first?.url == firstURL,
-               "reuse nearby area with complete required coverage")
+        let covering = reopened.covering(center: nearby, radius: 300)
+        expect(!covering.isEmpty, "nearby area has complete required coverage")
+        expect(covering.first?.url.resolvingSymlinksInPath().standardizedFileURL.path ==
+               firstURL.resolvingSymlinksInPath().standardizedFileURL.path,
+               "reuse the correct nearby area, independent of temporary-directory URL aliases")
         let boundary = CLLocationCoordinate2D(latitude: 48.004, longitude: 9)
         expect(reopened.covering(center: boundary, radius: 300).isEmpty,
                "partial coverage is not sufficient")

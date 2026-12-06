@@ -672,7 +672,10 @@ struct OSMRegionDiskStore {
         }
         try prepare()
         let url = fileURL(center: center, radius: radius)
-        let existing = entries().filter { $0.url != url }
+        let key = url.resolvingSymlinksInPath().standardizedFileURL.path
+        let existing = entries().filter {
+            $0.url.resolvingSymlinksInPath().standardizedFileURL.path != key
+        }
         var used = existing.reduce(0) { $0 + $1.bytes }
         // Least-recently-used eviction: preserve regularly visited areas.
         for entry in existing.sorted(by: { $0.lastUsed < $1.lastUsed }) {

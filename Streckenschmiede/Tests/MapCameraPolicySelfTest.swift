@@ -259,6 +259,33 @@ enum MapCameraPolicySelfTest {
             cameraBehind: true, dt: dt)
         mapCameraExpect(fast.distance >= 483 / 3.6 * 1.25 - 0.000001,
             "extreme demo speeds require enough room for the camera to follow")
+        let interval = OutdoorMapMotionPolicy.duration(fixInterval: 1)
+        mapCameraExpect(interval >= 0.9 && interval <= 1.0, "smooth movement fills the GPS interval")
+        mapCameraExpect(OutdoorMapMotionPolicy.duration(fixInterval: 10) == 1.15,
+            "a stale fix does not create unbounded display lag")
+        mapCameraExpect(OutdoorMapMotionPolicy.fraction(elapsed: 3, duration: 1) == 1,
+            "do not extrapolate beyond a measured GPS position")
+        mapCameraExpect(mapCameraApproximatelyEqual(
+            OutdoorMapMotionPolicy.heading(350, 10, fraction: 0.5), 0),
+            "heading takes the shortest arc across north")
+        mapCameraExpect(abs(OutdoorMapMotionPolicy.longitude(179.9, -179.9, fraction: 0.5)) > 179.99,
+            "longitude interpolation never circles the globe")
+        mapCameraExpect(mapCameraApproximatelyEqual(
+            OutdoorMapMotionPolicy.zoom(500, 2000, fraction: 0.5), 1000),
+            "zoom is continuous and logarithmic")
+        mapCameraExpect(!OutdoorMapMotionPolicy.needsCameraUpdate(
+            movementMeters: 0, headingDelta: 0, distanceDelta: 0, pitchDelta: 0),
+            "identical sensor/timer updates do not redraw the native camera")
+        mapCameraExpect(OutdoorMapMotionPolicy.needsCameraUpdate(
+            movementMeters: 0.3, headingDelta: 0, distanceDelta: 0, pitchDelta: 0),
+            "actual motion is rendered")
+        var anchor = 0.0
+        for _ in 0..<90 {
+            let next = OutdoorMapMotionPolicy.anchorStep(current: anchor, target: 100, dt: 1.0/30, bound: 80)
+            mapCameraExpect(next >= anchor && next <= 80, "bounded anchor correction without snapping")
+            anchor = next
+        }
+        mapCameraExpect(anchor > 79, "anchor converges smoothly")
         print("Map camera policy self-test passed")
     }
 }

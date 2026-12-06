@@ -1,5 +1,13 @@
 # BikeXercise – Changelog
 
+## Flüssigere Outdoor-Kartennavigation
+
+- Kamera und Positionsmarker verwenden dieselbe native, auf maximal 30 Hz begrenzte Darstellungsinterpolation zwischen bestätigten GPS-Messpunkten. Keine Extrapolation oder Änderung der aufgezeichneten GPS-Daten. Zeitlich begrenzte Interpolation, kontinuierlicher Zoom und kürzester Drehweg beim Wechsel über Nord.
+- Statt mehrerer Kameraänderungen durch einzelne Latitude-/Longitude-/Tempo-/Kurs-Observer und bis zu acht nachträglicher Kamerasprünge gibt es nur noch einen gemeinsamen Kamerazustand. Korrektur der Markerposition wird in die laufende Bewegung eingeblendet. Bei Stillstand pausiert die Darstellungsuhr.
+- Gefahrene Strecke wird inkrementell in unveränderlichen Abschnitten mit 256 Segmenten dargestellt; nur der kurze letzte Abschnitt wird aktualisiert. Aktive Routengeometrie wird nur bei Routenwechsel neu aufgebaut. Der Sekundentimer aktualisiert ausschließlich die Fahrzeitwerte, nicht den gesamten GPS-Track. Ein abgelehnter Aufzeichnungspunkt setzt die aktuelle Live-Position nicht mehr zurück.
+- Kartenarten, Zoom, manuelle Gesten, Routing, Haptik und Aufzeichnungsdaten bleiben erhalten. Die genaue Bildrate und Markerposition müssen auf dem iPhone unter realer Kartenlast überprüft werden.
+- OSM-Cache: normalisierte Dateipfade für Wiederverwendung desselben Gebiets; Test prüft vollständige Abdeckung und korrekten Pfad getrennt.
+
 ## Indoor-Minimap und dauerhafte lokale OSM-Datenbank
 
 - Eigenständige OSM-Umgebungskarte in der Indoor-Minimap: helle graue Straßen und Wege, tatsächliche Kreuzungspunkte, blaue Route, orange gefahrene Spur, grüne gewählte Abzweigung. Sichtbare Lade-/Fehlerzustände und Anzahl möglicher Links-/Rechtsabbiegungen.

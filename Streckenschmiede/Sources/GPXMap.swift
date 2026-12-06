@@ -30,7 +30,9 @@ private struct LiveRideViewportFramesKey: PreferenceKey {
 
 struct LiveRideMap: View {
     let coordinates: [CLLocationCoordinate2D]
+    let trackID: UUID
     let plannedRoute: [CLLocationCoordinate2D]
+    let plannedRouteRevision: Int
     let savedMarkers: [SavedMapMarker]
     let allowsRouteEditing: Bool
     let currentCoordinate: CLLocationCoordinate2D?
@@ -52,7 +54,6 @@ struct LiveRideMap: View {
     @AppStorage("rideMapTrafficEnabled") private var rideMapTrafficEnabled = false
     @AppStorage("rideMapStickToRoute") private var rideMapStickToRoute = false
     @AppStorage("rideMapLayer") private var rideMapLayerRaw = RideMapLayer.appleStandard.rawValue
-    @State private var rasterCameraTarget: RasterCameraTarget?
     @State private var cameraRevision = 0
     @State private var manualZoomRevision = 0
     @State private var followsPosition = true
@@ -74,7 +75,7 @@ struct LiveRideMap: View {
     }
 
     var body: some View {
-        observedMap
+        observedPreferences
             .accessibilityLabel("Live-Fahrtkarte mit aktueller Position und gefahrenem Track")
     }
 
@@ -118,52 +119,12 @@ struct LiveRideMap: View {
             }
     }
 
-    private var observedMap: some View {
-        observedPreferences
-            .onChange(of: currentCoordinate?.latitude) { _, _ in
-                if followsPosition { recenter() }
-            }
-            .onChange(of: currentCoordinate?.longitude) { _, _ in
-                if followsPosition { recenter() }
-            }
-            .onChange(of: speedKmh) { _, _ in
-                if followsPosition, rideMapAutoZoom { recenter() }
-            }
-            .onChange(of: distanceToNextManeuverMeters) { _, _ in
-                if followsPosition, rideMapAutoZoom { recenter() }
-            }
-            .onChange(of: courseDegrees) { _, _ in
-                if followsPosition { recenter() }
-            }
-            .onChange(of: plannedRoute.count) { _, _ in
-                if followsPosition { recenter() }
-            }
-            .onChange(of: bottomOverlayHeight) { _, _ in
-                if followsPosition { recenter() }
-            }
-    }
-
     private var observedPreferences: some View {
+        // The camera target is a value derived from the latest complete
+        // location and preferences. Never set the native map camera once
+        // each for latitude, longitude, speed, course and maneuver distance.
         interactiveMap
             .onChange(of: rideMapLayerRaw) { _, _ in recenter() }
-            .onChange(of: rideMapZoomMeters) { _, _ in
-                if followsPosition { recenter() }
-            }
-            .onChange(of: rideMapAutoZoom) { _, _ in
-                if followsPosition { recenter() }
-            }
-            .onChange(of: rideMapHeadingUp) { _, _ in
-                if followsPosition { recenter() }
-            }
-            .onChange(of: rideMap3DEnabled) { _, _ in
-                if followsPosition { recenter() }
-            }
-            .onChange(of: rideMapTiltDegrees) { _, _ in
-                if followsPosition { recenter() }
-            }
-            .onChange(of: rideMapStickToRoute) { _, _ in
-                if followsPosition { recenter() }
-            }
     }
 
     @ViewBuilder private var mapAttribution: some View {
@@ -238,7 +199,9 @@ struct LiveRideMap: View {
                 tileTemplate: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
                 nativeStyle: .standard,
                 coordinates: coordinates,
+                trackID: trackID,
                 plannedRoute: plannedRoute,
+                plannedRouteRevision: plannedRouteRevision,
                 savedMarkers: savedMarkers,
                 allowsRouteEditing: allowsRouteEditing,
                 currentCoordinate: currentCoordinate,
@@ -259,7 +222,9 @@ struct LiveRideMap: View {
                 tileTemplate: "https://{s}.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png",
                 nativeStyle: .standard,
                 coordinates: coordinates,
+                trackID: trackID,
                 plannedRoute: plannedRoute,
+                plannedRouteRevision: plannedRouteRevision,
                 savedMarkers: savedMarkers,
                 allowsRouteEditing: allowsRouteEditing,
                 currentCoordinate: currentCoordinate,
@@ -281,7 +246,9 @@ struct LiveRideMap: View {
                     tileTemplate: "https://tile.thunderforest.com/cycle/{z}/{x}/{y}.png?apikey=\(openCycleMapKey)",
                     nativeStyle: .standard,
                     coordinates: coordinates,
+                    trackID: trackID,
                     plannedRoute: plannedRoute,
+                    plannedRouteRevision: plannedRouteRevision,
                     savedMarkers: savedMarkers,
                     allowsRouteEditing: allowsRouteEditing,
                     currentCoordinate: currentCoordinate,
@@ -310,7 +277,9 @@ struct LiveRideMap: View {
             tileTemplate: nil,
             nativeStyle: nativeMapStyle,
             coordinates: coordinates,
+            trackID: trackID,
             plannedRoute: plannedRoute,
+            plannedRouteRevision: plannedRouteRevision,
             savedMarkers: savedMarkers,
             allowsRouteEditing: allowsRouteEditing,
             currentCoordinate: currentCoordinate,
@@ -367,8 +336,10 @@ struct LiveRideMap: View {
 
     private func requestManualZoom() { manualZoomRevision &+= 1 }
 
-    private func recenter() {
-        guard let currentCoordinate else { return }
+    private func recenter() { cameraRevision &+= 1 }
+
+    private var rasterCameraTarget: RasterCameraTarget? {
+        guard followsPosition, let currentCoordinate else { return nil }
         let travelBearing = travelBearingDegrees
         let heading = rideMapHeadingUp ? travelBearing ?? 0 : 0
         let screenTopBearing = rideMapHeadingUp ? travelBearing ?? 0 : 0
@@ -384,7 +355,7 @@ struct LiveRideMap: View {
             is3DEnabled: rideMap3DEnabled,
             visualTiltDegrees: rideMapTiltDegrees
         ))
-        rasterCameraTarget = RasterCameraTarget(
+        return RasterCameraTarget(
             center: center,
             riderCoordinate: currentCoordinate,
             distance: effectiveZoomMeters,
@@ -393,7 +364,6 @@ struct LiveRideMap: View {
             bottomOverlayHeight: bottomOverlayHeight,
             controlsTopFraction: controlsTopFraction
         )
-        cameraRevision &+= 1
     }
 
     private var travelBearingDegrees: Double? {

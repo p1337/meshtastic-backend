@@ -334,3 +334,60 @@ enum IndoorTerrainSamplingPolicy {
         return unique.sorted().map { min(total, max(0, Double($0) / 1000)) }
     }
 }
+
+
+/// Display-only interpolation between real GPS fixes. It does not alter GPS,
+/// statistics, route progress or exported track samples.
+enum OutdoorMapMotionPolicy {
+    static func duration(fixInterval: Double) -> Double {
+        guard fixInterval.isFinite, fixInterval > 0 else { return 0.8 }
+        return max(0.25, min(1.15, fixInterval * 0.98))
+    }
+
+    static func fraction(elapsed: Double, duration: Double) -> Double {
+        guard elapsed.isFinite, duration.isFinite, duration > 0 else { return 1 }
+        return min(1, max(0, elapsed / duration))
+    }
+
+    static func linear(_ start: Double, _ end: Double, fraction: Double) -> Double {
+        start + (end - start) * min(1, max(0, fraction))
+    }
+
+    static func angleDelta(_ start: Double, _ end: Double) -> Double {
+        let d = (end - start + 180).truncatingRemainder(dividingBy: 360)
+        return (d < 0 ? d + 360 : d) - 180
+    }
+
+    static func heading(_ start: Double, _ end: Double, fraction: Double) -> Double {
+        let angle = start + angleDelta(start, end) * min(1, max(0, fraction))
+        let wrapped = angle.truncatingRemainder(dividingBy: 360)
+        return wrapped < 0 ? wrapped + 360 : wrapped
+    }
+
+    static func longitude(_ start: Double, _ end: Double, fraction: Double) -> Double {
+        let angle = heading(start, end, fraction: fraction)
+        return angle > 180 ? angle - 360 : angle
+    }
+
+    static func zoom(_ start: Double, _ end: Double, fraction: Double) -> Double {
+        let a = max(1, start), b = max(1, end)
+        return exp(linear(log(a), log(b), fraction: fraction))
+    }
+
+    /// Avoid continuously changing a settled camera on repeated sensor and
+    /// timer updates. Subpixel motion is accumulated against the last applied
+    /// pose, never against the previous discarded request.
+    static func needsCameraUpdate(movementMeters: Double, headingDelta: Double,
+                                  distanceDelta: Double, pitchDelta: Double) -> Bool {
+        movementMeters >= 0.18 || abs(headingDelta) >= 0.08 ||
+            abs(distanceDelta) >= 0.5 || abs(pitchDelta) >= 0.1
+    }
+
+    static func anchorStep(current: Double, target: Double, dt: Double, bound: Double) -> Double {
+        let safeBound = max(0, bound)
+        let time = max(0, min(0.1, dt))
+        let goal = min(safeBound, max(-safeBound, target))
+        let value = current + (goal - current) * (1 - exp(-time / 0.38))
+        return min(safeBound, max(-safeBound, value))
+    }
+}
