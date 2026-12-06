@@ -48,6 +48,8 @@ struct IndoorWorldView: View {
     @State private var lastRoadNetworkRequest = Date.distantPast
     @State private var lastJunctionCheck = Date.distantPast
     @State private var lastPassedJunction: Int64?
+    @State private var activeTurnJunction: Int64?
+    @State private var activeTurnDistance: Double?
     @State private var junctionWarning = false
     @State private var signalPaths: [[CLLocationCoordinate2D]] = []
     @State private var turnCompletionDistance: Double?
@@ -632,7 +634,8 @@ struct IndoorWorldView: View {
         cancelFreeRoute()
         pendingTurn = nil; turnCompletionIndex = nil
         turnCompletionDistance = nil; turnHoldDistance = nil
-        lastPassedJunction = nil; junctionWarning = false; signalPaths = []
+        lastPassedJunction = nil; activeTurnJunction = nil; activeTurnDistance = nil
+        junctionWarning = false; signalPaths = []
         blinkDirection = 0; blinkUntil = .distantPast
     }
 
@@ -677,6 +680,8 @@ struct IndoorWorldView: View {
     }
 
     private func clearTurnSignal() {
+        if let activeTurnJunction { lastPassedJunction = activeTurnJunction }
+        activeTurnJunction = nil; activeTurnDistance = nil
         pendingTurn = nil; turnCompletionIndex = nil
         turnCompletionDistance = nil; turnHoldDistance = nil
         turnReferenceHeading = nil
@@ -691,6 +696,11 @@ struct IndoorWorldView: View {
         cancelTurnFallback()
         // The last physical input wins, including a second decision before
         // reaching an already planned intersection. Do not toggle a request off.
+        // A junction is passed only after the actual simulated crossing.
+        if let activeTurnDistance, flightRouteAlong > activeTurnDistance + 1 {
+            lastPassedJunction = activeTurnJunction ?? lastPassedJunction
+        }
+        activeTurnJunction = nil; activeTurnDistance = nil
         pendingTurn = direction
         turnCompletionIndex = nil; turnCompletionDistance = nil; turnHoldDistance = nil
         junctionWarning = false; signalPaths = []
@@ -784,7 +794,7 @@ struct IndoorWorldView: View {
                     return
                 }
             }
-            if let corner = firstConflictingCorner(desired: desired) {
+            if network == nil, let corner = firstConflictingCorner(desired: desired) {
                 turnHoldDistance = max(along, corner.0 - 0.8)
                 requestTurnFallback(anchorDistance: corner.0, anchor: corner.1,
                                     approach: corner.2, direction: desired)
@@ -800,6 +810,10 @@ struct IndoorWorldView: View {
                     requestTurnFallback(anchorDistance: anchorDistance, anchor: anchor,
                                         approach: heading, direction: desired, strictDeparture: false)
                 }
+            } else {
+                // A normal road bend without a connected junction is not a
+                // turn decision. Keep the requested indicator for the next one.
+                turnHoldDistance = nil
             }
             return
         }
@@ -821,7 +835,6 @@ struct IndoorWorldView: View {
             available: Set(junction.branches.keys), hasDestination: hasRideDestination,
             planned: junction.planned, randomRight: Bool.random())
         guard let direction, let branch = junction.branches[direction] else { return }
-        lastPassedJunction = junction.id
         if hasRideDestination || direction == junction.planned {
             // The chosen road is already the active route. Don't splice an
             // unnecessary replacement or discard the original destination.
@@ -831,7 +844,11 @@ struct IndoorWorldView: View {
                 junctionWarning = false
                 signalPaths = [signalGeometry(branch.coordinates)]
                 turnCompletionDistance = along + junction.distanceAhead + 8
+                activeTurnJunction = junction.id
+                activeTurnDistance = along + junction.distanceAhead
                 wantsWideTurn = false
+            } else {
+                lastPassedJunction = junction.id
             }
             return
         }
@@ -879,7 +896,8 @@ struct IndoorWorldView: View {
         turnCompletionIndex = nil
         turnCompletionDistance = junctionDistance + min(8, meterDistance(branch.coordinates[0], branch.coordinates[1]))
         turnHoldDistance = nil
-        if let junctionID { lastPassedJunction = junctionID }
+        activeTurnJunction = junctionID
+        activeTurnDistance = junctionDistance
         junctionWarning = false
         blinkDirection = direction
         signalPaths = [signalGeometry(branch.coordinates)]
@@ -1798,7 +1816,7 @@ struct IndoorWorldView: View {
             refreshRoadNetwork(at: rider)
             tryPendingRoadTurn(at: rider)
             if mode == .free && !guided && !continuationPending &&
-                (routeDistances.last ?? 0) - flightRouteAlong < max(700, speed / 3.6 * 30) {
+                (routeDistances.last ?? 0) - flightRouteAlong < max(1_000, speed / 3.6 * 30) {
                 extendRoad(from: points.last ?? rider)
             }
         }
