@@ -10,7 +10,13 @@ struct IndoorWorldView: View {
     let mode: Mode
     @ObservedObject var sensors: SensorHub
     var initialRouteURL: URL? = nil
+    var recordedVideo: RecordedVideoTrainingSelection? = nil
     @State private var initialRouteLoaded = false
+    @State private var realVideoCourse: RealVideoDistanceCourse?
+    @State private var holdsVideoAccess = false
+    @State private var videoSeekInFlight = false
+    @State private var videoSeekGeneration = UUID()
+    @State private var lastVideoSync = Date.distantPast
     enum VisualMode: String, CaseIterable { case automatic = "Automatisch", aerial3D = "3D-Luftbild", panorama = "Look Around" }
     @State private var visualMode: VisualMode = .aerial3D
     @State private var points: [CLLocationCoordinate2D] = []
@@ -200,7 +206,23 @@ struct IndoorWorldView: View {
                 if mode != .video, let p = riderPosition ?? current {
                     roadNetworkStatus(at: p, showCounts: false)
                 }
-                if mode != .free {
+                if let recordedVideo {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Label("Deine aufgezeichnete Fahrt", systemImage: "video.fill")
+                            .font(.headline).foregroundStyle(.orange)
+                        Text(recordedVideo.entry.startedAt, format: .dateTime.day().month(.wide).year())
+                        if let course = realVideoCourse {
+                            Text(String(format: "%.2f km gefilmte Strecke", course.distanceMeters / 1000))
+                                .font(.headline.monospacedDigit())
+                            Text("Videotempo folgt deinem gefahrenen Tempo.")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        if routeError && !routing {
+                            Button("Erneut laden") { Task { await loadRecordedVideo(recordedVideo) } }
+                                .buttonStyle(RideGlassButtonStyle())
+                        }
+                    }
+                } else if mode != .free {
                     Button { importer = true } label: { Label("GPX auswählen", systemImage: "doc.badge.plus") }
                     if mode == .video { Button { videoImporter = true } label: { Label("Video auswählen", systemImage: "film") } }
                 }
@@ -222,6 +244,7 @@ struct IndoorWorldView: View {
                 }
                 Button {
                     addressFocus = nil
+                    if let course = realVideoCourse { prepareRealVideoStart(course) }
                     running = true
                     fullscreen = true
                     if let p = riderPosition ?? current {
@@ -238,7 +261,10 @@ struct IndoorWorldView: View {
             }.padding()
         }.scrollDismissesKeyboard(.interactively)
         .navigationTitle(mode.rawValue)
-        .fullScreenCover(isPresented: $fullscreen) { fullscreenRide }
+        .fullScreenCover(isPresented: $fullscreen, onDismiss: {
+            running = false
+            player?.pause()
+        }) { fullscreenRide }
         .fileImporter(isPresented: $importer, allowedContentTypes: [.xml, .data]) { result in
             do {
                 let url = try result.get()
@@ -250,8 +276,12 @@ struct IndoorWorldView: View {
         .fileImporter(isPresented: $videoImporter, allowedContentTypes: [.movie]) { result in
             do {
                 let url = try result.get()
-                videoURL?.stopAccessingSecurityScopedResource()
-                _ = url.startAccessingSecurityScopedResource()
+                releaseVideoAccess()
+                let access = url.startAccessingSecurityScopedResource()
+                guard access || FileManager.default.isReadableFile(atPath: url.path) else {
+                    throw RideVideoPlaybackControllerError.fileAccessDenied
+                }
+                holdsVideoAccess = access
                 videoURL = url
                 player = AVPlayer(url: url)
                 message = "Video geladen. Vorläufige Wiedergabe mit Referenztempo 20 km/h."
@@ -264,9 +294,22 @@ struct IndoorWorldView: View {
                 catch { message = error.localizedDescription; routeError = true }
             }
         }
+        .task {
+            if let recordedVideo, player == nil && !routing {
+                await loadRecordedVideo(recordedVideo)
+            }
+        }
         .onReceive(tick) { now in advance(now: now) }
         .onReceive(sensors.indoorClickEvents) { button in
-            guard fullscreen, mode != .video else { return }
+            guard fullscreen else { return }
+            if mode == .video {
+                switch button {
+                case .minus: changeRideSpeed(by: -5)
+                case .plus: changeRideSpeed(by: 5)
+                default: break
+                }
+                return
+            }
             switch button {
             case .left, .z: signalTurn(-90)
             case .right, .a: signalTurn(90)
@@ -282,8 +325,179 @@ struct IndoorWorldView: View {
             resetPanoramaBuffer()
             if let p = riderPosition ?? current { updateCamera(p); requestPanorama(p) }
         }
-        .onDisappear { positionPicker.cancel(); routeQueryDebounce?.cancel(); if !fullscreen { stopLocalRoadTasks(); running = false; player?.pause(); resetPanoramaBuffer(); videoURL?.stopAccessingSecurityScopedResource() } }
+        .onDisappear {
+            positionPicker.cancel()
+            routeQueryDebounce?.cancel()
+            if !fullscreen {
+                stopLocalRoadTasks()
+                running = false
+                resetPanoramaBuffer()
+                releaseVideoAccess()
+            }
+        }
     }
+    private func releaseVideoAccess() {
+        videoSeekGeneration = UUID()
+        videoSeekInFlight = false
+        player?.pause()
+        player?.replaceCurrentItem(with: nil)
+        player = nil
+        if holdsVideoAccess, let videoURL { videoURL.stopAccessingSecurityScopedResource() }
+        holdsVideoAccess = false
+        videoURL = nil
+    }
+
+    /// The stored ride ID, GPX timestamps and video alignment are the
+    /// authoritative pairing. Never ask the user to select those files again.
+    @MainActor private func loadRecordedVideo(_ selection: RecordedVideoTrainingSelection) async {
+        guard !routing else { return }
+        routing = true
+        routeError = false
+        message = "Gespeicherte Videofahrt wird geladen …"
+        defer { routing = false }
+        releaseVideoAccess()
+        realVideoCourse = nil
+        points = []
+        do {
+            guard let gpx = RideArchiveStore.gpxURL(for: selection.entry),
+                  FileManager.default.isReadableFile(atPath: gpx.path) else {
+                throw RideVideoPlaybackControllerError.missingFile
+            }
+            let url = try selection.resolveVideoURL()
+            let access = url.startAccessingSecurityScopedResource()
+            guard access || FileManager.default.isReadableFile(atPath: url.path) else {
+                throw RideVideoPlaybackControllerError.fileAccessDenied
+            }
+            holdsVideoAccess = access
+            videoURL = url
+            if (try? url.resourceValues(forKeys: [.isUbiquitousItemKey]).isUbiquitousItem) == true {
+                try? FileManager.default.startDownloadingUbiquitousItem(at: url)
+            }
+            let asset = AVURLAsset(url: url)
+            let duration = CMTimeGetSeconds(try await asset.load(.duration))
+            guard !(try await asset.loadTracks(withMediaType: .video)).isEmpty else {
+                throw CameraVideoInspectorError.noVideoTrack
+            }
+            let start = selection.entry.startedAt
+            let timeline = try await Task.detached(priority: .utility) {
+                let document = try GPXParser.loadDocument(gpx)
+                return try RideVideoPlaybackTimeline.make(from: document, rideStartedAt: start)
+            }.value
+            try Task.checkCancellation()
+            let course = try RealVideoDistanceCourse(timeline: timeline, scale: selection.scale,
+                offset: selection.offset, duration: duration)
+            stopLocalRoadTasks()
+            resetPanoramaBuffer()
+            points = course.knots.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }
+            routeDistances = course.knots.map(\.meters)
+            realVideoCourse = course
+            originalGuidedPath = points
+            originalProgressIndex = 0
+            index = 0; carry = 0; accumulated = 0; running = false
+            traveledLine = []; lastLineIndex = -1; riderPosition = points.first
+            if points.count > 1 { heading = bearing(points[0], points[1]) }
+            player = AVPlayer(playerItem: AVPlayerItem(asset: asset))
+            fitPreview()
+            message = course.hasGPSGaps ?
+                "Video und GPX verbunden. GPS-Zeitlücken werden näherungsweise interpoliert." :
+                "Video und GPS-Strecke automatisch geladen."
+        } catch {
+            releaseVideoAccess()
+            realVideoCourse = nil; points = []; routeDistances = []; riderPosition = nil
+            routeError = true
+            message = "Videofahrt konnte nicht geladen werden: " + error.localizedDescription
+        }
+    }
+
+    private func prepareRealVideoStart(_ course: RealVideoDistanceCourse) {
+        accumulated = 0; index = 0; carry = 0
+        traveledLine = []; lastLineIndex = -1
+        riderPosition = points.first
+        if points.count > 1 { heading = bearing(points[0], points[1]) }
+        routeError = false
+        lastTick = nil
+        lastVideoSync = .distantPast
+        seekRealVideo(to: course.position(atMeters: 0).videoSeconds)
+    }
+
+    private func seekRealVideo(to seconds: Double) {
+        guard let player, seconds.isFinite, seconds >= 0 else { return }
+        let generation = UUID()
+        videoSeekGeneration = generation
+        videoSeekInFlight = true
+        player.pause()
+        let time = CMTime(seconds: seconds, preferredTimescale: 600)
+        player.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero) { finished in
+            DispatchQueue.main.async {
+                guard videoSeekGeneration == generation else { return }
+                videoSeekInFlight = false
+                lastTick = Date()
+                if !finished {
+                    running = false
+                    routeError = true
+                    message = "Videoposition nicht verfügbar. Fahrt erneut starten."
+                }
+            }
+        }
+    }
+
+    /// The trainer drives distance; a bounded playback rate and occasional
+    /// correction drive the video to the time recorded for that distance.
+    private func advanceRealVideo(course: RealVideoDistanceCourse, now: Date, dt: Double) {
+        guard fullscreen, let player else { return }
+        if player.currentItem?.status == .failed {
+            running = false
+            player.pause()
+            routeError = true
+            message = player.currentItem?.error?.localizedDescription ?? "Video konnte nicht abgespielt werden."
+            return
+        }
+        guard running, speed > 0, !videoSeekInFlight,
+              player.currentItem?.status == .readyToPlay else {
+            if player.rate != 0 { player.pause() }
+            return
+        }
+        if player.timeControlStatus == .waitingToPlayAtSpecifiedRate {
+            // Buffering must not silently move the route marker ahead.
+            return
+        }
+        let distance = min(course.distanceMeters, accumulated + speed / 3.6 * dt)
+        let position = course.position(atMeters: distance)
+        let target = position.videoSeconds
+        accumulated = distance
+        index = position.index
+        carry = max(0, distance - course.knots[index].meters)
+        if index+1 < points.count {
+            let a = points[index], b = points[index+1]
+            let f = position.fraction
+            riderPosition = CLLocationCoordinate2D(latitude: a.latitude+(b.latitude-a.latitude)*f,
+                longitude: a.longitude+(b.longitude-a.longitude)*f)
+            if meterDistance(a,b) > 0.5 { heading = bearing(a,b) }
+        } else { riderPosition = points.last }
+        if index != lastLineIndex {
+            traveledLine = Array(points.prefix(index+1).suffix(250))
+            lastLineIndex = index
+        }
+        if distance >= course.distanceMeters - 0.001 {
+            running = false
+            player.pause()
+            message = "Gefilmtes Streckenende erreicht"
+            return
+        }
+        guard now.timeIntervalSince(lastVideoSync) >= 0.20 || player.rate == 0 else { return }
+        lastVideoSync = now
+        let actual = player.currentTime().seconds
+        if actual.isFinite, abs(target-actual) > 1.0 {
+            seekRealVideo(to: target)
+            return
+        }
+        let rate = RealVideoDistanceCourse.playbackRate(trainerMetersPerSecond: speed / 3.6,
+            referenceMetersPerSecond: position.referenceMetersPerSecond)
+        let error = actual.isFinite ? target-actual : 0
+        let adjusted = min(4, max(0.05, rate + error * 0.25))
+        if abs(Double(player.rate)-adjusted) > 0.025 { player.rate = Float(adjusted) }
+    }
+
     private func loadIndoorRoute(_ url: URL) throws {
         let doc = try RideRouteFileLoader.loadDocument(url)
         stopLocalRoadTasks()
@@ -530,6 +744,13 @@ struct IndoorWorldView: View {
                             VStack(alignment: .leading, spacing: 3) {
                                 speedPauseControl
                                 Text(String(format: "%.2f km", accumulated / 1000))
+                                if mode == .video && videoSeekInFlight {
+                                    Label("Video synchronisiert …", systemImage: "arrow.triangle.2.circlepath")
+                                        .font(.caption2)
+                                }
+                                if mode == .video && (routeError || (!running && accumulated >= (realVideoCourse?.distanceMeters ?? .infinity))) {
+                                    Text(message).font(.caption2).foregroundStyle(routeError ? .orange : .green)
+                                }
                                 if demo { Text("DEMO").font(.caption.bold()).foregroundStyle(.orange) }
                                 else if abs(trainerSpeedFactor - 1) > 0.001 { Text("Virtuelles Tempo").font(.caption.bold()).foregroundStyle(.orange) }
                                 if mode != .video && (visualMode == .automatic || visualMode == .panorama) {
@@ -610,7 +831,14 @@ struct IndoorWorldView: View {
                                         Button { manualUTurn() } label: { Image(systemName: "arrow.uturn.down") }
                                     }
                                 }
-                                if demo { demoControls }
+                                if demo {
+                                    if mode == .video {
+                                        HStack {
+                                            demoKey(.minus, symbol: "minus", label: "Langsamer")
+                                            demoKey(.plus, symbol: "plus", label: "Schneller")
+                                        }
+                                    } else { demoControls }
+                                }
                             }.buttonStyle(RideGlassButtonStyle()).tint(.orange)
                                 .fixedSize(horizontal: true, vertical: false)
                         }
@@ -2447,6 +2675,10 @@ struct IndoorWorldView: View {
     private func advance(now: Date) {
         let dt = min(0.25, max(0, now.timeIntervalSince(lastTick ?? now)))
         lastTick = now
+        if mode == .video, let course = realVideoCourse {
+            advanceRealVideo(course: course, now: now, dt: dt)
+            return
+        }
         if fullscreen, mode != .video, let rider = riderPosition ?? current {
             refreshRoadNetwork(at: rider)
             refreshMinimapRoads(at: rider)
@@ -2531,13 +2763,13 @@ private struct IndoorFullBleedVideo: UIViewRepresentable {
     func makeUIView(context: Context) -> Surface {
         let view = Surface()
         view.backgroundColor = .black
-        view.videoLayer.videoGravity = .resizeAspectFill
+        view.videoLayer.videoGravity = .resizeAspect
         view.videoLayer.player = player
         return view
     }
     func updateUIView(_ uiView: Surface, context: Context) {
         uiView.videoLayer.player = player
-        uiView.videoLayer.videoGravity = .resizeAspectFill
+        uiView.videoLayer.videoGravity = .resizeAspect
     }
 }
 

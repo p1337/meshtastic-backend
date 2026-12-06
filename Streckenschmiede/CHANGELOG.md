@@ -1,5 +1,14 @@
 # BikeXercise – Changelog
 
+## Real Video: eigene aufgezeichnete Fahrten direkt nachfahren
+
+- Real Video öffnet eine nach Fahrt gruppierte Bibliothek eigener GPS-Fahrten mit den zugehörigen gespeicherten Videos. Datum, Fahrtdistanz, Clipanzahl und verfügbare Videodauer. Auswahl lädt die GPX-Strecke und das verknüpfte Video automatisch; manueller Dateiimport bleibt ein separater Ausweichweg.
+- Vorhandene iPhone-MP4-Aufnahmen werden zusätzlich im nach Fahrt-ID organisierten lokalen Videoordner anhand der beim Abschluss geschriebenen JSON-Zeitanker erkannt. Fehlende Videoverknüpfungen werden damit in der Bibliothek wieder zugänglich, ohne eine falsche Zuordnung anhand von Dateinamen oder Datum zu raten. Kamera-SD-Originale erfordern weiterhin eine verfügbare Datei und einmaligen Kamera-Sync.
+- Bei Teilaufnahmen nur GPS-Zeitbereich mit tatsächlicher Videoabdeckung trainieren. Mehrere Clips werden als getrennte nachfahrbare Abschnitte angezeigt; keine erfundene Videofortsetzung über fehlende Aufnahmen. Zeitabgleich übernimmt gespeicherte Skalierung und Offset einschließlich manueller Korrektur.
+- Trainer-/Demogeschwindigkeit steuert die zurückgelegte Distanz; Videotempo folgt der ursprünglichen lokalen Fahrtgeschwindigkeit, Positionskorrekturen erfolgen über den Zeitanker. Im Stand pausiert das Video. Lange GPS-Zeitlücken werden explizit als näherungsweise gekennzeichnet. Keine zusätzliche Widerstandssteuerung in diesem Schritt. Bild proportional ohne Beschnitt.
+- Automatischer Bibliotheks-Refresh bei gesicherten Clips. Selbsttest der Distanz-/Video-Zuordnung läuft bei jedem iOS-Build. Reale Wiedergabe mit D100 sowie ältere lokale Aufnahmen auf dem iPhone müssen geprüft werden.
+
+
 ## Actioncam: Ziehen, Andocken und vergrößerte Datenfelder
 
 - Kameraminiatur, angedocktes Bild und frei platzierte Vorschau lassen sich innerhalb des bestehenden Outdoor-Cockpits per Ziehgeste zwischen der oberen Docking-Zone, den Datenfeldern und dem Kartenbereich bewegen. Ein verschiebbarer Platzierungsindikator und markierte Schnappzonen geben Rückmeldung vor dem Loslassen. Kein separates Vollbildfenster.

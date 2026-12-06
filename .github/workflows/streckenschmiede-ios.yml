@@ -234,8 +234,7 @@ jobs:
         run: |
           xcrun swiftc Streckenschmiede/Sources/RideVideoLink.swift Streckenschmiede/Tests/RideVideoLinkSelfTest.swift -o "$RUNNER_TEMP/ride-video-link-tests"
           "$RUNNER_TEMP/ride-video-link-tests"
-      - name: Test time-coupled ride video playback
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_validation }}
+      - name: Test time-coupled and distance-driven ride video playback
         run: |
           xcrun swiftc Streckenschmiede/Sources/GPXCodec.swift Streckenschmiede/Sources/RideVideoPlaybackCore.swift Streckenschmiede/Tests/RideVideoPlaybackCoreSelfTest.swift -o "$RUNNER_TEMP/ride-video-playback-tests"
           "$RUNNER_TEMP/ride-video-playback-tests"

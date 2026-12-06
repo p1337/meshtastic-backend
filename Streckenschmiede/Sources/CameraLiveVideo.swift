@@ -829,6 +829,7 @@ final class CameraLiveModel: ObservableObject {
                 } catch { notices.append("Ordnerkopie fehlgeschlagen; lokale Datei erhalten") }
             }
             self.phoneRecording = .idle
+            NotificationCenter.default.post(name: .bikeXerciseVideoSaved, object: nil)
             self.recordingStatus = ([reason, "MP4 gespeichert"] + notices).joined(separator: " · ")
             self.endBackgroundTask()
             self.syncRideRecording()

@@ -343,3 +343,118 @@ struct RideVideoPlaybackTimeline: Equatable {
         return value
     }
 }
+
+
+/// A distance-driven indoor course for the part of a ride actually covered by
+/// a saved video. Alignment is rideSeconds = videoSeconds * scale + offset.
+/// Missing footage is never fabricated. Long GPS sampling gaps are marked
+/// explicitly as approximate rather than implying frame-accurate telemetry.
+struct RealVideoDistanceCourse {
+    struct Knot: Equatable {
+        let latitude: Double
+        let longitude: Double
+        let videoSeconds: Double
+        let meters: Double
+    }
+    struct Position {
+        let index: Int
+        let fraction: Double
+        let videoSeconds: Double
+        let referenceMetersPerSecond: Double
+    }
+    let knots: [Knot]
+    let hasGPSGaps: Bool
+    var distanceMeters: Double { knots.last?.meters ?? 0 }
+    var startVideoSeconds: Double { knots.first?.videoSeconds ?? 0 }
+    var endVideoSeconds: Double { knots.last?.videoSeconds ?? 0 }
+
+    init(timeline: RideVideoPlaybackTimeline, scale: Double, offset: Double, duration: Double) throws {
+        guard scale.isFinite, scale > 0, offset.isFinite, duration.isFinite, duration > 0,
+              let first = timeline.points.first, let last = timeline.points.last else {
+            throw RideVideoPlaybackTimelineError.invalidAlignment
+        }
+        let start = max(first.rideElapsedSeconds, offset)
+        let end = min(last.rideElapsedSeconds, offset + scale * duration)
+        guard start.isFinite, end.isFinite, end > start else {
+            throw RideVideoPlaybackTimelineError.insufficientTimedPoints
+        }
+        var source: [(latitude: Double, longitude: Double, time: Double)] = []
+        func addBoundary(_ time: Double) {
+            let videoTime = min(duration, max(0, (time-offset)/scale))
+            if let position = try? timeline.position(videoPTSSeconds: videoTime, scale: scale, offsetSeconds: offset),
+               let sample = position.sample {
+                source.append((sample.latitude, sample.longitude, time))
+            }
+        }
+        // Only interpolate boundaries when the existing GPS timeline permits
+        // it. Otherwise start/end at the next actual recorded GPS point.
+        addBoundary(start)
+        for point in timeline.points where point.rideElapsedSeconds >= start && point.rideElapsedSeconds <= end {
+            if let previous = source.last, point.rideElapsedSeconds <= previous.time + 0.000001 { continue }
+            source.append((point.latitude, point.longitude, point.rideElapsedSeconds))
+        }
+        if let previous = source.last, end > previous.time + 0.000001 { addBoundary(end) }
+        guard source.count >= 2 else { throw RideVideoPlaybackTimelineError.insufficientTimedPoints }
+        var built: [Knot] = []
+        var distance = 0.0
+        var gaps = false
+        for i in source.indices {
+            let p = source[i]
+            if i > 0 {
+                let previous = source[i-1]
+                let segment = Self.distance(lat1: previous.latitude, lon1: previous.longitude,
+                                            lat2: p.latitude, lon2: p.longitude)
+                // Suppress sub-meter stationary noise; duplicate distances
+                // let the video clock skip standing time during a workout.
+                if segment >= 0.5 { distance += segment }
+                if p.time - previous.time > timeline.maximumInterpolationGapSeconds && segment > 5 {
+                    gaps = true
+                }
+            }
+            built.append(Knot(latitude: p.latitude, longitude: p.longitude,
+                              videoSeconds: min(duration, max(0, (p.time-offset)/scale)), meters: distance))
+        }
+        guard distance >= 1, built.count >= 2 else {
+            throw RideVideoPlaybackTimelineError.insufficientTimedPoints
+        }
+        knots = built
+        hasGPSGaps = gaps
+    }
+
+    /// Find a local reference velocity in meters per original-video second.
+    /// Equal-distance pause knots are skipped; faster pedaling advances the
+    /// same recorded road further, not an unrelated fixed 20 km/h clock.
+    func position(atMeters requested: Double) -> Position {
+        let meters = requested.isFinite ? min(distanceMeters, max(0, requested)) : 0
+        var lo = 0, hi = knots.count
+        while lo < hi {
+            let mid = lo + (hi-lo)/2
+            if knots[mid].meters <= meters { lo = mid + 1 } else { hi = mid }
+        }
+        guard lo < knots.count else {
+            let last = knots.count-1
+            return Position(index: last, fraction: 0, videoSeconds: endVideoSeconds, referenceMetersPerSecond: 0)
+        }
+        let left = max(0, lo-1)
+        let a = knots[left], b = knots[lo]
+        let span = b.meters-a.meters
+        let fraction = span > 0 ? min(1, max(0, (meters-a.meters)/span)) : 0
+        let seconds = b.videoSeconds-a.videoSeconds
+        return Position(index: left, fraction: fraction,
+                        videoSeconds: a.videoSeconds + seconds*fraction,
+                        referenceMetersPerSecond: seconds > 0 ? span/seconds : 0)
+    }
+
+    static func playbackRate(trainerMetersPerSecond: Double, referenceMetersPerSecond: Double) -> Double {
+        guard trainerMetersPerSecond.isFinite, trainerMetersPerSecond > 0,
+              referenceMetersPerSecond.isFinite, referenceMetersPerSecond > 0 else { return 0 }
+        return min(4, max(0.05, trainerMetersPerSecond/referenceMetersPerSecond))
+    }
+
+    private static func distance(lat1: Double, lon1: Double, lat2: Double, lon2: Double) -> Double {
+        let rad = Double.pi/180
+        let dlat = (lat2-lat1)*rad, dlon = (lon2-lon1)*rad
+        let a = sin(dlat/2)*sin(dlat/2) + cos(lat1*rad)*cos(lat2*rad)*sin(dlon/2)*sin(dlon/2)
+        return 6_371_000*2*asin(sqrt(min(1,max(0,a))))
+    }
+}

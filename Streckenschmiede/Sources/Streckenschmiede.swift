@@ -1113,7 +1113,7 @@ struct MainView: View {
                 NavigationLink { IndoorWorldView(mode: .free, sensors: sensors) } label: {
                     Label("Freie Welt", systemImage: "globe.europe.africa")
                 }
-                NavigationLink { IndoorWorldView(mode: .video, sensors: sensors) } label: {
+                NavigationLink { RealVideoLibraryView(ride: ride, sensors: sensors) } label: {
                     Label("Real Video", systemImage: "video.fill")
                 }
                 Text("Experimentelle Fahrmodi – Bluetooth und Wiedergabe noch nicht am D100 getestet.")
