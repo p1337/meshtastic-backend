@@ -1,5 +1,9 @@
 # BikeXercise – Changelog
 
+## Lautloser App-Start
+
+- Synthetische Startbegrüßung einschließlich ihrer Sprachhaptik und zugehörigen Einstellungsoption vollständig entfernt. X-Logo weiterhin 300 ms im SwiftUI-Startfenster. Eine eigene, professionell aufgenommene Tonspur kann später ergänzt werden. Navigationsansagen und normale Bedienhaptik bleiben unverändert.
+
 ## Actioncam: lokales Livebild und Aufnahme (erste Hardware-Testversion)
 
 - Neues wählbares Outdoor-Cockpitfeld Kamera/Livebild, bei fehlendem Signal mit Verbindungsaufforderung, Antippen öffnet die große Vorschau und Einstellungen; langes Drücken ändert die Feldbelegung.

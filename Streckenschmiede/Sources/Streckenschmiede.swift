@@ -9,9 +9,6 @@ import UIKit
 @main
 @MainActor
 struct StreckenschmiedeApp: App {
-    @Environment(\.scenePhase) private var scenePhase
-    @AppStorage("bikeXerciseWelcomeEnabled") private var welcomeEnabled = true
-    @StateObject private var welcome = BikeXerciseWelcome()
     @State private var showsLaunchMark = true
 
     var body: some Scene {
@@ -35,14 +32,9 @@ struct StreckenschmiedeApp: App {
                     }
                 }
                 .task {
-                    if scenePhase == .active { welcome.playOnce(enabled: welcomeEnabled) }
                     guard showsLaunchMark else { return }
                     try? await Task.sleep(nanoseconds: 300_000_000)
                     showsLaunchMark = false
-                }
-                .onChange(of: scenePhase) { _, phase in
-                    if phase == .active { welcome.playOnce(enabled: welcomeEnabled) }
-                    else if phase == .background { welcome.stop() }
                 }
         }
     }
@@ -2639,7 +2631,6 @@ private func formatDuration(_ seconds: Int) -> String {
 }
 
 struct SettingsView: View {
-    @AppStorage("bikeXerciseWelcomeEnabled") private var welcomeGreetingEnabled = true
     @ObservedObject var ride: RideTracker
     @ObservedObject var bikeProfiles: BikeProfileManager
     @ObservedObject var sensors: SensorHub
@@ -3163,7 +3154,6 @@ struct SettingsView: View {
                     Label("Ausführliches Changelog", systemImage: "list.bullet.rectangle")
                 }
                 LabeledContent("Version", value: appVersionDisplay)
-                Toggle("Startbegrüßung mit Haptik", isOn: $welcomeGreetingEnabled)
             }
         }
         .navigationTitle("Über BikeXercise")
