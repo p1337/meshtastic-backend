@@ -54,7 +54,19 @@ final class OsmoDirectWiFi: ObservableObject {
     }
 
     private func handle(_ f: OsmoDumlFrame) {
-        guard f.receiver == 2, f.set == 7 else { return }
+        guard f.receiver == 2 else { return }
+        if f.set != 7 {
+            if f.flags & 0xc0 == 0x40 {
+                let payload: [UInt8]
+                if f.set == 0 && f.id == 0x81 {
+                    payload = [0,65,80,80] + Array(repeating: 0, count: 37) +
+                        [2] + Array(repeating: 0, count: 8) + [2,8] + Array(repeating: 0, count: 10)
+                } else { payload = f.payload }
+                sendBytes?(OsmoDumlFrame(sender: 2, receiver: f.sender, sequence: f.sequence,
+                           flags: 0xc0, set: f.set, id: f.id, payload: payload).encode())
+            }
+            return
+        }
         if f.id == 0x46, f.flags & 0x80 == 0, phase == .approval || phase == .pairing {
             let ack = OsmoDumlFrame(sender: 2, receiver: f.sender, sequence: f.sequence,
                                     flags: 0xc0, set: 7, id: 0x46, payload: [0])
@@ -152,7 +164,21 @@ final class OsmoDirectWiFi: ObservableObject {
             switch state {
             case .ready:
                 guard self.phase == .checking else { return }
-                self.transition(.connected, "Kamera-WLAN erreicht – Direkt-Livebild noch nicht verfügbar")
+                guard let a = OsmoDumlFrame.pack(self.identity), let b = OsmoDumlFrame.pack("osmo") else {
+                    self.fail("WLAN-Sitzung konnte nicht vorbereitet werden"); return
+                }
+                let poke = OsmoDumlFrame(sender: 2, receiver: 7, sequence: 0xa000,
+                                         flags: 0x40, set: 7, id: 0x45, payload: a+b).encode()
+                self.probe?.send(content: poke, completion: .contentProcessed { [weak self] error in
+                    guard let self, self.token == attempt, self.phase == .checking else { return }
+                    if error != nil { self.fail("Kamera-WLAN-Sitzung konnte nicht geöffnet werden"); return }
+                    self.later(0.4) { [weak self] in
+                        guard let self, self.phase == .checking else { return }
+                        self.probe?.stateUpdateHandler = nil
+                        self.probe?.cancel(); self.probe = nil
+                        self.transition(.connected, "Kamera-WLAN erreicht – Livebild wird gestartet …")
+                    }
+                })
             case .failed:
                 self.fail("Kamera über WLAN nicht erreichbar")
             default: break
