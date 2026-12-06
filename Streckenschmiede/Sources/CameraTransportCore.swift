@@ -287,9 +287,14 @@ struct OsmoControlFrame {
     }
     static func pairingPayload(controller: UInt32, identity: [UInt8], verify: Bool, code: UInt16) -> [UInt8] {
         let mac = Array(identity.prefix(6))
-        return [UInt8].cameraLE32(controller) + [UInt8(mac.count)] + mac +
-            Array(repeating: 0, count: 16-mac.count) + [0,0,0,0,0,verify ? 1 : 0] +
-            [UInt8].cameraLE16(code) + [0,0,0,0]
+        var payload: [UInt8] = [UInt8].cameraLE32(controller)
+        payload.append(UInt8(mac.count))
+        payload.append(contentsOf: mac)
+        payload.append(contentsOf: Array(repeating: UInt8(0), count: 16 - mac.count))
+        payload.append(contentsOf: [0, 0, 0, 0, 0, verify ? 1 : 0])
+        payload.append(contentsOf: [UInt8].cameraLE16(code))
+        payload.append(contentsOf: [0, 0, 0, 0])
+        return payload
     }
     static func recordingPayload(device: UInt32, start: Bool) -> [UInt8] {
         [UInt8].cameraLE32(device) + [start ? 0 : 1,0,0,0,0]
