@@ -331,3 +331,90 @@ struct CameraConnectionCapabilities: Equatable {
 
     var connected: Bool { live || bluetooth }
 }
+
+
+/// DJI Mimo-style DUML (0x55) is a different wire protocol from the public
+/// Osmo R SDK (0xaa). Never encode Wi-Fi commands as R SDK messages.
+/// Reference: https://github.com/KonradIT/osmosis/blob/main/docs/01-protocol-map.md
+struct OsmoDumlFrame: Equatable {
+    let sender: UInt8
+    let receiver: UInt8
+    let sequence: UInt16
+    let flags: UInt8
+    let set: UInt8
+    let id: UInt8
+    let payload: [UInt8]
+
+    static func crc8(_ bytes: [UInt8]) -> UInt8 {
+        var crc: UInt8 = 0x77
+        for byte in bytes {
+            crc ^= byte
+            for _ in 0..<8 { crc = (crc & 1) != 0 ? (crc >> 1) ^ 0x8c : crc >> 1 }
+        }
+        return crc
+    }
+
+    static func crc16(_ bytes: [UInt8]) -> UInt16 {
+        var crc: UInt16 = 0x3692
+        for byte in bytes {
+            crc ^= UInt16(byte)
+            for _ in 0..<8 { crc = (crc & 1) != 0 ? (crc >> 1) ^ 0x8408 : crc >> 1 }
+        }
+        return crc
+    }
+
+    func encode() -> Data {
+        let n = 13 + payload.count
+        guard n <= 1023 else { return Data() }
+        var b: [UInt8] = [0x55, UInt8(n & 255), UInt8(n >> 8) | 4]
+        b.append(Self.crc8(b))
+        b += [sender, receiver] + [UInt8].cameraLE16(sequence) + [flags,set,id] + payload
+        b += [UInt8].cameraLE16(Self.crc16(b))
+        return Data(b)
+    }
+
+    static func decode(_ b: [UInt8]) -> Self? {
+        guard b.count >= 13, b[0] == 0x55,
+              Int(b[1]) + (Int(b[2] & 3) << 8) == b.count,
+              b[2] >> 2 == 1, crc8(Array(b.prefix(3))) == b[3],
+              crc16(Array(b.dropLast(2))) == b.cameraLE16(b.count-2) else { return nil }
+        return Self(sender:b[4], receiver:b[5], sequence:b.cameraLE16(6),
+                    flags:b[8], set:b[9], id:b[10], payload:Array(b[11..<b.count-2]))
+    }
+
+    static func pack(_ text: String) -> [UInt8]? {
+        let b = Array(text.utf8)
+        guard b.count <= 255 else { return nil }
+        return [UInt8(b.count)] + b
+    }
+
+    static func unpackReply(_ b: [UInt8]) -> String? {
+        guard b.count >= 2, b[0] == 0, Int(b[1]) == b.count - 2 else { return nil }
+        return String(bytes: b.dropFirst(2), encoding: .utf8)
+    }
+}
+
+struct OsmoDumlDecoder {
+    private var bytes: [UInt8] = []
+    mutating func receive(_ data: Data) -> [OsmoDumlFrame] {
+        if bytes.count + data.count > 8192 { bytes.removeAll() }
+        bytes.append(contentsOf: data)
+        var frames: [OsmoDumlFrame] = []
+        while let start = bytes.firstIndex(of: 0x55) {
+            if start > 0 { bytes.removeFirst(start) }
+            guard bytes.count >= 4 else { return frames }
+            let n = Int(bytes[1]) + (Int(bytes[2] & 3) << 8)
+            guard n >= 13, bytes[2] >> 2 == 1,
+                  OsmoDumlFrame.crc8(Array(bytes.prefix(3))) == bytes[3] else {
+                bytes.removeFirst(); continue
+            }
+            guard bytes.count >= n else { return frames }
+            if let frame = OsmoDumlFrame.decode(Array(bytes.prefix(n))) {
+                frames.append(frame)
+                bytes.removeFirst(n)
+            } else { bytes.removeFirst() }
+        }
+        bytes.removeAll()
+        return frames
+    }
+}
