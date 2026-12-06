@@ -223,6 +223,8 @@ final class CameraLiveModel: ObservableObject {
     let frames = PassthroughSubject<CameraVideoFrame, Never>()
     let resetPreview = PassthroughSubject<Void, Never>()
     private var server: CameraRTMPServer?
+    private var directServer: OsmoDatalinkVideo?
+    private var wifiSubscription: AnyCancellable?
     private var serverToken = UUID()
     private var publishKey = ""
     private var decoder = CameraH264Stream()
@@ -278,6 +280,15 @@ final class CameraLiveModel: ObservableObject {
             // @Published emits before the new value is stored.
             DispatchQueue.main.async { self?.remoteRecordingChanged(value) }
         }
+        wifiSubscription = remote.directWiFi.$phase.removeDuplicates().sink { [weak self] phase in
+            DispatchQueue.main.async {
+                guard let self, self.remote.directWiFi.phase == phase else { return }
+                if phase == .connected { self.startDirectPreview() }
+                else if self.directServer != nil && (phase == .idle || phase == .failed) {
+                    self.stopReceiver()
+                }
+            }
+        }
     }
 
     var hasPhoneRecording: Bool { phoneRecording == .armed || phoneRecording == .writing }
@@ -290,6 +301,8 @@ final class CameraLiveModel: ObservableObject {
     func attachRide(_ ride: RideTracker) { self.ride = ride }
 
     func startReceiver() {
+        if directServer != nil { stopReceiver() }
+        if remote.directWiFi.phase != .idle { remote.directWiFi.cancel() }
         guard server == nil else { refreshAddresses(); return }
         serverToken = UUID()
         let token = serverToken
@@ -311,6 +324,35 @@ final class CameraLiveModel: ObservableObject {
         }
     }
 
+    private func startDirectPreview() {
+        guard server == nil, directServer == nil, !hasPhoneRecording else { return }
+        serverToken = UUID()
+        let token = serverToken
+        starting = true
+        streamStatus = "Direktes Kamerabild wird aufgebaut …"
+        let receiver = OsmoDatalinkVideo { [weak self] event in
+            DispatchQueue.main.async {
+                guard let self, self.serverToken == token else { return }
+                switch event {
+                case .failure(let message):
+                    self.stopReceiver()
+                    self.streamStatus = message
+                    self.remote.directWiFi.fail(message)
+                case .publishing:
+                    self.starting = false
+                    self.handle(event)
+                default: self.handle(event)
+                }
+            }
+        }
+        directServer = receiver
+        receiver.start()
+        watchdog?.invalidate()
+        watchdog = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            self?.checkSignal()
+        }
+    }
+
     func refreshAddresses() {
         let addresses = publishKey.isEmpty ? [] : CameraRTMPServer.localAddresses().map {
             "rtmp://\($0):\(CameraRTMPServer.port)/live/\(publishKey)"
@@ -322,6 +364,9 @@ final class CameraLiveModel: ObservableObject {
         stopPhoneRecording(reason: "WLAN-Empfänger beendet")
         serverToken = UUID()
         server?.stop(); server = nil
+        let hadDirect = directServer != nil
+        directServer?.stop(); directServer = nil
+        if hadDirect { remote.directWiFi.cancel() }
         watchdog?.invalidate(); watchdog = nil
         starting = false; listening = false; streamReceived = false
         isLive = false; lastVideoAt = nil; resolution = nil
