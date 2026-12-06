@@ -98,6 +98,40 @@ enum SensorParsingSelfTest {
         } catch SensorParseError.truncated {
             // Expected.
         }
+        for service in ["180D", "1816", "1818", "1826", "181A", "0000180d-0000-1000-8000-00805f9b34fb"] {
+            sensorExpect(BikeSensorDiscoveryPolicy.shouldDisplay(services: [service], name: nil,
+                known: false, click: false, manualScan: false, connectable: true),
+                "manufacturer-independent sensor must be discoverable: \(service)")
+        }
+        sensorExpect(!BikeSensorDiscoveryPolicy.shouldDisplay(services: ["180F", "180A"], name: "Headphones",
+            known: false, click: false, manualScan: true, connectable: true),
+            "battery and device info alone do not identify a bike sensor")
+        sensorExpect(BikeSensorDiscoveryPolicy.shouldDisplay(services: [], name: "Wahoo RPM",
+            known: false, click: false, manualScan: true, connectable: true),
+            "manual scan finds named sensors without advertised service IDs")
+        sensorExpect(!BikeSensorDiscoveryPolicy.shouldDisplay(services: [], name: "Wahoo RPM",
+            known: false, click: false, manualScan: false, connectable: true),
+            "manual fallback is not used for automatic reconnection")
+        let start = Date(timeIntervalSinceReferenceDate: 100)
+        let first = RevolutionMeasurement(wheelRevolutions: 100, wheelEventTime: 65_000,
+                                          crankRevolutions: 65_535, crankEventTime: 65_000)
+        let nextCSC = RevolutionMeasurement(wheelRevolutions: 101, wheelEventTime: 488,
+                                            crankRevolutions: 0, crankEventTime: 488)
+        let nextCP = RevolutionMeasurement(wheelRevolutions: 101, wheelEventTime: 1_512,
+                                           crankRevolutions: 0, crankEventTime: 488)
+        var cscTracker = BikeRevolutionTracker(), cpTracker = BikeRevolutionTracker()
+        let baseline = cscTracker.update(first, profile: .csc, circumference: 2.1, at: start)
+        sensorExpect(baseline.speedKmh == nil && baseline.cadenceRpm == nil, "initial packet establishes baseline")
+        _ = cpTracker.update(first, profile: .cyclingPower, circumference: 2.1, at: start)
+        let cscValues = cscTracker.update(nextCSC, profile: .csc, circumference: 2.1, at: start.addingTimeInterval(1))
+        let cpValues = cpTracker.update(nextCP, profile: .cyclingPower, circumference: 2.1, at: start.addingTimeInterval(1))
+        sensorExpect(abs((cscValues.speedKmh ?? -1) - 7.56) < 0.0001 &&
+                     abs((cpValues.speedKmh ?? -1) - 7.56) < 0.0001,
+                     "CSC and Cycling Power must use their respective wheel clocks with rollover")
+        sensorExpect(cscValues.cadenceRpm == 60 && cpValues.cadenceRpm == 60,
+                     "crank clocks use 1024 Hz and support counter rollover")
+        let stopped = cscTracker.update(nextCSC, profile: .csc, circumference: 2.1, at: start.addingTimeInterval(7))
+        sensorExpect(stopped.speedKmh == 0 && stopped.cadenceRpm == 0, "stationary counters report zero")
         print("Sensor parser self-test passed")
     }
 }

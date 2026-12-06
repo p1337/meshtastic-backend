@@ -153,7 +153,7 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
     }
     private func isTrainer(_ id: UUID) -> Bool {
         guard let record = records[id] else { return false }
-        return record.name.localizedCaseInsensitiveContains("vanrysel") || record.name.localizedCaseInsensitiveContains("van rysel") || record.services.contains("FTMS")
+        return record.services.contains("FTMS")
     }
     private func removeClickClassification(_ id: UUID) {
         cancelClickDeadline(id)
@@ -166,11 +166,12 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
     private func retrySensor(_ peripheral: CBPeripheral) {
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self, weak peripheral] in
             guard let self, let peripheral, self.desiredConnections.contains(peripheral.identifier),
+                  self.foregroundActive, !self.manuallyExcluded.contains(peripheral.identifier),
                   self.manager.state == .poweredOn, peripheral.state == .disconnected else { return }
             self.manager.connect(peripheral)
         }
     }
-    private var revolutionStates: [UUID: RevolutionState] = [:]
+    private var revolutionStates: [UUID: [BikeRevolutionProfile: BikeRevolutionTracker]] = [:]
     private var heartRateSource: UUID?
     private var cadenceSource: UUID?
     private var powerSource: UUID?
@@ -250,7 +251,7 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
             case .heartRate: return device.services.contains("Puls") || device.services.contains("FTMS")
             case .cadence: return device.services.contains("Tempo/Kadenz") || device.services.contains("Leistung") || device.services.contains("FTMS")
             case .power, .pedalBalance: return device.services.contains("Leistung") || device.services.contains("FTMS")
-            case .speed: return device.services.contains("Tempo/Kadenz") || device.services.contains("FTMS")
+            case .speed: return device.services.contains("Tempo/Kadenz") || device.services.contains("Leistung") || device.services.contains("FTMS")
             case .temperature: return device.services.contains("Umgebung")
             case .battery: return device.services.contains("Batterie")
             case .totalEnergy: return device.services.contains("FTMS")
@@ -375,7 +376,7 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
         manualScanActive = true
         if manager.isScanning { manager.stopScan() }
         manager.scanForPeripherals(
-            withServices: Self.supportedServices + Self.clickServices,
+            withServices: nil,
             options: [CBCentralManagerScanOptionAllowDuplicatesKey: false]
         )
         status = "Suche nach Fahrradsensoren"
@@ -471,11 +472,18 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
         rssi RSSI: NSNumber
     ) {
         let advertisedName = advertisementData[CBAdvertisementDataLocalNameKey] as? String
-        let serviceUUIDs = advertisementData[CBAdvertisementDataServiceUUIDsKey] as? [CBUUID] ?? []
-        let name = peripheral.name ?? advertisedName
-        let trainer = serviceUUIDs.contains(CBUUID(string: "1826")) || name?.localizedCaseInsensitiveContains("vanrysel") == true || name?.localizedCaseInsensitiveContains("van rysel") == true
+        let advertisedServices = advertisementData[CBAdvertisementDataServiceUUIDsKey] as? [CBUUID] ?? []
+        let overflowServices = advertisementData[CBAdvertisementDataOverflowServiceUUIDsKey] as? [CBUUID] ?? []
+        let serviceData = advertisementData[CBAdvertisementDataServiceDataKey] as? [CBUUID: Data] ?? [:]
+        let serviceUUIDs = Array(Set(advertisedServices + overflowServices + Array(serviceData.keys)))
+        let name = advertisedName ?? peripheral.name
+        let trainer = serviceUUIDs.contains(CBUUID(string: "1826"))
         let click = serviceUUIDs.contains { Self.clickServices.contains($0) } || isClickName(name)
-        guard trainer || click || rememberedIDs.contains(peripheral.identifier) else { return }
+        let connectable = (advertisementData[CBAdvertisementDataIsConnectable] as? NSNumber)?.boolValue ?? true
+        guard BikeSensorDiscoveryPolicy.shouldDisplay(
+            services: serviceUUIDs.map(\.uuidString), name: name,
+            known: rememberedIDs.contains(peripheral.identifier), click: click,
+            manualScan: manualScanActive, connectable: connectable) else { return }
         ensureRecord(for: peripheral, name: name, rssi: RSSI.intValue)
         if !serviceUUIDs.isEmpty {
             addServiceNames(serviceUUIDs, to: peripheral.identifier)
@@ -501,7 +509,7 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
         nextAutoAttempt.removeValue(forKey: peripheral.identifier)
         clickReconnectTasks.removeValue(forKey: peripheral.identifier)?.cancel()
         updateConnectionState(for: peripheral)
-        remember(peripheral.identifier)
+        revolutionStates.removeValue(forKey: peripheral.identifier)
         if isTrainer(peripheral.identifier) { removeClickClassification(peripheral.identifier) }
         publishDevices()
         status = "\(displayName(for: peripheral)) verbunden"
@@ -543,7 +551,17 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
         error: Error?
     ) {
         updateConnectionState(for: peripheral)
-        clearLiveValues(from: peripheral.identifier)
+        let id = peripheral.identifier
+        revolutionStates.removeValue(forKey: id)
+        records[id]?.heartRateBpm = nil
+        records[id]?.cadenceRpm = nil
+        records[id]?.powerWatts = nil
+        records[id]?.pedalBalancePercent = nil
+        records[id]?.speedKmh = nil
+        records[id]?.temperatureCelsius = nil
+        records[id]?.totalEnergyKcal = nil
+        for metric in SensorMetricKind.allCases { metricUpdateTimes[metric]?.removeValue(forKey: id) }
+        clearLiveValues(from: id)
         clearTrainerSelection(deviceID: peripheral.identifier)
         records[peripheral.identifier]?.canControlFTMS = false
         ftmsControlPoints.removeValue(forKey: peripheral.identifier)
@@ -586,6 +604,16 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
         let services = peripheral.services ?? []
         addServiceNames(services.map(\.uuid), to: peripheral.identifier)
         let discoveredClickService = services.contains { Self.clickServices.contains($0.uuid) }
+        let hasSensorService = BikeSensorDiscoveryPolicy.hasMeasurementService(services.map { $0.uuid.uuidString })
+        // Validate GATT services before persisting a newly chosen device.
+        if !hasSensorService && !discoveredClickService && !rememberedIDs.contains(peripheral.identifier) {
+            desiredConnections.remove(peripheral.identifier)
+            status = "\(displayName(for: peripheral)): kein unterstützter Fahrradsensor"
+            manager.cancelPeripheralConnection(peripheral)
+            publishDevices()
+            return
+        }
+        if hasSensorService || discoveredClickService { remember(peripheral.identifier) }
         let wasKnownClick = records[peripheral.identifier]?.isClick == true
         if services.contains(where: { $0.uuid == CBUUID(string: "1826") }) || isTrainer(peripheral.identifier) {
             removeClickClassification(peripheral.identifier)
@@ -707,7 +735,7 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
             case "2A5B":
                 updateRevolutions(
                     try BikeSensorParser.cyclingSpeedAndCadence(data),
-                    deviceID: id,
+                    profile: .csc, deviceID: id,
                     receivedAt: receivedAt
                 )
             case "2A63":
@@ -727,7 +755,7 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
                         crankRevolutions: measurement.crankRevolutions,
                         crankEventTime: measurement.crankEventTime
                     ),
-                    deviceID: id,
+                    profile: .cyclingPower, deviceID: id,
                     receivedAt: receivedAt
                 )
             case "2AD2":
@@ -1233,47 +1261,24 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
 
     private func updateRevolutions(
         _ measurement: RevolutionMeasurement,
+        profile: BikeRevolutionProfile,
         deviceID: UUID,
         receivedAt: Date
     ) {
-        var state = revolutionStates[deviceID] ?? RevolutionState()
-        if let revolutions = measurement.wheelRevolutions,
-           let eventTime = measurement.wheelEventTime,
-           let previousRevolutions = state.wheelRevolutions,
-           let previousEventTime = state.wheelEventTime,
-           revolutions >= previousRevolutions {
-            let revolutionDelta = revolutions - previousRevolutions
-            let tickDelta = eventTime &- previousEventTime
-            if tickDelta > 0 {
-                let seconds = Double(tickDelta) / 1_024
-                let value = Double(revolutionDelta) * wheelCircumferenceMeters / seconds * 3.6
-                if value.isFinite, value >= 0, value <= 126 {
-                    records[deviceID]?.speedKmh = value
-                    markUpdated(.speed, deviceID: deviceID, at: receivedAt)
-                    recalculate(.speed)
-                }
-            }
+        var tracker = revolutionStates[deviceID]?[profile] ?? BikeRevolutionTracker()
+        let values = tracker.update(measurement, profile: profile,
+                                    circumference: wheelCircumferenceMeters, at: receivedAt)
+        revolutionStates[deviceID, default: [:]][profile] = tracker
+        if let speed = values.speedKmh {
+            records[deviceID]?.speedKmh = speed
+            markUpdated(.speed, deviceID: deviceID, at: receivedAt)
+            recalculate(.speed)
         }
-        if let revolutions = measurement.crankRevolutions,
-           let eventTime = measurement.crankEventTime,
-           let previousRevolutions = state.crankRevolutions,
-           let previousEventTime = state.crankEventTime {
-            let revolutionDelta = revolutions &- previousRevolutions
-            let tickDelta = eventTime &- previousEventTime
-            if tickDelta > 0 {
-                let value = Double(revolutionDelta) * 60 * 1_024 / Double(tickDelta)
-                if value.isFinite, value >= 0, value <= 300 {
-                    records[deviceID]?.cadenceRpm = value
-                    markUpdated(.cadence, deviceID: deviceID, at: receivedAt)
-                    recalculate(.cadence)
-                }
-            }
+        if let cadence = values.cadenceRpm {
+            records[deviceID]?.cadenceRpm = cadence
+            markUpdated(.cadence, deviceID: deviceID, at: receivedAt)
+            recalculate(.cadence)
         }
-        state.wheelRevolutions = measurement.wheelRevolutions ?? state.wheelRevolutions
-        state.wheelEventTime = measurement.wheelEventTime ?? state.wheelEventTime
-        state.crankRevolutions = measurement.crankRevolutions ?? state.crankRevolutions
-        state.crankEventTime = measurement.crankEventTime ?? state.crankEventTime
-        revolutionStates[deviceID] = state
     }
 
     private func ensureRecord(for peripheral: CBPeripheral, name: String?, rssi: Int) {
@@ -1465,9 +1470,3 @@ final class SensorHub: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
     }
 }
 
-private struct RevolutionState {
-    var wheelRevolutions: UInt32?
-    var wheelEventTime: UInt16?
-    var crankRevolutions: UInt16?
-    var crankEventTime: UInt16?
-}

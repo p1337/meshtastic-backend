@@ -194,7 +194,6 @@ jobs:
           xcrun swiftc Streckenschmiede/Sources/NavigationCore.swift Streckenschmiede/Sources/MapMarkerStore.swift Streckenschmiede/Tests/MapMarkerStoreSelfTest.swift -o "$RUNNER_TEMP/map-marker-store-tests"
           "$RUNNER_TEMP/map-marker-store-tests"
       - name: Test Bluetooth sensor packet parsers
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_validation }}
         run: |
           xcrun swiftc Streckenschmiede/Sources/SensorParsing.swift Streckenschmiede/Tests/SensorParsingSelfTest.swift -o "$RUNNER_TEMP/sensor-parser-tests"
           "$RUNNER_TEMP/sensor-parser-tests"

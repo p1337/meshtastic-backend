@@ -197,3 +197,100 @@ private struct ByteCursor {
         return low | (UInt32(try readUInt16()) << 16)
     }
 }
+
+
+/// Recognize standardized bicycle sensors by their GATT services, never
+/// by manufacturer alone. Battery and Device Information are not evidence
+/// that a device measures cycling data.
+enum BikeSensorDiscoveryPolicy {
+    static let measurementServices: Set<String> = ["180D", "1816", "1818", "1826", "181A"]
+
+    static func canonicalUUID(_ value: String) -> String {
+        let id = value.uppercased()
+        if id.count == 36 && id.hasPrefix("0000") &&
+            id.hasSuffix("-0000-1000-8000-00805F9B34FB") {
+            return String(id.dropFirst(4).prefix(4))
+        }
+        return id
+    }
+
+    static func hasMeasurementService(_ services: [String]) -> Bool {
+        services.contains { measurementServices.contains(canonicalUUID($0)) }
+    }
+
+    static func shouldDisplay(services: [String], name: String?,
+                              known: Bool, click: Bool,
+                              manualScan: Bool, connectable: Bool) -> Bool {
+        if known || click || hasMeasurementService(services) { return true }
+        guard manualScan, connectable, let name,
+              !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+        let lower = name.lowercased()
+        let hints = ["cadence", "speed", "heart rate", "heartrate", "hrm", "puls",
+                     "trittfrequenz", "powermeter", "power meter", "polar h", "wahoo",
+                     "tickr", "garmin", "magene", "coospo", "favero", "assioma",
+                     "quarq", "stages", "4iiii", "igpsport", "van rysel", "vanrysel",
+                     "saris", "tacx", "elite", "ciclosport", "bryton", "sigma",
+                     "suunto", "trainer", "cycling", "bike sensor"]
+        return services.isEmpty || hints.contains { lower.contains($0) }
+    }
+}
+
+enum BikeRevolutionProfile: Hashable {
+    case csc, cyclingPower
+    var wheelTicksPerSecond: Double { self == .csc ? 1024 : 2048 }
+    var crankTicksPerSecond: Double { 1024 }
+}
+
+/// Independent baseline per sensor and measurement profile. A reconnect
+/// cannot reuse the previous session's revolution counters.
+struct BikeRevolutionTracker {
+    private var wheelCount: UInt32?
+    private var wheelTime: UInt16?
+    private var crankCount: UInt16?
+    private var crankTime: UInt16?
+    private var wheelMotion: Date?
+    private var crankMotion: Date?
+    private var wheelPacket: Date?
+    private var crankPacket: Date?
+
+    struct Values {
+        var speedKmh: Double?
+        var cadenceRpm: Double?
+    }
+
+    mutating func update(_ measurement: RevolutionMeasurement, profile: BikeRevolutionProfile,
+                         circumference: Double, at now: Date) -> Values {
+        var result = Values()
+        if let count = measurement.wheelRevolutions, let ticks = measurement.wheelEventTime {
+            if let old = wheelCount, let previous = wheelTime,
+               let packet = wheelPacket, now.timeIntervalSince(packet) < 20 {
+                let elapsed = ticks &- previous
+                if count > old && elapsed > 0 {
+                    let speed = Double(count - old) * circumference *
+                        profile.wheelTicksPerSecond * 3.6 / Double(elapsed)
+                    if speed.isFinite && (0...200).contains(speed) { result.speedKmh = speed }
+                    wheelMotion = now
+                } else if count == old {
+                    if now.timeIntervalSince(wheelMotion ?? packet) >= 5 { result.speedKmh = 0 }
+                } else { wheelMotion = now }
+            } else { wheelMotion = now }
+            wheelCount = count; wheelTime = ticks; wheelPacket = now
+        }
+        if let count = measurement.crankRevolutions, let ticks = measurement.crankEventTime {
+            if let old = crankCount, let previous = crankTime,
+               let packet = crankPacket, now.timeIntervalSince(packet) < 20 {
+                let elapsed = ticks &- previous
+                let revolutions = count &- old
+                if revolutions > 0 && elapsed > 0 {
+                    let rpm = Double(revolutions) * 60 * profile.crankTicksPerSecond / Double(elapsed)
+                    if rpm.isFinite && (0...300).contains(rpm) { result.cadenceRpm = rpm }
+                    crankMotion = now
+                } else if revolutions == 0 {
+                    if now.timeIntervalSince(crankMotion ?? packet) >= 4 { result.cadenceRpm = 0 }
+                } else { crankMotion = now }
+            } else { crankMotion = now }
+            crankCount = count; crankTime = ticks; crankPacket = now
+        }
+        return result
+    }
+}
