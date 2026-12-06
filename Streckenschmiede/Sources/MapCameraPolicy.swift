@@ -1,4 +1,5 @@
 import Foundation
+import CoreGraphics
 
 /// Keeps the rider visibly just above the lower map controls while preserving
 /// useful route look-ahead. The screen anchor is calculated from the actual
@@ -95,10 +96,18 @@ enum MapCameraPolicy {
             CGPoint(x: minX, y: maxY),
             CGPoint(x: maxX, y: maxY)
         ].map(clamped).filter { !blocked.contains($0) }
-        return candidates.min {
-            hypot($0.x - preferred.x, $0.y - preferred.y) <
-                hypot($1.x - preferred.x, $1.y - preferred.y)
-        } ?? preferred
+        var nearest = preferred
+        var bestDistance = CGFloat.greatestFiniteMagnitude
+        for candidate in candidates {
+            let dx: CGFloat = candidate.x - preferred.x
+            let dy: CGFloat = candidate.y - preferred.y
+            let distance: CGFloat = dx * dx + dy * dy
+            if distance < bestDistance {
+                bestDistance = distance
+                nearest = candidate
+            }
+        }
+        return nearest
     }
 
     static func riderScreenY(

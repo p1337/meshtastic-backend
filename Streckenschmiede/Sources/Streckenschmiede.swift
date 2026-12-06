@@ -2227,6 +2227,13 @@ private struct RideDashboard: View {
                         Label("Frei verschieben", systemImage: "arrow.up.and.down.and.arrow.left.and.right")
                     }
                 }
+                if camera.isLive {
+                    Menu {
+                        CameraOrientationMenuItems(model: camera)
+                    } label: {
+                        Label("Bildausrichtung", systemImage: "rotate.right")
+                    }
+                }
                 Button(action: openCameraFeed) { Label("Kameraeinstellungen", systemImage: "gearshape") }
                 Menu("Datenfeld ändern") {
                     ForEach(RideDataField.allCases.filter { $0 != .cameraFeed }) { candidate in

@@ -665,3 +665,147 @@ struct OsmoAPVideoAssembler {
 // Compatibility names for the existing DUML protocol reference tests.
 typealias OsmoDumlFrame = OsmoMediaFrame
 typealias OsmoDumlDecoder = OsmoMediaDecoder
+
+
+/// Persisted rotation of the camera picture, independent of phone orientation.
+/// Positive angles are clockwise as seen on screen.
+enum CameraPreviewRotation: Int, CaseIterable, Identifiable {
+    case automatic = -1
+    case normal = 0
+    case right = 90
+    case upsideDown = 180
+    case left = 270
+    var id: Int { rawValue }
+    var title: String {
+        switch self {
+        case .automatic: return "Auto"
+        case .normal: return "0°"
+        case .right: return "90° rechts"
+        case .upsideDown: return "180°"
+        case .left: return "90° links"
+        }
+    }
+
+    func resolved(_ detected: CameraPictureOrientation?) -> CameraPictureOrientation {
+        if self == .automatic { return detected ?? .normal }
+        return CameraPictureOrientation(quarterTurns: rawValue / 90)
+    }
+
+    func rotated(by turns: Int, detected: CameraPictureOrientation?) -> Self {
+        let q = resolved(detected).quarterTurns
+        let normalized = ((q + turns) % 4 + 4) % 4
+        return Self(rawValue: normalized * 90) ?? .normal
+    }
+}
+
+struct CameraPictureOrientation: Equatable {
+    let quarterTurns: Int
+    let horizontalFlip: Bool
+    let verticalFlip: Bool
+
+    init(quarterTurns: Int, horizontalFlip: Bool = false, verticalFlip: Bool = false) {
+        self.quarterTurns = ((quarterTurns % 4) + 4) % 4
+        self.horizontalFlip = horizontalFlip
+        self.verticalFlip = verticalFlip
+    }
+
+    static let normal = Self(quarterTurns: 0)
+    var swapsAxes: Bool { quarterTurns % 2 == 1 }
+}
+
+/// Recognize only explicit standardized H.264 display-orientation SEI
+/// messages (payload type 47). Unknown/vendor SEI is never interpreted as an
+/// orientation. Metadata is optional; the real camera may omit it entirely.
+/// H.264 D.1.26/D.2.26: flip flags precede anticlockwise_rotation (16 bits).
+struct CameraOrientationMetadata {
+    enum Signal: Equatable {
+        case clear
+        case orientation(CameraPictureOrientation, persistent: Bool)
+    }
+
+    private var persistent: CameraPictureOrientation?
+
+    mutating func apply(keyframe: Bool, signal: Signal?) -> CameraPictureOrientation? {
+        // A new coded video sequence invalidates the previous SEI.
+        if keyframe { persistent = nil }
+        switch signal {
+        case .clear:
+            persistent = nil
+            return nil
+        case .orientation(let value, let keeps):
+            persistent = keeps ? value : nil
+            return value
+        case nil:
+            return persistent
+        }
+    }
+
+    static func parseSEI(_ nal: ArraySlice<UInt8>) -> Signal? {
+        guard let header = nal.first, header & 0x9f == 6,
+              nal.count > 2, nal.count <= 65_536 else { return nil }
+        // Remove emulation-prevention bytes before reading SEI lengths.
+        var rbsp: [UInt8] = []
+        rbsp.reserveCapacity(nal.count - 1)
+        var zeros = 0
+        for byte in nal.dropFirst() {
+            if zeros >= 2 && byte == 3 { zeros = 0; continue }
+            rbsp.append(byte)
+            zeros = byte == 0 ? zeros + 1 : 0
+        }
+        var p = 0
+        func extendedValue() -> Int? {
+            var n = 0
+            while p < rbsp.count {
+                let b = Int(rbsp[p]); p += 1
+                n += b
+                if b != 255 { return n }
+            }
+            return nil
+        }
+        var signal: Signal?
+        while p < rbsp.count {
+            if rbsp[p] == 0x80 && p == rbsp.count - 1 { break }
+            guard let type = extendedValue(), let size = extendedValue(),
+                  size <= rbsp.count - p else { return nil }
+            if type == 47 {
+                guard let value = parsePayload(Array(rbsp[p..<p+size])) else { return nil }
+                signal = value
+            }
+            p += size
+        }
+        return signal
+    }
+
+    private static func parsePayload(_ payload: [UInt8]) -> Signal? {
+        var index = 0
+        func bits(_ n: Int) -> Int? {
+            guard n >= 0, index + n <= payload.count * 8 else { return nil }
+            var value = 0
+            for _ in 0..<n {
+                value = (value << 1) | Int((payload[index / 8] >> (7-index%8)) & 1)
+                index += 1
+            }
+            return value
+        }
+        guard let cancel = bits(1) else { return nil }
+        if cancel == 1 { return .clear }
+        guard let h = bits(1), let v = bits(1), let rotation = bits(16) else { return nil }
+        var leadingZeros = 0
+        while true {
+            guard let bit = bits(1) else { return nil }
+            if bit == 1 { break }
+            leadingZeros += 1
+            guard leadingZeros <= 14 else { return nil }
+        }
+        guard let suffix = bits(leadingZeros), let extensionFlag = bits(1),
+              extensionFlag == 0 else { return nil }
+        let period = (1 << leadingZeros) - 1 + suffix
+        guard period <= 16_384 else { return nil }
+        // Only accept exact 90-degree camera mounting orientations. Do not
+        // mistake arbitrary artistic rotation or camera motion for mounting.
+        guard rotation % 16_384 == 0 else { return nil }
+        let value = CameraPictureOrientation(quarterTurns: -(rotation / 16_384),
+            horizontalFlip: h == 1, verticalFlip: v == 1)
+        return .orientation(value, persistent: period != 0)
+    }
+}

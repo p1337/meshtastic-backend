@@ -1,4 +1,5 @@
 import Foundation
+import CoreGraphics
 
 private func mapCameraExpect(_ condition: @autoclosure () -> Bool, _ message: String) {
     guard condition() else {

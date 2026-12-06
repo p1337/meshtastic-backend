@@ -4,6 +4,7 @@ import CoreMedia
 import CoreFoundation
 import Combine
 import UIKit
+import QuartzCore
 
 struct CameraVideoFrame {
     let sample: CMSampleBuffer
@@ -12,6 +13,7 @@ struct CameraVideoFrame {
     let receivedAt: Date
     let width: Int
     let height: Int
+    let reportedOrientation: CameraPictureOrientation?
 }
 
 private func cameraSampleFlag(_ sample: CMSampleBuffer, key: CFString) {
@@ -36,6 +38,7 @@ struct CameraH264Stream {
     private var nalLength = 4
     private var previousTimestamp: UInt32?
     private var timestampEpoch: Int64 = 0
+    private var orientationMetadata = CameraOrientationMetadata()
 
     mutating func receive(timestamp: UInt32, body: Data, receivedAt: Date = Date()) throws -> Event {
         let b = [UInt8](body)
@@ -51,6 +54,7 @@ struct CameraH264Stream {
             let old = !configuration.isEmpty
             try configure([UInt8](config))
             configuration = config
+            orientationMetadata = CameraOrientationMetadata()
             guard let format else { throw CameraWireError.malformed }
             let d = CMVideoFormatDescriptionGetDimensions(format)
             return .configuration(Int(d.width), Int(d.height), old)
@@ -60,13 +64,19 @@ struct CameraH264Stream {
             guard !payload.isEmpty, payload.count <= CameraRTMPDecoder.maxMessage else { throw CameraWireError.limit }
             var offset = 0
             var hasIDR = false
+            var orientationSignal: CameraOrientationMetadata.Signal?
             while offset < payload.count {
                 guard payload.count - offset >= nalLength else { throw CameraWireError.malformed }
                 var count = 0
                 for i in 0..<nalLength { count = (count << 8) | Int(payload[offset+i]) }
                 offset += nalLength
                 guard count > 0, count <= payload.count-offset else { throw CameraWireError.malformed }
-                if payload[offset] & 0x1f == 5 { hasIDR = true }
+                let nalType = payload[offset] & 0x1f
+                if nalType == 5 { hasIDR = true }
+                if nalType == 6,
+                   let signal = CameraOrientationMetadata.parseSEI(payload[offset..<offset+count]) {
+                    orientationSignal = signal
+                }
                 offset += count
             }
             if let previousTimestamp {
@@ -103,8 +113,10 @@ struct CameraH264Stream {
                   let sample else { throw CameraWireError.malformed }
             if !hasIDR { cameraSampleFlag(sample, key: kCMSampleAttachmentKey_NotSync) }
             let d = CMVideoFormatDescriptionGetDimensions(format)
+            let orientation = orientationMetadata.apply(keyframe: hasIDR, signal: orientationSignal)
             return .frame(CameraVideoFrame(sample: sample, format: format, keyframe: hasIDR,
-                    receivedAt: receivedAt, width: Int(d.width), height: Int(d.height)))
+                    receivedAt: receivedAt, width: Int(d.width), height: Int(d.height),
+                    reportedOrientation: orientation))
         case 2: return .ignored
         default: throw CameraWireError.unsupported
         }
@@ -155,17 +167,66 @@ struct CameraH264Stream {
 /// A separate display layer for each miniature/fullscreen surface. It always
 /// waits for an IDR after attaching or after the renderer has fallen behind.
 final class CameraSampleSurface: UIView {
-    override class var layerClass: AnyClass { AVSampleBufferDisplayLayer.self }
-    private var display: AVSampleBufferDisplayLayer { layer as! AVSampleBufferDisplayLayer }
+    // Rotate only the video sublayer, not the SwiftUI hosting view. A
+    // 90-degree rotation swaps its available axes before aspect fitting.
+    // Preview controls and the map keep their original orientation.
+    private let display = AVSampleBufferDisplayLayer()
     private var ready = false
+    private var pictureOrientation = CameraPictureOrientation.normal
+    private var mirrored = false
 
     override init(frame: CGRect) {
         super.init(frame: frame)
+        prepareDisplay()
+    }
+
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+        prepareDisplay()
+    }
+
+    private func prepareDisplay() {
         backgroundColor = .black
+        clipsToBounds = true
         display.videoGravity = .resizeAspect
         display.backgroundColor = UIColor.black.cgColor
+        layer.addSublayer(display)
     }
-    required init?(coder: NSCoder) { super.init(coder: coder) }
+
+    func setPictureOrientation(_ orientation: CameraPictureOrientation, mirrored: Bool) {
+        guard pictureOrientation != orientation || self.mirrored != mirrored else { return }
+        pictureOrientation = orientation
+        self.mirrored = mirrored
+        setNeedsLayout()
+        layoutIfNeeded()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard bounds.width > 0, bounds.height > 0 else { return }
+        let orientation = pictureOrientation
+        let available = orientation.swapsAxes ?
+            CGSize(width: bounds.height, height: bounds.width) : bounds.size
+        // H.264 specifies raw-image flips BEFORE the rotation. The user's
+        // rear-view mirror is a separate horizontal flip in screen space.
+        let sourceFlip = CGAffineTransform(scaleX: orientation.horizontalFlip ? -1 : 1,
+                                           y: orientation.verticalFlip ? -1 : 1)
+        let rotation: CGAffineTransform
+        switch orientation.quarterTurns {
+        case 1: rotation = CGAffineTransform(a: 0, b: 1, c: -1, d: 0, tx: 0, ty: 0)
+        case 2: rotation = CGAffineTransform(a: -1, b: 0, c: 0, d: -1, tx: 0, ty: 0)
+        case 3: rotation = CGAffineTransform(a: 0, b: -1, c: 1, d: 0, tx: 0, ty: 0)
+        default: rotation = .identity
+        }
+        let screenFlip = CGAffineTransform(scaleX: mirrored ? -1 : 1, y: 1)
+        let transform = sourceFlip.concatenating(rotation).concatenating(screenFlip)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        display.bounds = CGRect(origin: .zero, size: available)
+        display.position = CGPoint(x: bounds.midX, y: bounds.midY)
+        display.setAffineTransform(transform)
+        CATransaction.commit()
+    }
 
     func reset() {
         ready = false
@@ -217,6 +278,18 @@ final class CameraLiveModel: ObservableObject {
     }
     @Published var mirrorPreview: Bool {
         didSet { UserDefaults.standard.set(mirrorPreview, forKey: "cameraMirrorPreview") }
+    }
+    @Published var previewRotation: CameraPreviewRotation {
+        didSet { UserDefaults.standard.set(previewRotation.rawValue, forKey: "cameraPreviewRotation") }
+    }
+    @Published private(set) var reportedOrientation: CameraPictureOrientation?
+
+    var pictureOrientation: CameraPictureOrientation {
+        previewRotation.resolved(reportedOrientation)
+    }
+
+    func rotatePreview(by quarterTurns: Int) {
+        previewRotation = previewRotation.rotated(by: quarterTurns, detected: reportedOrientation)
     }
 
     let remote = OsmoCameraRemote()
@@ -273,6 +346,11 @@ final class CameraLiveModel: ObservableObject {
         let defaults = UserDefaults.standard
         storageTarget = StorageTarget(rawValue: defaults.string(forKey: "cameraStorageTarget") ?? "") ?? .phone
         mirrorPreview = defaults.bool(forKey: "cameraMirrorPreview")
+        if let stored = defaults.object(forKey: "cameraPreviewRotation") as? NSNumber {
+            previewRotation = CameraPreviewRotation(rawValue: stored.intValue) ?? .automatic
+        } else {
+            previewRotation = .automatic
+        }
         folderBookmark = defaults.data(forKey: "cameraExportFolderBookmark")
         folderName = defaults.string(forKey: "cameraExportFolderName")
         remoteSubscription = remote.$recording.sink { [weak self] value in
@@ -297,6 +375,7 @@ final class CameraLiveModel: ObservableObject {
         if server != nil { stopReceiver() }
         streamReceived = false; isLive = false; resolution = nil
         lastVideoAt = nil; decoder = CameraH264Stream()
+        reportedOrientation = nil
         resetPreview.send()
         direct.begin()
         watchdog?.invalidate()
@@ -317,6 +396,7 @@ final class CameraLiveModel: ObservableObject {
             streamReceived = false; isLive = false; lastVideoAt = nil; resolution = nil
             resetPreview.send()
             decoder = CameraH264Stream()
+            reportedOrientation = nil
             watchdog?.invalidate(); watchdog = nil
             streamStatus = message
         }
@@ -361,6 +441,7 @@ final class CameraLiveModel: ObservableObject {
         starting = false; listening = false; streamReceived = false
         isLive = false; lastVideoAt = nil; resolution = nil
         decoder = CameraH264Stream()
+        reportedOrientation = nil
         resetPreview.send()
         publishKey = ""; streamURLs = []
         streamStatus = "Bitte erst Kamera verbinden"
@@ -377,6 +458,7 @@ final class CameraLiveModel: ObservableObject {
         case .publishing:
             streamReceived = true; isLive = false
             decoder = CameraH264Stream()
+            reportedOrientation = nil
             lastVideoAt = nil; resolution = nil
             resetPreview.send()
             streamStatus = "Warte auf H.264-Videobild"
@@ -386,6 +468,7 @@ final class CameraLiveModel: ObservableObject {
                 case .configuration(let width, let height, let changed):
                     resolution = "\(width) × \(height)"
                     if changed {
+                        reportedOrientation = nil
                         direct.videoLost()
                         stopPhoneRecording(reason: "Kameraformat geändert")
                         isLive = false
@@ -398,6 +481,9 @@ final class CameraLiveModel: ObservableObject {
                         isLive = true
                         direct.confirmVideo()
                         streamStatus = "Livebild empfangen"
+                    }
+                    if reportedOrientation != frame.reportedOrientation {
+                        reportedOrientation = frame.reportedOrientation
                     }
                     frames.send(frame)
                     appendRecording(frame)
@@ -417,6 +503,7 @@ final class CameraLiveModel: ObservableObject {
             streamReceived = false; isLive = false; lastVideoAt = nil; resolution = nil
             resetPreview.send()
             decoder = CameraH264Stream()
+            reportedOrientation = nil
             streamStatus = reason + " · warte auf Wiederverbindung"
         case .failure(let message):
             stopReceiver()

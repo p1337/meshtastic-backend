@@ -145,6 +145,70 @@ enum CameraTransportSelfTest {
             0,0,1,9,0x30,0,0,1,0x41,0x55,
             0,0,1,9,0x30,0,0,1,0x41,0x66]), timestamp: 1000)
         expect(gap.isEmpty, "packet loss waits for a new IDR instead of publishing broken dependent frames")
-        print("Camera transport, direct BLE, AP video and connection tests passed")
+        expect(CameraPreviewRotation.automatic.resolved(nil) == .normal, "no orientation metadata does not guess")
+        expect(CameraPreviewRotation.right.resolved(nil).swapsAxes, "right rotation swaps aspect-fit axes")
+        expect(CameraPreviewRotation.left.resolved(nil).swapsAxes, "left rotation swaps aspect-fit axes")
+        expect(!CameraPreviewRotation.upsideDown.resolved(nil).swapsAxes, "180 degrees retains axes")
+        expect(CameraPreviewRotation.normal.rotated(by: -1, detected: nil) == .left, "rotate left wraps")
+        expect(CameraPreviewRotation.left.rotated(by: 1, detected: nil) == .normal, "rotate right wraps")
+        expect(CameraPreviewRotation.automatic.rotated(by: 2, detected: .normal) == .upsideDown, "manual 180 degree correction")
+        let upsideDown = CameraPictureOrientation(quarterTurns: 2)
+        expect(CameraPreviewRotation.automatic.resolved(upsideDown) == upsideDown, "auto uses explicit metadata")
+        expect(CameraPreviewRotation.normal.resolved(upsideDown) == .normal, "manual mode overrides metadata")
+        // Standard SEI vectors: flip bits, CCW angle, repetition and extension.
+        func orientationNAL(angle: UInt16, h: Bool = false, v: Bool = false,
+                            persistent: Bool = true) -> [UInt8] {
+            var bits: [UInt8] = [0, h ? 1 : 0, v ? 1 : 0]
+            for i in stride(from: 15, through: 0, by: -1) {
+                bits.append(UInt8((angle >> i) & 1))
+            }
+            bits += persistent ? [0,1,0] : [1]
+            bits += [0,1]
+            while bits.count % 8 != 0 { bits.append(0) }
+            var body: [UInt8] = []
+            for i in stride(from: 0, to: bits.count, by: 8) {
+                var byte: UInt8 = 0
+                for bit in bits[i..<i+8] { byte = (byte << 1) | bit }
+                body.append(byte)
+            }
+            var rbsp: [UInt8] = [47, UInt8(body.count)]
+            rbsp += body
+            rbsp.append(0x80)
+            var nal: [UInt8] = [6]
+            var zeros = 0
+            for b in rbsp {
+                if zeros >= 2 && b <= 3 { nal.append(3); zeros = 0 }
+                nal.append(b); zeros = b == 0 ? zeros+1 : 0
+            }
+            return nal
+        }
+        let ccw90 = orientationNAL(angle: 16_384)
+        let signal = CameraOrientationMetadata.parseSEI(ccw90[...])
+        expect(signal == .orientation(CameraPictureOrientation(quarterTurns: 3), persistent: true),
+               "H.264 anticlockwise rotation converted to screen rotation")
+        let cw90 = orientationNAL(angle: 49_152, h: true)
+        expect(CameraOrientationMetadata.parseSEI(cw90[...]) ==
+               .orientation(CameraPictureOrientation(quarterTurns: 1, horizontalFlip: true), persistent: true),
+               "source flip and rotation metadata")
+        let half = orientationNAL(angle: 32_768, persistent: false)
+        expect(CameraOrientationMetadata.parseSEI(half[...]) == .orientation(upsideDown, persistent: false),
+               "single-picture orientation")
+        let unknown: [UInt8] = [6,5,2,47,0,0x80]
+        expect(CameraOrientationMetadata.parseSEI(unknown[...]) == nil, "vendor SEI ignored")
+        let truncated: [UInt8] = [6,47,8,0,0]
+        expect(CameraOrientationMetadata.parseSEI(truncated[...]) == nil, "truncated orientation ignored")
+        let arbitrary = orientationNAL(angle: 1000)
+        expect(CameraOrientationMetadata.parseSEI(arbitrary[...]) == nil, "arbitrary rotation is not a mounting signal")
+        let cancel: [UInt8] = [6,47,1,0xc0,0x80]
+        expect(CameraOrientationMetadata.parseSEI(cancel[...]) == .clear, "orientation cancel recognized")
+        var state = CameraOrientationMetadata()
+        expect(state.apply(keyframe: true, signal: signal)?.quarterTurns == 3, "auto applies declared angle")
+        expect(state.apply(keyframe: false, signal: nil)?.quarterTurns == 3, "persistent SEI survives following frame")
+        expect(state.apply(keyframe: true, signal: nil) == nil, "new sequence resets orientation")
+        expect(state.apply(keyframe: false, signal: .orientation(upsideDown, persistent: false)) == upsideDown,
+               "one-frame metadata applied")
+        expect(state.apply(keyframe: false, signal: nil) == nil, "one-frame metadata expires")
+        expect(state.apply(keyframe: false, signal: .clear) == nil, "cancel clears metadata")
+        print("Camera transport, direct BLE, AP video and orientation tests passed")
     }
 }

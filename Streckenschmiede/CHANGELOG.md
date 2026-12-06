@@ -1,5 +1,13 @@
 # BikeXercise – Changelog
 
+## Actioncam: Bildausrichtung für jede Montage
+
+- Dauerhaft gespeicherte Bildausrichtung Auto, 0°, 90° rechts, 180° und 90° links/270°. Direkte ±90°-Schaltflächen und Spiegelung in der Livebild-Einstellung. Im angedockten Kamerabild sowie im Kontextmenü des Kamera-Datenfelds ist die Orientierungsauswahl ohne Umweg erreichbar.
+- Alle Livebild-Ansichten verwenden dieselbe Ausrichtung; keine Neuverbindung oder Änderung der Karte. Die Video-Unterebene wird gedreht, bei 90°/270° mit vertauschten Fit-Achsen. Spiegelung bleibt horizontal in Bildschirmkoordinaten.
+- Auto wertet optionale standardisierte H.264 Display-Orientation-SEI aus (Typ 47, Drehung in 90°-Schritten, Flip-Flags, Wiederholungs- und Cancel-Signal). Ohne auswertbare Metadaten bleibt die Senderorientierung erhalten; keine spekulative Horizonterkennung. Manuelle Auswahl überschreibt Auto. Ob die konkrete DJI-Firmware dieses Signal sendet, ist noch nicht bestätigt.
+- Die Einstellung verändert ausschließlich die Vorschau. Originaldateien der Kamera und der lokale H.264-MP4-Aufzeichnungsstrom bleiben unverändert. Transporttests für manuelle Drehung, Metadaten, Wiederholungszustand und fehlerhafte SEI. iPhone-Sichtprüfung noch erforderlich.
+- Buildkorrektur für die vorherige Kamera-Overlay-Vermeidung: CoreGraphics explizit importiert, nächste sichtbare Markerposition mit einfachen typisierten Ausdrücken berechnet.
+
 ## Actioncam: iOS-WLAN-Rückkehr und Kopplungsstabilität
 
 - Bei fehlender Hotspot-Konfiguration im Apple-Signaturprofil bleibt die ausgelesene Kamera-SSID im Assistenten sichtbar. Das Kamerapasswort kann ausdrücklich in die lokale, nach 90 Sekunden ablaufende Zwischenablage übernommen werden; es wird nicht gespeichert. Sobald der Kameranetzzugang nach Rückkehr erkannt wird, startet die Vorschauprüfung automatisch. Bereits verbundenes Kameranetz benötigt keine weitere Systemabfrage.

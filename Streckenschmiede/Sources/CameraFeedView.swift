@@ -19,7 +19,7 @@ struct CameraDashboardPreview: View {
         ZStack {
             Color.black
             if model.isLive {
-                CameraStreamPreview(model: model, mirrored: model.mirrorPreview)
+                CameraStreamPreview(model: model, mirrored: model.mirrorPreview, orientation: model.pictureOrientation)
                     .allowsHitTesting(false)
             } else {
                 Button(action: openSettings) {
@@ -44,6 +44,22 @@ struct CameraDashboardPreview: View {
                     .background(.black.opacity(0.65), in: Capsule())
                     .padding(5)
                     .allowsHitTesting(false)
+            }
+        }
+        .overlay(alignment: .topLeading) {
+            if model.isLive && presentation == .docked {
+                Menu {
+                    CameraOrientationMenuItems(model: model)
+                } label: {
+                    Image(systemName: "rotate.right")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 44, height: 44)
+                        .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 6))
+                }
+                .buttonStyle(RideHapticPlainButtonStyle())
+                .accessibilityLabel("Kamerabild drehen")
+                .padding(3)
             }
         }
         .overlay(alignment: .topTrailing) {
@@ -83,9 +99,33 @@ struct CameraDashboardPreview: View {
     }
 }
 
+struct CameraOrientationMenuItems: View {
+    @ObservedObject var model: CameraLiveModel
+
+    var body: some View {
+        Picker("Bildausrichtung", selection: $model.previewRotation) {
+            ForEach(CameraPreviewRotation.allCases) { choice in
+                Text(choice.title).tag(choice)
+            }
+        }
+        Divider()
+        Button {
+            model.rotatePreview(by: -1)
+        } label: { Label("90° nach links drehen", systemImage: "rotate.left") }
+        Button {
+            model.rotatePreview(by: 1)
+        } label: { Label("90° nach rechts drehen", systemImage: "rotate.right") }
+        Button {
+            model.rotatePreview(by: 2)
+        } label: { Label("Um 180° drehen", systemImage: "arrow.uturn.down") }
+        Toggle("Spiegeln", isOn: $model.mirrorPreview)
+    }
+}
+
 struct CameraStreamPreview: UIViewRepresentable {
     let model: CameraLiveModel
     let mirrored: Bool
+    let orientation: CameraPictureOrientation
 
     final class Coordinator {
         var video: AnyCancellable?
@@ -95,8 +135,11 @@ struct CameraStreamPreview: UIViewRepresentable {
     func makeUIView(context: Context) -> CameraSampleSurface {
         let surface = CameraSampleSurface(frame: .zero)
         surface.isUserInteractionEnabled = false
-        context.coordinator.video = model.frames.sink { [weak surface] frame in
-            surface?.show(frame)
+        surface.setPictureOrientation(orientation, mirrored: mirrored)
+        context.coordinator.video = model.frames.sink { [weak surface, weak model] frame in
+            guard let surface, let model else { return }
+            surface.setPictureOrientation(model.pictureOrientation, mirrored: model.mirrorPreview)
+            surface.show(frame)
         }
         context.coordinator.reset = model.resetPreview.sink { [weak surface] _ in
             surface?.reset()
@@ -104,7 +147,7 @@ struct CameraStreamPreview: UIViewRepresentable {
         return surface
     }
     func updateUIView(_ uiView: CameraSampleSurface, context: Context) {
-        uiView.transform = mirrored ? CGAffineTransform(scaleX: -1, y: 1) : .identity
+        uiView.setPictureOrientation(orientation, mirrored: mirrored)
     }
     static func dismantleUIView(_ uiView: CameraSampleSurface, coordinator: Coordinator) {
         coordinator.video?.cancel()
@@ -129,7 +172,7 @@ struct CameraCockpitCell: View {
     var body: some View {
         ZStack(alignment: .topTrailing) {
             if model.isLive {
-                CameraStreamPreview(model: model, mirrored: model.mirrorPreview)
+                CameraStreamPreview(model: model, mirrored: model.mirrorPreview, orientation: model.pictureOrientation)
                     .allowsHitTesting(false)
                 Image(systemName: "arrow.up.left.and.arrow.down.right")
                     .font(.system(size: 9, weight: .bold))
@@ -297,7 +340,7 @@ struct CameraFeedView: View {
 
     private var preview: some View {
         VStack(spacing: 10) {
-            CameraStreamPreview(model: model, mirrored: model.mirrorPreview)
+            CameraStreamPreview(model: model, mirrored: model.mirrorPreview, orientation: model.pictureOrientation)
                 .aspectRatio(16/9, contentMode: .fit)
                 .background(.black)
                 .clipShape(RoundedRectangle(cornerRadius: 14))
@@ -309,6 +352,43 @@ struct CameraFeedView: View {
                     }.padding(7).background(.black.opacity(0.7), in: Capsule()).padding(8)
                 }
                 .onTapGesture { showInCockpit() }
+            VStack(alignment: .leading, spacing: 9) {
+                Text("Bildausrichtung").font(.subheadline.bold())
+                Picker("Bildausrichtung", selection: $model.previewRotation) {
+                    Text("Auto").tag(CameraPreviewRotation.automatic)
+                    Text("0°").tag(CameraPreviewRotation.normal)
+                    Text("90°").tag(CameraPreviewRotation.right)
+                    Text("180°").tag(CameraPreviewRotation.upsideDown)
+                    Text("270°").tag(CameraPreviewRotation.left)
+                }
+                .pickerStyle(.segmented)
+                HStack(spacing: 8) {
+                    Button {
+                        model.rotatePreview(by: -1)
+                    } label: {
+                        Label("90° links", systemImage: "rotate.left")
+                            .frame(maxWidth: .infinity, minHeight: 36)
+                    }.buttonStyle(RideGlassButtonStyle())
+                    Button {
+                        model.rotatePreview(by: 1)
+                    } label: {
+                        Label("90° rechts", systemImage: "rotate.right")
+                            .frame(maxWidth: .infinity, minHeight: 36)
+                    }.buttonStyle(RideGlassButtonStyle())
+                }
+                Toggle("Rückfahrkamera spiegeln", isOn: $model.mirrorPreview)
+                    .font(.subheadline)
+                if model.previewRotation == .automatic {
+                    Text(model.reportedOrientation == nil ?
+                         "Kamera meldet keine Ausrichtung. Bild wird wie übertragen angezeigt." :
+                         "Kameraausrichtung aus dem Videostream übernommen.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Text("Die Einstellung bleibt gespeichert und gilt für alle Livebild-Ansichten. Aufnahmedateien bleiben unverändert.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            .padding(10)
+            .modifier(RideClearGlass(shape: RoundedRectangle(cornerRadius: 12)))
             Button(action: showInCockpit) {
                 Label("Großes Livebild auf der Karte", systemImage: "rectangle.topthird.inset.filled")
                     .frame(maxWidth: .infinity, minHeight: 36)
@@ -385,7 +465,6 @@ struct CameraFeedView: View {
         DisclosureGroup("Kameraeinstellungen", isExpanded: $settingsExpanded) {
             VStack(alignment: .leading, spacing: 12) {
                 if capabilities.live {
-                    Toggle("Rückfahrkamera spiegeln", isOn: $model.mirrorPreview)
                     LabeledContent("Videoformat", value: model.resolution.map { "MP4 · H.264 · " + $0 } ?? "MP4 · H.264")
                     LabeledContent("Freier iPhone-Speicher", value: String(format: "%.1f GB", model.availableGB))
                     Button {
@@ -610,7 +689,7 @@ private struct CameraConnectionAssistant: View {
         VStack(alignment: .leading, spacing: 18) {
             if model.isLive {
                 successHeader("Kamera verbunden", detail: model.resolution.map { "Livebild · " + $0 } ?? "Livebild empfangen")
-                CameraStreamPreview(model: model, mirrored: model.mirrorPreview)
+                CameraStreamPreview(model: model, mirrored: model.mirrorPreview, orientation: model.pictureOrientation)
                     .aspectRatio(16/9, contentMode: .fit)
                     .clipShape(RoundedRectangle(cornerRadius: 12))
                 Button {
@@ -700,7 +779,7 @@ private struct CameraConnectionAssistant: View {
         VStack(alignment: .leading, spacing: 16) {
             if model.isLive {
                 successHeader("Livebild verbunden", detail: model.resolution ?? "Videobild empfangen")
-                CameraStreamPreview(model: model, mirrored: model.mirrorPreview)
+                CameraStreamPreview(model: model, mirrored: model.mirrorPreview, orientation: model.pictureOrientation)
                     .aspectRatio(16/9, contentMode: .fit)
                     .clipShape(RoundedRectangle(cornerRadius: 12))
                 Button("Fertig") { dismiss() }
