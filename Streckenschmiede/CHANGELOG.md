@@ -1,5 +1,14 @@
 # BikeXercise – Changelog
 
+## Actioncam: lokales Livebild und Aufnahme (erste Hardware-Testversion)
+
+- Neues wählbares Outdoor-Cockpitfeld Kamera/Livebild, bei fehlendem Signal mit Verbindungsaufforderung, Antippen öffnet die große Vorschau und Einstellungen; langes Drücken ändert die Feldbelegung.
+- Lokaler RTMP-Empfänger mit eigenem zufälligen Stream-Schlüssel und H.264-Vorschau bis 1080p. Keine Cloud, kein zusätzlicher Server. Auf Wunsch gespiegelte Vorschau als Rückblick, bei Signalverlust wird das Bild entfernt.
+- DJI R SDK: Bluetooth-Suche, explizite Kopplung mit Bestätigung am Gerät, tatsächlicher Kamera-, Akku- und Speicherstatus sowie Start/Stopp in einem unterstützten Aufnahmemodus. Keine Änderung der SensorHub-Verbindungen.
+- Aufnahmeziel iPhone oder Kamera; iPhone schreibt den empfangenen H.264-Stream ohne erneute Kompression als MP4 (erste Stufe ohne Ton). Speicherung pro Fahrt-ID, Zeitanker beim Empfang, optionale Dateien-Ordnerkopie und bestehende Fahrthistorie/Videoverknüpfung. Bei getrenntem Stream, App-Hintergrund, wenig Speicher oder Fahrtwechsel wird das Video abgeschlossen. GPS-Aufzeichnung bleibt unabhängig.
+- WLAN-Start zunächst über DJI Mimo (RTMP, 1080p, 3/6 Mbit/s), gemeinsames WLAN/Hotspot erforderlich. Keine automatische Mimo-Emulation, Auflösung/Bitrate werden am Sender eingestellt. Gleichzeitige Bluetooth-Steuerung und Livebild, Kameraspeicher im Livemodus, Rückblick-Latenz und reale iPhone-Aufnahme noch hardwareabhängig zu prüfen.
+- Obligatorischer Transport-Selbsttest für RTMP-Fragmente, Chunk-Größen, Zeitstempel, AMF und DJI-CRC-Referenzframe.
+
 ## Indoor: Abzweige, Wenden und Controller
 
 - Fahrtstart: ein orangefarbener Lichtimpuls umläuft die bestehende Kontur im Sekundentakt, sobald die Fahrt bereit ist; reduzierte Bewegung verwendet einen statischen Rahmen.

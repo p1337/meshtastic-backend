@@ -694,6 +694,8 @@ struct MainView: View {
     @StateObject private var ride = RideTracker()
     @StateObject private var sensors = SensorHub()
     @StateObject private var bikeProfiles = BikeProfileManager()
+    @StateObject private var camera = CameraLiveModel()
+    @State private var showingCameraFeed = false
     @Environment(\.scenePhase) private var scenePhase
     @State private var selectedMode: AppMode = .outdoor
     @State private var importing = false
@@ -744,6 +746,8 @@ struct MainView: View {
                 RideDashboard(
                     ride: ride,
                     sensors: sensors,
+                    camera: camera,
+                    openCameraFeed: { showingCameraFeed = true },
                     activeBikeName: bikeProfiles.activeProfile?.name,
                     openBikeProfiles: { showingBikeProfiles = true },
                     routePlan: routePlan,
@@ -799,6 +803,9 @@ struct MainView: View {
         .sheet(isPresented: $showingCameraSync) {
             CameraSyncView(ride: ride)
         }
+        .fullScreenCover(isPresented: $showingCameraFeed) {
+            CameraFeedView(model: camera, ride: ride)
+        }
         .sheet(isPresented: $showingBikeProfiles) {
             NavigationStack {
                 BikeProfilesView(manager: bikeProfiles, sensors: sensors)
@@ -836,6 +843,7 @@ struct MainView: View {
             Text("Ziel und Zwischenziele verschwinden von der Karte. Gespeicherte Wegpunkte bleiben erhalten.")
         }
         .onAppear {
+            camera.attachRide(ride)
             ride.useSensorSnapshotProvider { timestamp in
                 sensors.recordingSnapshot(at: timestamp)
             }
@@ -852,8 +860,11 @@ struct MainView: View {
             applyActiveBikeProfile()
         }
         .onChange(of: ride.sessionPhase) { _, _ in
+            if !ride.active { camera.rideChanged() }
             applyDisplayAwakePolicy()
         }
+        .onChange(of: ride.rideID) { _, _ in camera.rideChanged() }
+        .onChange(of: camera.phoneRecording) { _, _ in applyDisplayAwakePolicy() }
         .onChange(of: rideKeepDisplayAwake) { _, _ in
             applyDisplayAwakePolicy()
         }
@@ -864,6 +875,8 @@ struct MainView: View {
             if phase == .background || phase == .inactive {
                 ride.persistNow()
             }
+            if phase == .background { camera.applicationBackgrounded() }
+            if phase == .active { camera.refreshAddresses() }
         }
         .tint(Color(red:1,green:0.57,blue:0))
         .preferredColorScheme(.dark)
@@ -879,8 +892,10 @@ struct MainView: View {
             rideIsActive: ride.active,
             rideScreenIsVisible: rideScreenIsVisible ?? self.rideScreenIsVisible
         )
-        if UIApplication.shared.isIdleTimerDisabled != shouldDisableIdleTimer {
-            UIApplication.shared.isIdleTimerDisabled = shouldDisableIdleTimer
+        let keepAwakeForCapture = (applicationIsActive ?? (scenePhase == .active)) && camera.hasPhoneRecording
+        let keepAwake = shouldDisableIdleTimer || keepAwakeForCapture
+        if UIApplication.shared.isIdleTimerDisabled != keepAwake {
+            UIApplication.shared.isIdleTimerDisabled = keepAwake
         }
     }
 
@@ -914,6 +929,7 @@ struct MainView: View {
                     importRoute: { importing = true },
                     clearRoute: requestRouteClear,
                     openCameraSync: { showingCameraSync = true },
+                    openCameraFeed: { showingCameraFeed = true },
                     renameWaypoint: renameWaypoint,
                     deleteWaypoint: deleteWaypoint,
                     replaceIntermediatePoints: replaceIntermediatePoints
@@ -1663,6 +1679,8 @@ struct MainView: View {
 private struct RideDashboard: View {
     @ObservedObject var ride: RideTracker
     @ObservedObject var sensors: SensorHub
+    @ObservedObject var camera: CameraLiveModel
+    let openCameraFeed: () -> Void
     let activeBikeName: String?
     let openBikeProfiles: () -> Void
     let routePlan: RideRoutePlan?
@@ -1952,12 +1970,28 @@ private struct RideDashboard: View {
         )
     }
 
-    private func cockpitFieldMenu(slot: Int) -> some View {
+    @ViewBuilder private func cockpitFieldMenu(slot: Int) -> some View {
         let binding = fieldBinding(for: slot)
         let field = CockpitConfiguration.field(rawValue: binding.wrappedValue, slot: slot)
-        let display = fieldDisplay(field)
-        let source = fieldSource(field)
-        return Menu {
+        if field == .cameraFeed {
+            Button(action: openCameraFeed) {
+                CameraCockpitCell(model: camera, remote: camera.remote, textSize: cockpitTextSize)
+            }
+            .buttonStyle(RideHapticPlainButtonStyle())
+            .contextMenu {
+                Button(action: openCameraFeed) { Label("Kamera öffnen", systemImage: "video") }
+                Menu("Datenfeld ändern") {
+                    ForEach(RideDataField.allCases.filter { $0 != .cameraFeed }) { candidate in
+                        Button {
+                            binding.wrappedValue = candidate.rawValue
+                        } label: { Label(candidate.title, systemImage: fieldSystemImage(candidate)) }
+                    }
+                }
+            }
+        } else {
+            let display = fieldDisplay(field)
+            let source = fieldSource(field)
+            Menu {
             ForEach(RideDataField.allCases) { candidate in
                 Button {
                     binding.wrappedValue = candidate.rawValue
@@ -1979,6 +2013,7 @@ private struct RideDashboard: View {
             "Datenfeld \(slot + 1): \(field.title), \(display.value) \(display.unit), Quelle \(source.accessibilityLabel)"
         )
         .accessibilityHint("Antippen, um den angezeigten Wert zu ändern")
+        }
     }
 
     private var cockpitTextSize: CockpitTextSize {
@@ -2021,6 +2056,7 @@ private struct RideDashboard: View {
         case .temperature: (sensors.temperatureCelsius.map { String(format: "%.1f", $0) } ?? "–", "°C")
         case .sensorBattery: (sensors.batteryPercent.map { String($0) } ?? "–", "%")
         case .calories: (sensors.totalEnergyKcal.map { String($0) } ?? "–", "kcal")
+        case .cameraFeed: (camera.isLive ? "LIVE" : "Bitte erst Kamera verbinden", "")
         }
     }
 
@@ -2054,6 +2090,7 @@ private struct RideDashboard: View {
         case .temperature: "thermometer.medium"
         case .sensorBattery: "battery.75percent"
         case .calories: "flame.fill"
+        case .cameraFeed: "video"
         }
     }
 
@@ -2613,6 +2650,7 @@ struct SettingsView: View {
     let importRoute: () -> Void
     let clearRoute: () -> Void
     let openCameraSync: () -> Void
+    let openCameraFeed: () -> Void
     let renameWaypoint: (UUID, String) throws -> Void
     let deleteWaypoint: (UUID) throws -> Void
     let replaceIntermediatePoints: ([RoutePoint]) async throws -> Void
@@ -2668,6 +2706,18 @@ struct SettingsView: View {
             }
 
             Section("Fahrten & Inhalte") {
+                Button(action: openCameraFeed) {
+                    HStack(spacing: 12) {
+                        Image(systemName: "video.fill").foregroundStyle(.orange).frame(width: 28)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Actioncam & Rückblick").font(.headline)
+                            Text("Livebild, Bluetooth, WLAN und Aufnahme").font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                .buttonStyle(RideHapticPlainButtonStyle())
                 settingsLink(
                     title: "Historie & Statistik",
                     subtitle: "Fahrten, Auswertung und Rekorde",
@@ -3060,6 +3110,9 @@ struct SettingsView: View {
                     .foregroundStyle(.secondary)
             }
             Section("Kamera") {
+                Button(action: openCameraFeed) {
+                    Label("Actioncam verbinden / Livebild", systemImage: "video")
+                }
                 Button(action: openCameraSync) {
                     Label("DJI Action 5 Pro synchronisieren", systemImage: "qrcode.viewfinder")
                 }

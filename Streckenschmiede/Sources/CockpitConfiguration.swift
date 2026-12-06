@@ -19,6 +19,7 @@ enum RideDataField: String, CaseIterable, Identifiable {
     case temperature
     case sensorBattery
     case calories
+    case cameraFeed
 
     var id: String { rawValue }
 
@@ -42,6 +43,7 @@ enum RideDataField: String, CaseIterable, Identifiable {
         case .temperature: "Temperatur"
         case .sensorBattery: "Sensorakku"
         case .calories: "Kalorien"
+        case .cameraFeed: "Kamera / Livebild"
         }
     }
 
@@ -57,6 +59,8 @@ enum RideDataField: String, CaseIterable, Identifiable {
             .bluetooth
         case .calories:
             .ftms
+        case .cameraFeed:
+            .wifi
         }
     }
 }
@@ -66,6 +70,7 @@ enum RideMetricSourceKind: String, Equatable {
     case rideSession
     case bluetooth
     case ftms
+    case wifi
     case appleWatch
     case estimate
     case unavailable
@@ -76,6 +81,7 @@ enum RideMetricSourceKind: String, Equatable {
         case .rideSession: "FAHRT"
         case .bluetooth: "BLE"
         case .ftms: "FTMS"
+        case .wifi: "WLAN"
         case .appleWatch: "WATCH"
         case .estimate: "SCHÄTZUNG"
         case .unavailable: "–"
@@ -88,6 +94,7 @@ enum RideMetricSourceKind: String, Equatable {
         case .rideSession: "Fahrtsitzung"
         case .bluetooth: "Bluetooth-Sensor"
         case .ftms: "FTMS-Trainer"
+        case .wifi: "Kamera-Livestream"
         case .appleWatch: "Apple Watch"
         case .estimate: "Schätzung"
         case .unavailable: "Keine Quelle"

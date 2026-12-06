@@ -48,6 +48,10 @@ jobs:
         run: brew install xcodegen
       - name: Validate Swift syntax
         run: xcrun swiftc -frontend -parse Streckenschmiede/Sources/*.swift
+      - name: Test local RTMP framing and DJI R SDK control
+        run: |
+          xcrun swiftc Streckenschmiede/Sources/CameraTransportCore.swift Streckenschmiede/Tests/CameraTransportSelfTest.swift -o "$RUNNER_TEMP/camera-transport-tests"
+          "$RUNNER_TEMP/camera-transport-tests"
       - name: Test live indoor junction and open-world decisions
         run: |
           xcrun swiftc Streckenschmiede/Sources/IndoorRoadNetwork.swift Streckenschmiede/Tests/IndoorRoadNetworkSelfTest.swift -o "$RUNNER_TEMP/indoor-road-tests"

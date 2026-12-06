@@ -93,6 +93,9 @@ enum CockpitConfigurationSelfTest {
                 && RideMetricSource.unavailable.accessibilityLabel == "Keine Quelle",
             "missing sensor values must not claim a source"
         )
+        cockpitExpect(RideDataField.cameraFeed.sourceKind == .wifi &&
+            CockpitConfiguration.field(rawValue: "cameraFeed", slot: 2) == .cameraFeed,
+            "camera feed persists as its own selectable WLAN cockpit field")
         print("Cockpit configuration self-test passed")
     }
 }
