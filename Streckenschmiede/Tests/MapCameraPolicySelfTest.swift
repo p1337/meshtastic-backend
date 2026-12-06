@@ -14,6 +14,26 @@ private func mapCameraApproximatelyEqual(_ left: Double, _ right: Double) -> Boo
 @main
 enum MapCameraPolicySelfTest {
     static func main() {
+        let viewport = CGSize(width: 390, height: 700)
+        let preferred = CGPoint(x: 195, y: 545)
+        for rect in [
+            CGRect(x: 8, y: 465, width: 185, height: 104),
+            CGRect(x: 60, y: 470, width: 185, height: 104),
+            CGRect(x: 100, y: 490, width: 185, height: 104)
+        ] {
+            let shifted = MapCameraPolicy.unobscuredRiderPoint(
+                preferred: preferred, mapSize: viewport, overlay: rect, cockpitBottom: 130
+            )
+            mapCameraExpect(!rect.insetBy(dx: -32, dy: -32).contains(shifted),
+                            "floating camera must not hide the rider")
+            mapCameraExpect(shifted.y <= preferred.y && shifted.y >= 162,
+                            "rider must remain clear of cockpit and lower controls")
+        }
+        mapCameraExpect(MapCameraPolicy.unobscuredRiderPoint(
+            preferred: preferred, mapSize: viewport,
+            overlay: CGRect(x: 8, y: 200, width: 185, height: 104),
+            cockpitBottom: 130
+        ) == preferred, "a distant camera must not move the map")
         mapCameraExpect(
             MapCameraPolicy.automaticZoomMeters(
                 savedZoomMeters: 500,

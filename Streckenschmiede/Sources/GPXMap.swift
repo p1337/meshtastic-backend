@@ -40,6 +40,9 @@ struct LiveRideMap: View {
     let distanceToNextManeuverMeters: Double?
     let courseDegrees: Double?
     let bottomOverlayHeight: CGFloat
+    let cameraPresentation: CameraCockpitPresentation
+    let cameraOverlayFrame: CGRect?
+    let cockpitFrame: CGRect?
     let activeBikeName: String?
     let openBikeProfiles: () -> Void
     let onLongPress: (CLLocationCoordinate2D) -> Void
@@ -58,6 +61,7 @@ struct LiveRideMap: View {
     @State private var manualZoomRevision = 0
     @State private var followsPosition = true
     @State private var controlsTopFraction: Double?
+    @State private var mapViewportFrame: CGRect?
     private let mapControlHitSize: CGFloat = 90
     private let mapControlVisualSize: CGFloat = 50
 
@@ -95,6 +99,7 @@ struct LiveRideMap: View {
             .onPreferenceChange(LiveRideViewportFramesKey.self) { frames in
                 guard let map = frames.map, let controls = frames.controls,
                       map.height > 0 else { return }
+                if mapViewportFrame != map { mapViewportFrame = map }
                 let fraction = Double((controls.minY - map.minY) / map.height)
                 guard fraction.isFinite, fraction > 0, fraction < 1 else { return }
                 if let previous = controlsTopFraction, abs(previous - fraction) < 0.001 { return }
@@ -125,6 +130,16 @@ struct LiveRideMap: View {
         // each for latitude, longitude, speed, course and maneuver distance.
         interactiveMap
             .onChange(of: rideMapLayerRaw) { _, _ in recenter() }
+            .onChange(of: cameraPresentation) { _, _ in
+                followsPosition = true
+                recenter()
+            }
+            .onChange(of: cameraOverlayFrame) { _, frame in
+                if frame != nil && !followsPosition {
+                    followsPosition = true
+                    recenter()
+                }
+            }
     }
 
     @ViewBuilder private var mapAttribution: some View {
@@ -207,6 +222,7 @@ struct LiveRideMap: View {
                 currentCoordinate: currentCoordinate,
                 courseDegrees: courseDegrees,
                 cameraTarget: rasterCameraTarget,
+                cameraDocked: cameraPresentation == .docked,
                 cameraRevision: cameraRevision,
                 manualZoomRevision: manualZoomRevision,
                 manualZoomMeters: rideMapZoomMeters,
@@ -230,6 +246,7 @@ struct LiveRideMap: View {
                 currentCoordinate: currentCoordinate,
                 courseDegrees: courseDegrees,
                 cameraTarget: rasterCameraTarget,
+                cameraDocked: cameraPresentation == .docked,
                 cameraRevision: cameraRevision,
                 manualZoomRevision: manualZoomRevision,
                 manualZoomMeters: rideMapZoomMeters,
@@ -254,6 +271,7 @@ struct LiveRideMap: View {
                     currentCoordinate: currentCoordinate,
                     courseDegrees: courseDegrees,
                     cameraTarget: rasterCameraTarget,
+                    cameraDocked: cameraPresentation == .docked,
                     cameraRevision: cameraRevision,
                 manualZoomRevision: manualZoomRevision,
                 manualZoomMeters: rideMapZoomMeters,
@@ -285,6 +303,7 @@ struct LiveRideMap: View {
             currentCoordinate: currentCoordinate,
             courseDegrees: courseDegrees,
             cameraTarget: rasterCameraTarget,
+            cameraDocked: cameraPresentation == .docked,
             cameraRevision: cameraRevision,
                 manualZoomRevision: manualZoomRevision,
                 manualZoomMeters: rideMapZoomMeters,
@@ -338,6 +357,22 @@ struct LiveRideMap: View {
 
     private func recenter() { cameraRevision &+= 1 }
 
+    private var normalizedCameraOcclusion: CGRect? {
+        guard let map = mapViewportFrame, let overlay = cameraOverlayFrame,
+              map.width > 0, map.height > 0 else { return nil }
+        let visible = map.intersection(overlay)
+        guard !visible.isNull, !visible.isEmpty else { return nil }
+        return CGRect(x: (visible.minX - map.minX) / map.width,
+                      y: (visible.minY - map.minY) / map.height,
+                      width: visible.width / map.width,
+                      height: visible.height / map.height)
+    }
+
+    private var cockpitBottomFraction: CGFloat? {
+        guard let map = mapViewportFrame, let cockpit = cockpitFrame, map.height > 0 else { return nil }
+        return min(1, max(0, (cockpit.maxY - map.minY) / map.height))
+    }
+
     private var rasterCameraTarget: RasterCameraTarget? {
         guard followsPosition, let currentCoordinate else { return nil }
         let travelBearing = travelBearingDegrees
@@ -362,7 +397,9 @@ struct LiveRideMap: View {
             heading: heading,
             pitch: pitch,
             bottomOverlayHeight: bottomOverlayHeight,
-            controlsTopFraction: controlsTopFraction
+            controlsTopFraction: controlsTopFraction,
+            cameraOcclusion: normalizedCameraOcclusion,
+            cockpitBottomFraction: cameraPresentation == .compact ? nil : cockpitBottomFraction
         )
     }
 

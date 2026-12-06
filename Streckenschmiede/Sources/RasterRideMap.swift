@@ -12,6 +12,8 @@ struct RasterCameraTarget: Equatable {
     let pitch: CGFloat
     let bottomOverlayHeight: CGFloat
     let controlsTopFraction: Double?
+    let cameraOcclusion: CGRect?
+    let cockpitBottomFraction: CGFloat?
 
     static func == (left: RasterCameraTarget, right: RasterCameraTarget) -> Bool {
         left.center.latitude == right.center.latitude
@@ -23,6 +25,8 @@ struct RasterCameraTarget: Equatable {
             && left.pitch == right.pitch
             && left.bottomOverlayHeight == right.bottomOverlayHeight
             && left.controlsTopFraction == right.controlsTopFraction
+            && left.cameraOcclusion == right.cameraOcclusion
+            && left.cockpitBottomFraction == right.cockpitBottomFraction
     }
 }
 
@@ -45,6 +49,7 @@ struct RasterRideMap: UIViewRepresentable {
     let currentCoordinate: CLLocationCoordinate2D?
     let courseDegrees: Double?
     let cameraTarget: RasterCameraTarget?
+    let cameraDocked: Bool
     let cameraRevision: Int
     let manualZoomRevision: Int
     let manualZoomMeters: Double
@@ -79,9 +84,14 @@ struct RasterRideMap: UIViewRepresentable {
         compass.compassVisibility = .visible
         compass.translatesAutoresizingMaskIntoConstraints = false
         mapView.addSubview(compass)
+        let compassTop = compass.topAnchor.constraint(
+            equalTo: mapView.safeAreaLayoutGuide.topAnchor,
+            constant: cameraDocked ? 4 : -18
+        )
+        context.coordinator.compassTopConstraint = compassTop
         NSLayoutConstraint.activate([
             compass.leadingAnchor.constraint(equalTo: mapView.safeAreaLayoutGuide.leadingAnchor, constant: 10),
-            compass.topAnchor.constraint(equalTo: mapView.safeAreaLayoutGuide.topAnchor, constant: -18)
+            compassTop
         ])
         context.coordinator.installMapStyle(on: mapView)
         return mapView
@@ -89,6 +99,7 @@ struct RasterRideMap: UIViewRepresentable {
 
     func updateUIView(_ mapView: MKMapView, context: Context) {
         context.coordinator.parent = self
+        context.coordinator.compassTopConstraint?.constant = cameraDocked ? 4 : -18
         if mapView.showsTraffic != showsTraffic { mapView.showsTraffic = showsTraffic }
         context.coordinator.installMapStyle(on: mapView)
         context.coordinator.updatePolylines(on: mapView)
@@ -105,6 +116,7 @@ struct RasterRideMap: UIViewRepresentable {
 
     final class Coordinator: NSObject, MKMapViewDelegate, UIGestureRecognizerDelegate {
         var parent: RasterRideMap
+        var compassTopConstraint: NSLayoutConstraint?
         private var installedProviderID: String?
         private var tileOverlay: PolicyTileOverlay?
         private var routeOverlay: MKPolyline?
@@ -522,7 +534,9 @@ struct RasterRideMap: UIViewRepresentable {
                     heading: OutdoorMapMotionPolicy.heading(a.heading, b.heading, fraction: f),
                     pitch: CGFloat(OutdoorMapMotionPolicy.linear(Double(a.pitch), Double(b.pitch), fraction: f)),
                     bottomOverlayHeight: b.bottomOverlayHeight,
-                    controlsTopFraction: b.controlsTopFraction)
+                    controlsTopFraction: b.controlsTopFraction,
+                    cameraOcclusion: b.cameraOcclusion,
+                    cockpitBottomFraction: b.cockpitBottomFraction)
                 presentedCourse = OutdoorMapMotionPolicy.heading(motion.courseFrom, motion.courseTo, fraction: f)
                 if f >= 1 { self.motion = nil }
             }
@@ -553,7 +567,16 @@ struct RasterRideMap: UIViewRepresentable {
                 measuredControlsTop: measuredTop
             )
             let fallback = measuredTop == nil ? height * 0.70 : height
-            return CGPoint(x: mapView.bounds.midX, y: CGFloat(max(21, min(fallback, safeY - 10))))
+            let preferred = CGPoint(x: mapView.bounds.midX, y: CGFloat(max(21, min(fallback, safeY - 10))))
+            let size = mapView.bounds.size
+            let occlusion = target.cameraOcclusion.map {
+                CGRect(x: $0.minX * size.width, y: $0.minY * size.height,
+                       width: $0.width * size.width, height: $0.height * size.height)
+            }
+            return MapCameraPolicy.unobscuredRiderPoint(
+                preferred: preferred, mapSize: size, overlay: occlusion,
+                cockpitBottom: (target.cockpitBottomFraction ?? 0) * size.height
+            )
         }
 
         private func calibrateAnchor(_ pose: RasterCameraTarget, on mapView: MKMapView) {

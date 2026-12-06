@@ -711,6 +711,8 @@ struct MainView: View {
     @State private var outdoorOSMFailures = 0
     @State private var outdoorOSMGeneration = UUID()
     @State private var showingCameraFeed = false
+    @State private var showingSettings = false
+    @AppStorage("rideCameraPresentationV1") private var cameraPresentation: CameraCockpitPresentation = .compact
     @Environment(\.scenePhase) private var scenePhase
     @State private var selectedMode: AppMode = .outdoor
     @State private var importing = false
@@ -756,12 +758,28 @@ struct MainView: View {
 
     var body: some View {
         NavigationStack {
-            ZStack(alignment: .topTrailing) {
+            GeometryReader { geometry in
+                let docked = selectedMode == .outdoor && cameraPresentation == .docked
+                VStack(spacing: 0) {
+                    if docked {
+                        CameraDashboardPreview(
+                            model: camera,
+                            remote: camera.remote,
+                            presentation: .docked,
+                            onPresentation: { cameraPresentation = $0 },
+                            openSettings: { showingCameraFeed = true }
+                        )
+                        .frame(width: geometry.size.width,
+                               height: min(geometry.size.width * 9 / 16, geometry.size.height * 0.36))
+                        .clipped()
+                    }
+                    ZStack(alignment: .topTrailing) {
                 if selectedMode == .outdoor {
                 RideDashboard(
                     ride: ride,
                     sensors: sensors,
                     camera: camera,
+                    cameraPresentation: $cameraPresentation,
                     openCameraFeed: { showingCameraFeed = true },
                     activeBikeName: bikeProfiles.activeProfile?.name,
                     openBikeProfiles: { showingBikeProfiles = true },
@@ -780,11 +798,16 @@ struct MainView: View {
                     indoorView
                 }
 
-                statusClockBackdrop
+                if !docked { statusClockBackdrop }
                 modeToolbar
-                    .padding(.top, -18)
+                    .padding(.top, docked ? 4 : -18)
                     .padding(.trailing, 10)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
+            .background(.black)
             .onAppear {
                 rideScreenIsVisible = true
                 applyDisplayAwakePolicy(rideScreenIsVisible: true)
@@ -794,6 +817,24 @@ struct MainView: View {
                 applyDisplayAwakePolicy(rideScreenIsVisible: false)
             }
             .toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(isPresented: $showingSettings) {
+                SettingsView(
+                    ride: ride,
+                    bikeProfiles: bikeProfiles,
+                    sensors: sensors,
+                    mapMarkers: $mapMarkers,
+                    activeRoute: $routePlan,
+                    hasActiveRoute: routePlan != nil,
+                    planRoute: openRoutePlanner,
+                    importRoute: { importing = true },
+                    clearRoute: requestRouteClear,
+                    openCameraSync: { showingCameraSync = true },
+                    openCameraFeed: { showingCameraFeed = true },
+                    renameWaypoint: renameWaypoint,
+                    deleteWaypoint: deleteWaypoint,
+                    replaceIntermediatePoints: replaceIntermediatePoints
+                )
+            }
         }
         .fileImporter(
             isPresented: $importing,
@@ -820,7 +861,12 @@ struct MainView: View {
             CameraSyncView(ride: ride)
         }
         .fullScreenCover(isPresented: $showingCameraFeed) {
-            CameraFeedView(model: camera, ride: ride)
+            CameraFeedView(model: camera, ride: ride, showInCockpit: {
+                selectedMode = .outdoor
+                cameraPresentation = .docked
+                showingSettings = false
+                showingCameraFeed = false
+            })
         }
         .sheet(isPresented: $showingBikeProfiles) {
             NavigationStack {
@@ -988,24 +1034,7 @@ struct MainView: View {
         HStack(spacing: 2) {
             modeButton(.outdoor, image: "OutdoorTab", label: "Outdoor")
             modeButton(.indoor, image: "IndoorTab", label: "Indoor")
-            NavigationLink {
-                SettingsView(
-                    ride: ride,
-                    bikeProfiles: bikeProfiles,
-                    sensors: sensors,
-                    mapMarkers: $mapMarkers,
-                    activeRoute: $routePlan,
-                    hasActiveRoute: routePlan != nil,
-                    planRoute: openRoutePlanner,
-                    importRoute: { importing = true },
-                    clearRoute: requestRouteClear,
-                    openCameraSync: { showingCameraSync = true },
-                    openCameraFeed: { showingCameraFeed = true },
-                    renameWaypoint: renameWaypoint,
-                    deleteWaypoint: deleteWaypoint,
-                    replaceIntermediatePoints: replaceIntermediatePoints
-                )
-            } label: {
+            Button { showingSettings = true } label: {
                 Image(systemName: "gearshape.fill")
                     .modifier(RideGlyphContrast())
                     .font(.system(size: 17, weight: .semibold))
@@ -1752,10 +1781,25 @@ struct MainView: View {
     }
 }
 
+private struct CameraCockpitFrames: Equatable {
+    var cockpit: CGRect?
+    var floating: CGRect?
+}
+
+private struct CameraCockpitFramesKey: PreferenceKey {
+    static var defaultValue = CameraCockpitFrames()
+    static func reduce(value: inout CameraCockpitFrames, nextValue: () -> CameraCockpitFrames) {
+        let next = nextValue()
+        if let cockpit = next.cockpit { value.cockpit = cockpit }
+        if let floating = next.floating { value.floating = floating }
+    }
+}
+
 private struct RideDashboard: View {
     @ObservedObject var ride: RideTracker
     @ObservedObject var sensors: SensorHub
     @ObservedObject var camera: CameraLiveModel
+    @Binding var cameraPresentation: CameraCockpitPresentation
     let openCameraFeed: () -> Void
     let activeBikeName: String?
     let openBikeProfiles: () -> Void
@@ -1771,6 +1815,11 @@ private struct RideDashboard: View {
     let rerouteActiveRoute: (RoutePoint, Double) async -> Bool
     @State private var showingMusicControls = false
     @State private var showingMusicLibrary = false
+    @State private var cockpitFrame: CGRect?
+    @State private var floatingFrame: CGRect?
+    @GestureState private var floatingDrag: CGSize = .zero
+    @AppStorage("rideCameraFloatingX") private var floatingX = 0.0
+    @AppStorage("rideCameraFloatingY") private var floatingY = 0.35
     @State private var cachedRouteCoordinates: [CLLocationCoordinate2D] = []
     @State private var routeGeometryRevision = 0
     @State private var confirmingRideReset = false
@@ -1819,16 +1868,29 @@ private struct RideDashboard: View {
                 distanceToNextManeuverMeters: navigationProgress?.distanceToNextManeuverMeters,
                 courseDegrees: ride.courseDegrees,
                 bottomOverlayHeight: navigationProgress == nil ? 0 : 82,
+                cameraPresentation: cameraPresentation,
+                cameraOverlayFrame: cameraPresentation == .floating ? floatingFrame : nil,
+                cockpitFrame: cockpitFrame,
                 activeBikeName: activeBikeName,
                 openBikeProfiles: openBikeProfiles,
                 onLongPress: presentMapActions,
                 onRouteLineMove: insertIntermediateMapPoint,
                 onRouteMarkerMove: moveRouteMarker
             )
-            .ignoresSafeArea()
+            .ignoresSafeArea(edges: cameraPresentation == .docked ? .bottom : .all)
 
             VStack(spacing: 0) {
-                cockpitOverlay
+                if !cockpitSlots.isEmpty {
+                    cockpitOverlay
+                        .background {
+                            GeometryReader { geometry in
+                                Color.clear.preference(
+                                    key: CameraCockpitFramesKey.self,
+                                    value: CameraCockpitFrames(cockpit: geometry.frame(in: .global))
+                                )
+                            }
+                        }
+                }
                 Spacer(minLength: 0)
                 if let navigationProgress {
                     navigationBanner(navigationProgress)
@@ -1836,7 +1898,7 @@ private struct RideDashboard: View {
                 }
             }
             .padding(.horizontal, 10)
-            .padding(.top, 34)
+            .padding(.top, cameraPresentation == .docked ? 50 : 34)
 
             VStack(alignment: .trailing, spacing: 12) {
                 routePlannerLauncher
@@ -1859,6 +1921,17 @@ private struct RideDashboard: View {
             }
             .padding(.trailing, 6)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+        }
+        .overlay {
+            if cameraPresentation == .floating {
+                GeometryReader { geometry in
+                    floatingCamera(in: geometry)
+                }
+            }
+        }
+        .onPreferenceChange(CameraCockpitFramesKey.self) { frames in
+            if cockpitFrame != frames.cockpit { cockpitFrame = frames.cockpit }
+            if floatingFrame != frames.floating { floatingFrame = frames.floating }
         }
         .background(Color.black)
         .sensoryFeedback(.warning, trigger: routeWarningHapticTrigger)
@@ -1918,6 +1991,60 @@ private struct RideDashboard: View {
             updateRouteGeometry()
             resetNavigationProgress()
             updateNavigationProgress(at: ride.currentLocationTimestamp)
+        }
+    }
+
+    // Drag inside the map-only region, leaving the action rail and
+    // navigation controls reachable. Relative coordinates survive rotation.
+    @ViewBuilder private func floatingCamera(in geometry: GeometryProxy) -> some View {
+        let bounds = geometry.frame(in: .global)
+        let size = geometry.size
+        let top = max(42, (cockpitFrame?.maxY ?? bounds.minY + 34) - bounds.minY + 8)
+        let bottom = max(top, size.height - (navigationProgress == nil ? 150 : 232))
+        let usableWidth = max(0, size.width - 92)
+        let width = min(240, size.width * 0.51, usableWidth - 12, (bottom - top) * 16 / 9)
+        if width >= 100 {
+            let height = width * 9 / 16
+            let minX = 6 + width / 2
+            let maxX = max(minX, usableWidth - 6 - width / 2)
+            let minY = top + height / 2
+            let maxY = max(minY, bottom - height / 2)
+            let x = min(maxX, max(minX, minX + CGFloat(floatingX) * (maxX - minX) + floatingDrag.width))
+            let y = min(maxY, max(minY, minY + CGFloat(floatingY) * (maxY - minY) + floatingDrag.height))
+            CameraDashboardPreview(
+                model: camera,
+                remote: camera.remote,
+                presentation: .floating,
+                onPresentation: { cameraPresentation = $0 },
+                openSettings: openCameraFeed
+            )
+            .frame(width: width, height: height)
+            .clipped()
+            .background {
+                GeometryReader { proxy in
+                    Color.clear.preference(
+                        key: CameraCockpitFramesKey.self,
+                        value: CameraCockpitFrames(floating: proxy.frame(in: .global))
+                    )
+                }
+            }
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 8, coordinateSpace: .global)
+                    .updating($floatingDrag) { value, state, _ in state = value.translation }
+                    .onEnded { value in
+                        let finalX = min(maxX, max(minX, minX + CGFloat(floatingX) * (maxX - minX) + value.translation.width))
+                        let finalY = min(maxY, max(minY, minY + CGFloat(floatingY) * (maxY - minY) + value.translation.height))
+                        if maxX > minX { floatingX = Double((finalX - minX) / (maxX - minX)) }
+                        if maxY > minY { floatingY = Double((finalY - minY) / (maxY - minY)) }
+                    }
+            )
+            .accessibilityHint("Ziehen zum Verschieben. Antippen zum Andocken.")
+            .position(x: x, y: y)
+        } else {
+            // Fall back to a dock when the viewport is too short.
+            Color.clear
+                .allowsHitTesting(false)
+                .task { if cameraPresentation == .floating { cameraPresentation = .docked } }
         }
     }
 
@@ -2044,7 +2171,7 @@ private struct RideDashboard: View {
     private var cockpitOverlay: some View {
         VStack(spacing: 4) {
             LazyVGrid(columns: cockpitColumns, spacing: 4) {
-                ForEach(0..<visibleFieldCount, id: \.self) { slot in
+                ForEach(cockpitSlots, id: \.self) { slot in
                     cockpitFieldMenu(slot: slot)
                 }
             }
@@ -2059,6 +2186,13 @@ private struct RideDashboard: View {
         CockpitConfiguration.normalizedFieldCount(rideCockpitFieldCount)
     }
 
+    private var cockpitSlots: [Int] {
+        Array(0..<visibleFieldCount).filter { slot in
+            cameraPresentation == .compact ||
+            CockpitConfiguration.field(rawValue: fieldBinding(for: slot).wrappedValue, slot: slot) != .cameraFeed
+        }
+    }
+
     private var cockpitColumns: [GridItem] {
         let columnCount: Int
         switch visibleFieldCount {
@@ -2069,7 +2203,7 @@ private struct RideDashboard: View {
         }
         return Array(
             repeating: GridItem(.flexible(minimum: 0), spacing: 3),
-            count: columnCount
+            count: max(1, min(columnCount, cockpitSlots.count))
         )
     }
 
@@ -2077,12 +2211,23 @@ private struct RideDashboard: View {
         let binding = fieldBinding(for: slot)
         let field = CockpitConfiguration.field(rawValue: binding.wrappedValue, slot: slot)
         if field == .cameraFeed {
-            Button(action: openCameraFeed) {
+            Button {
+                if camera.isLive { cameraPresentation = .docked }
+                else { openCameraFeed() }
+            } label: {
                 CameraCockpitCell(model: camera, remote: camera.remote, textSize: cockpitTextSize)
             }
             .buttonStyle(RideHapticPlainButtonStyle())
             .contextMenu {
-                Button(action: openCameraFeed) { Label("Kamera öffnen", systemImage: "video") }
+                if camera.isLive {
+                    Button { cameraPresentation = .docked } label: {
+                        Label("Oben andocken", systemImage: "rectangle.topthird.inset.filled")
+                    }
+                    Button { cameraPresentation = .floating } label: {
+                        Label("Frei verschieben", systemImage: "arrow.up.and.down.and.arrow.left.and.right")
+                    }
+                }
+                Button(action: openCameraFeed) { Label("Kameraeinstellungen", systemImage: "gearshape") }
                 Menu("Datenfeld ändern") {
                     ForEach(RideDataField.allCases.filter { $0 != .cameraFeed }) { candidate in
                         Button {
@@ -2120,7 +2265,8 @@ private struct RideDashboard: View {
     }
 
     private var cockpitTextSize: CockpitTextSize {
-        CockpitConfiguration.textSize(
+        if cameraPresentation == .docked { return .compact }
+        return CockpitConfiguration.textSize(
             rawValue: rideCockpitTextSizeRaw,
             fieldCount: visibleFieldCount
         )

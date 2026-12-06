@@ -3,6 +3,86 @@ import Combine
 import UIKit
 import UniformTypeIdentifiers
 
+enum CameraCockpitPresentation: String, Equatable {
+    case compact, docked, floating
+}
+
+/// Keeps the same video transport and recording session in every layout.
+struct CameraDashboardPreview: View {
+    @ObservedObject var model: CameraLiveModel
+    @ObservedObject var remote: OsmoCameraRemote
+    let presentation: CameraCockpitPresentation
+    let onPresentation: (CameraCockpitPresentation) -> Void
+    let openSettings: () -> Void
+
+    var body: some View {
+        ZStack {
+            Color.black
+            if model.isLive {
+                CameraStreamPreview(model: model, mirrored: model.mirrorPreview)
+                    .allowsHitTesting(false)
+            } else {
+                Button(action: openSettings) {
+                    Label("Kamera verbinden", systemImage: "video.slash")
+                        .font(.caption.bold())
+                        .foregroundStyle(.white)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture {
+            if model.isLive { onPresentation(presentation == .docked ? .compact : .docked) }
+        }
+        .overlay(alignment: .bottomLeading) {
+            if model.isLive {
+                let recording = model.phoneRecording == .writing || remote.recording == true
+                Label(recording ? "REC" : "LIVE", systemImage: "circle.fill")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(recording ? .red : .green)
+                    .padding(5)
+                    .background(.black.opacity(0.65), in: Capsule())
+                    .padding(5)
+                    .allowsHitTesting(false)
+            }
+        }
+        .overlay(alignment: .topTrailing) {
+            HStack(spacing: 1) {
+                if presentation == .docked {
+                    control("arrow.up.and.down.and.arrow.left.and.right", "Kamerabild frei verschieben") {
+                        onPresentation(.floating)
+                    }
+                } else {
+                    control("rectangle.topthird.inset.filled", "Kamera oben andocken") {
+                        onPresentation(.docked)
+                    }
+                }
+                control("arrow.down.right.and.arrow.up.left", "Kamera verkleinern") {
+                    onPresentation(.compact)
+                }
+                if presentation == .docked {
+                    control("gearshape", "Kameraeinstellungen", action: openSettings)
+                }
+            }
+            .padding(3)
+        }
+        .accessibilityLabel("Actioncam im Navigationscockpit")
+    }
+
+    private func control(_ icon: String, _ label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 44, height: 44)
+                .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 6))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(RideHapticPlainButtonStyle())
+        .accessibilityLabel(label)
+    }
+}
+
 struct CameraStreamPreview: UIViewRepresentable {
     let model: CameraLiveModel
     let mirrored: Bool
@@ -90,7 +170,7 @@ struct CameraCockpitCell: View {
         .overlay(RoundedRectangle(cornerRadius: 9).stroke(.white.opacity(0.24), lineWidth: 0.75))
         .contentShape(RoundedRectangle(cornerRadius: 9))
         .accessibilityLabel(model.isLive ? "Kamera Livebild" : "Kamera verbinden")
-        .accessibilityHint("Antippen für großes Bild und Kameraeinstellungen")
+        .accessibilityHint(model.isLive ? "Antippen zum Vergrößern auf der Karte. Gedrückt halten für Kameraeinstellungen." : "Antippen zum Verbinden")
     }
 }
 
@@ -105,15 +185,16 @@ struct CameraFeedView: View {
     @ObservedObject private var remote: OsmoCameraRemote
     @ObservedObject private var direct: OsmoDirectLive
     @Environment(\.dismiss) private var dismiss
-    @State private var fullscreen = false
+    let showInCockpit: () -> Void
     @State private var choosingFolder = false
     @State private var folderError: String?
     @State private var connectionRequest: CameraConnectionStep?
     @State private var settingsExpanded = false
 
-    init(model: CameraLiveModel, ride: RideTracker) {
+    init(model: CameraLiveModel, ride: RideTracker, showInCockpit: @escaping () -> Void) {
         self.model = model
         self.ride = ride
+        self.showInCockpit = showInCockpit
         self.remote = model.remote
         self.direct = model.direct
     }
@@ -154,14 +235,10 @@ struct CameraFeedView: View {
         .onChange(of: capabilities.connected) { _, connected in
             if !connected {
                 settingsExpanded = false
-                fullscreen = false
             }
         }
         .sheet(item: $connectionRequest) { step in
             CameraConnectionAssistant(model: model, remote: remote, initialStep: step)
-        }
-        .fullScreenCover(isPresented: $fullscreen) {
-            CameraLargePreview(model: model, ride: ride, remote: remote)
         }
         .fileImporter(isPresented: $choosingFolder, allowedContentTypes: [.folder]) { result in
             do { try model.setFolder(result.get()); folderError = nil }
@@ -231,11 +308,9 @@ struct CameraFeedView: View {
                             .font(.caption2.bold())
                     }.padding(7).background(.black.opacity(0.7), in: Capsule()).padding(8)
                 }
-                .onTapGesture { fullscreen = true }
-            Button {
-                fullscreen = true
-            } label: {
-                Label("Vollbild", systemImage: "arrow.up.left.and.arrow.down.right")
+                .onTapGesture { showInCockpit() }
+            Button(action: showInCockpit) {
+                Label("Großes Livebild auf der Karte", systemImage: "rectangle.topthird.inset.filled")
                     .frame(maxWidth: .infinity, minHeight: 36)
             }.buttonStyle(RideGlassButtonStyle())
         }
@@ -845,47 +920,3 @@ private struct CameraRecordingControl: View {
     }
 }
 
-private struct CameraLargePreview: View {
-    @ObservedObject var model: CameraLiveModel
-    @ObservedObject var ride: RideTracker
-    @ObservedObject var remote: OsmoCameraRemote
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        ZStack {
-            Color.black.ignoresSafeArea()
-            if model.isLive {
-                CameraStreamPreview(model: model, mirrored: model.mirrorPreview)
-                    .ignoresSafeArea()
-            } else {
-                VStack(spacing: 10) {
-                    Image(systemName: "video.slash").font(.largeTitle).foregroundStyle(.orange)
-                    Text("Kein aktuelles Kamerabild").font(.headline)
-                    Text(model.streamStatus).font(.caption).foregroundStyle(.secondary)
-                }.padding()
-            }
-            VStack {
-                HStack {
-                    if model.isLive {
-                        Label("LIVE", systemImage: "circle.fill")
-                            .foregroundStyle(.green).font(.caption.bold())
-                            .padding(10).background(.black.opacity(0.65), in: Capsule())
-                    }
-                    Spacer()
-                    Button { dismiss() } label: {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 20, weight: .bold))
-                            .frame(width: 50, height: 50)
-                            .background(.black.opacity(0.65), in: Circle())
-                    }.buttonStyle(RideHapticPlainButtonStyle())
-                    .accessibilityLabel("Kamera-Vollbild schließen")
-                }
-                Spacer()
-                CameraRecordingControl(model: model, ride: ride, remote: remote)
-                    .frame(maxWidth: 380)
-                    .padding(10)
-                    .background(.black.opacity(0.7), in: RoundedRectangle(cornerRadius: 16))
-            }.padding(14)
-        }.preferredColorScheme(.dark)
-    }
-}

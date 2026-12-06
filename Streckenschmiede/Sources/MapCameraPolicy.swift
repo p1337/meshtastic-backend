@@ -69,6 +69,38 @@ enum MapCameraPolicy {
         return min(max(visualTiltDegrees, 0), 30) * 2
     }
 
+    /// Keep the real GPS marker clear of the video and the controls by
+    /// choosing a nearby visible screen anchor, not moving the GPS point.
+    static func unobscuredRiderPoint(preferred: CGPoint, mapSize: CGSize,
+                                    overlay: CGRect?, cockpitBottom: CGFloat) -> CGPoint {
+        guard let overlay, !overlay.isEmpty, !overlay.isNull,
+              mapSize.width > 0, mapSize.height > 0 else { return preferred }
+        let clearance: CGFloat = 32
+        let blocked = overlay.insetBy(dx: -clearance, dy: -clearance)
+        guard blocked.contains(preferred) else { return preferred }
+        let minX = min(clearance, mapSize.width / 2)
+        // The dashboard's right-hand action rail is itself an occlusion.
+        let maxX = max(minX, mapSize.width - 86 - clearance)
+        let maxY = max(clearance, min(mapSize.height - clearance, preferred.y))
+        let minY = min(maxY, max(clearance, cockpitBottom + clearance))
+        func clamped(_ p: CGPoint) -> CGPoint {
+            CGPoint(x: min(maxX, max(minX, p.x)), y: min(maxY, max(minY, p.y)))
+        }
+        let candidates = [
+            CGPoint(x: blocked.minX - 1, y: preferred.y),
+            CGPoint(x: blocked.maxX + 1, y: preferred.y),
+            CGPoint(x: preferred.x, y: blocked.minY - 1),
+            CGPoint(x: minX, y: minY),
+            CGPoint(x: maxX, y: minY),
+            CGPoint(x: minX, y: maxY),
+            CGPoint(x: maxX, y: maxY)
+        ].map(clamped).filter { !blocked.contains($0) }
+        return candidates.min {
+            hypot($0.x - preferred.x, $0.y - preferred.y) <
+                hypot($1.x - preferred.x, $1.y - preferred.y)
+        } ?? preferred
+    }
+
     static func riderScreenY(
         viewHeight: Double,
         controlHitSize: Double,
