@@ -1,5 +1,10 @@
 # BikeXercise – Changelog
 
+## Direkter Zugang zum Fahrrad-Navi
+
+- Neuer Ziel-Knopf in der rechten Outdoor-Steuerleiste direkt oberhalb der Musiksteuerung. Auch bei deaktiviertem Musikplayer verfügbar. Orange ohne aktive Route, grün bei aktiver Route.
+- Öffnet dieselbe bestehende Zielsuche mit GPS-Startpunkt, Fahrradprofil, Routenauswahl und Bestätigung wie bisher in den Einstellungen. Laufende Fahrtaufzeichnung und Musik bleiben unabhängig; bestehende Zwischenziele werden nach der bisherigen Zielwechsel-Logik berücksichtigt.
+
 ## Lautloser App-Start
 
 - Synthetische Startbegrüßung einschließlich ihrer Sprachhaptik und zugehörigen Einstellungsoption vollständig entfernt. X-Logo weiterhin 300 ms im SwiftUI-Startfenster. Eine eigene, professionell aufgenommene Tonspur kann später ergänzt werden. Navigationsansagen und normale Bedienhaptik bleiben unverändert.

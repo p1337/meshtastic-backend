@@ -745,6 +745,7 @@ struct MainView: View {
                     routePlan: routePlan,
                     mapMarkers: visibleMapMarkers,
                     clearRoute: requestRouteClear,
+                    openRoutePlanner: openRoutePlanner,
                     planRouteAtMapPoint: planRouteAtMapPoint,
                     addIntermediateMapPoint: addIntermediateMapPoint,
                     insertIntermediateMapPoint: insertIntermediateMapPoint,
@@ -914,10 +915,7 @@ struct MainView: View {
                     mapMarkers: $mapMarkers,
                     activeRoute: $routePlan,
                     hasActiveRoute: routePlan != nil,
-                    planRoute: {
-                        plannedMapDestination = nil
-                        showingRoutePlanner = true
-                    },
+                    planRoute: openRoutePlanner,
                     importRoute: { importing = true },
                     clearRoute: requestRouteClear,
                     openCameraSync: { showingCameraSync = true },
@@ -1108,6 +1106,11 @@ struct MainView: View {
         } catch {
             routeMessage = "\(plan.summary) · Aktivierung fehlgeschlagen"
         }
+    }
+
+    private func openRoutePlanner() {
+        plannedMapDestination = nil
+        showingRoutePlanner = true
     }
 
     private func planRouteAtMapPoint(_ coordinate: CLLocationCoordinate2D) {
@@ -1678,6 +1681,7 @@ private struct RideDashboard: View {
     let routePlan: RideRoutePlan?
     let mapMarkers: [SavedMapMarker]
     let clearRoute: () -> Void
+    let openRoutePlanner: () -> Void
     let planRouteAtMapPoint: (CLLocationCoordinate2D) -> Void
     let addIntermediateMapPoint: (CLLocationCoordinate2D) -> Void
     let insertIntermediateMapPoint: (CLLocationCoordinate2D, Int) -> Void
@@ -1749,7 +1753,8 @@ private struct RideDashboard: View {
             .padding(.horizontal, 10)
             .padding(.top, 34)
 
-            VStack(spacing: 12) {
+            VStack(alignment: .trailing, spacing: 12) {
+                routePlannerLauncher
                 if rideMusicControlsEnabled {
                     if showingMusicControls {
                         AppleMusicRideFlyout(
@@ -1827,6 +1832,25 @@ private struct RideDashboard: View {
             resetNavigationProgress()
             updateNavigationProgress(at: ride.currentLocationTimestamp)
         }
+    }
+
+    private var routePlannerLauncher: some View {
+        Button(action: openRoutePlanner) {
+            VStack(spacing: 5) {
+                Image(systemName: "point.topleft.down.to.point.bottomright.curvepath")
+                    .font(.system(size: 24, weight: .semibold))
+                Text("Ziel")
+                    .font(.caption2.weight(.bold))
+            }
+            .frame(width: 76, height: 66)
+            .modifier(RideGlyphContrast())
+            .modifier(RideClearGlass(shape: RoundedRectangle(cornerRadius: 25, style: .continuous), interactive: true))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(RideHapticPlainButtonStyle())
+        .foregroundStyle(routePlan == nil ? Color.orange : Color.green)
+        .accessibilityLabel("Zielroute planen")
+        .accessibilityHint("Adresse suchen und Fahrradnavigation ab der aktuellen Position starten")
     }
 
     private var musicLauncher: some View {
