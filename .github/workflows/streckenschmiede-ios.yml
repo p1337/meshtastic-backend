@@ -327,6 +327,16 @@ jobs:
           team = profile["TeamIdentifier"][0]
           prefix = profile["ApplicationIdentifierPrefix"][0]
           entitlements = profile["Entitlements"]
+          # Preserve the existing OTA signing profile. Enable native camera
+          # Wi-Fi only if Apple has authorized the capability for this App ID.
+          hotspot_key = "com.apple.developer.networking.HotspotConfiguration"
+          camera_entitlements = Path("Streckenschmiede/CameraWiFi.entitlements")
+          if entitlements.get(hotspot_key) is True:
+              camera_entitlements.write_bytes(plistlib.dumps({hotspot_key: True}))
+              print("Native camera Wi-Fi capability authorized by provisioning profile.")
+          else:
+              camera_entitlements.write_bytes(plistlib.dumps({}))
+              print("::warning::Existing profile has no Hotspot Configuration entitlement; Bluetooth works, native camera Wi-Fi needs an updated Apple profile.")
           app_id = entitlements.get("application-identifier", "")
           if not re.fullmatch(r"[A-Z0-9]{10}", team):
               raise ValueError("Invalid Team ID in existing profile")
